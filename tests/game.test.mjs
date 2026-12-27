@@ -62,8 +62,8 @@ test('sdp-codec shrinks WebRTC SDP to ultra-compact QR payload and round-trips c
 });
 
 test('sdp-codec rejects invalid QR payloads cleanly', () => {
-  assert.throws(() => unpackSignal('https://example.com'), /valid La Colla QR/);
-  assert.throws(() => unpackSignal(''), /Empty/);
+  assert.throws(() => unpackSignal('https://example.com'), /no és de La Colla/);
+  assert.throws(() => unpackSignal(''), /està buit/);
 });
 
 test('Mode 1 (El Caganer Amagat) enforces secrecy and awards bullseye tiers', () => {

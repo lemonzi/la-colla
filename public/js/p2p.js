@@ -142,7 +142,7 @@ export class CollaNetwork {
    */
   async createInviteSlot() {
     if (this.mode !== 'webrtc' || this.role !== 'host') {
-      throw new Error('Only a WebRTC host can generate QR invites');
+      throw new Error('Només el Cap de Colla pot generar invitacions QR.');
     }
     const slotId = randomId('slot');
     const pc = new RTCPeerConnection(ICE_CONFIG);
@@ -172,7 +172,7 @@ export class CollaNetwork {
         pc,
         dc,
         connected: true,
-        profile: { id: tempId, name: slot.guestName || 'Guest', avatar: slot.guestAvatar || 'caganer' }
+        profile: { id: tempId, name: slot.guestName || 'Convidat', avatar: slot.guestAvatar || 'caganer' }
       });
       this.emit('onPeerConnected', {
         peerId: tempId,
@@ -211,10 +211,10 @@ export class CollaNetwork {
    */
   async acceptGuestAnswer(slotId, answerCode) {
     const slot = this.pendingSlots.get(slotId);
-    if (!slot) throw new Error('Invite slot expired — generate a fresh Invite QR.');
+    if (!slot) throw new Error('La invitació ha caducat — genera un nou QR d’invitació.');
     const unpacked = unpackSignal(answerCode);
     if (unpacked.type !== 'answer') {
-      throw new Error('That looks like an Invite QR, not a Guest Accept QR!');
+      throw new Error('Això és un QR d’invitació, no el QR de resposta del teu amic!');
     }
     slot.guestName = unpacked.name;
     slot.guestAvatar = unpacked.avatar;
@@ -229,7 +229,7 @@ export class CollaNetwork {
     this.reset();
     const unpacked = unpackSignal(offerCode);
     if (unpacked.type !== 'offer') {
-      throw new Error('That looks like an Answer QR — scan the Host Invite QR first!');
+      throw new Error('Això és un QR de resposta — escaneja primer el QR d’invitació del Cap de Colla!');
     }
 
     this.mode = 'webrtc';
@@ -267,7 +267,7 @@ export class CollaNetwork {
 
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') {
-        this.emit('onHostDisconnected', { reason: 'Connection failed' });
+        this.emit('onHostDisconnected', { reason: 'Connexió fallida' });
       }
     };
 
@@ -337,7 +337,7 @@ export class CollaNetwork {
         to: 'host',
         msg: { kind: 'HELLO', profile: this.profile }
       });
-      this.emit('onGuestConnected', { roomCode: this.roomCode, hostName: 'Host Tab' });
+      this.emit('onGuestConnected', { roomCode: this.roomCode, hostName: 'Cap de Colla' });
     }
     return { roomCode: this.roomCode, localId: this.localId };
   }

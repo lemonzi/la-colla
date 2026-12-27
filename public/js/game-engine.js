@@ -32,7 +32,7 @@ function shuffle(arr, rng = Math.random) {
 export function createInitialState({
   roomCode = 'FOC-42',
   hostPlayer,
-  lang = 'en',
+  lang = 'ca',
   spice = 'correfoc',
   totalRounds = 5,
   playStyle = 'p2p' // 'p2p' | 'solo' | 'pass'

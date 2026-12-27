@@ -21,6 +21,13 @@ import { FestaStage } from './stage-canvas.js';
 
 const DEFAULT_NAMES = ['Jordi', 'Laia', 'Marc', 'Clara', 'Pol', 'Berta', 'Arnau', 'Mireia'];
 
+const MODE_NAMES_CA = {
+  caganer: 'CAGANER',
+  tio: 'TIÓ',
+  coartada: 'COARTADA',
+  rauxa: 'RAUXA'
+};
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -38,7 +45,6 @@ function loadSavedProfile() {
   return {
     name: DEFAULT_NAMES[Math.floor(Math.random() * DEFAULT_NAMES.length)],
     avatar: 'diable',
-    lang: 'en',
     spice: 'correfoc'
   };
 }
@@ -52,7 +58,7 @@ function saveProfile(p) {
 class LaCollaApp {
   constructor() {
     this.saved = loadSavedProfile();
-    this.lang = this.saved.lang === 'ca' ? 'ca' : 'en';
+    this.lang = 'ca';
     this.spice = this.saved.spice || 'correfoc';
     this.selectedAvatar = this.saved.avatar || 'diable';
     this.playerName = this.saved.name || 'Jordi';
@@ -60,22 +66,22 @@ class LaCollaApp {
     this.forceMode = '';
 
     this.screen = 'home'; // 'home' | 'lobby' | 'game'
-    this.hostState = null; // Authoritative state when role === 'host'
-    this.view = null; // Current player-scoped view rendered on screen
+    this.hostState = null;
+    this.view = null;
     this.lastFxSeq = 0;
 
-    // QR handshake UI state
+    // Estat de la connexió QR
     this.activeSlotId = null;
     this.activeOfferCode = '';
     this.activeAnswerCode = '';
     this.pendingScanPurpose = null; // 'join_offer' | 'host_answer'
 
-    // Local form draft state so re-renders don't wipe user typing
+    // Esborranys locals perquè els re-renders no esborrin l'entrada
     this.caganerClueDraft = '';
     this.caganerDialDraft = 50;
     this.tabRoomDraft = 'FOC-42';
 
-    // DOM refs
+    // Referències DOM
     this.root = document.getElementById('app-root');
     this.hudTier = document.getElementById('hud-tier');
     this.hudLives = document.getElementById('hud-lives');
@@ -122,25 +128,12 @@ class LaCollaApp {
   }
 
   tr(key) {
-    return UI_STRINGS[this.lang]?.[key] || UI_STRINGS.en[key] || key;
+    return UI_STRINGS.ca[key] || key;
   }
 
   initChrome() {
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
-
-    document.getElementById('btn-lang').addEventListener('click', () => {
-      sound.playTap();
-      this.lang = this.lang === 'en' ? 'ca' : 'en';
-      this.persistProfile();
-      if (this.hostState) {
-        this.hostState.lang = this.lang;
-        this.syncAllViews();
-      } else {
-        this.render();
-      }
-      this.showToast(this.lang === 'ca' ? 'Idioma: Català!' : 'Language: English + Catalan flavor!');
-    });
 
     document.getElementById('btn-sound').addEventListener('click', () => {
       sound.setMuted(!sound.muted);
@@ -153,7 +146,6 @@ class LaCollaApp {
       this.openRulesDialog();
     });
 
-    // Scanner dialog bindings
     this.scanDialog.addEventListener('close', () => {
       this.scanner.stop();
       this.scanDialog.returnValue = '';
@@ -183,22 +175,18 @@ class LaCollaApp {
       const file = ev.target.files?.[0];
       ev.target.value = '';
       if (!file) return;
-      this.scanStatus.textContent = this.lang === 'ca' ? 'Analitzant foto QR…' : 'Reading QR from photo…';
+      this.scanStatus.textContent = 'Analitzant foto del codi QR…';
       try {
         const decoded = await decodeQrFromImageFile(file);
         this.handleScannedCode(decoded);
       } catch (err) {
-        this.scanStatus.textContent = err.message || 'Could not detect a QR code in that photo.';
+        this.scanStatus.textContent = err.message || 'No s’ha pogut llegir cap QR en aquesta foto.';
       }
     });
 
-    // Smooth timer bar ticker (only updates bar widths / clock text, never destroys inputs)
     this.timerUiId = setInterval(() => this.updateLiveTimers(), 200);
   }
 
-  /**
-   * Modern Web Guidance fallback for browsers without native <dialog closedby="any"> (Safari).
-   */
   installDialogFallbacks() {
     if (!('closedBy' in HTMLDialogElement.prototype)) {
       const outside = (e, dialog) => {
@@ -225,7 +213,6 @@ class LaCollaApp {
     saveProfile({
       name: this.playerName,
       avatar: this.selectedAvatar,
-      lang: this.lang,
       spice: this.spice
     });
   }
@@ -253,7 +240,7 @@ class LaCollaApp {
   }
 
   // ==========================================================
-  // HOST & GUEST LIFECYCLE + P2P SYNC
+  // CICLE DE VIDA I SINCRONITZACIÓ P2P
   // ==========================================================
 
   startHostLoops() {
@@ -282,11 +269,9 @@ class LaCollaApp {
 
   syncAllViews() {
     if (!this.hostState) return;
-    // Update host's own view
     const hostView = buildPlayerView(this.hostState, this.net.localId);
     this.applyIncomingView(hostView);
 
-    // Send personalized privacy-preserving view to each remote peer
     for (const p of this.hostState.players) {
       if (p.id === this.net.localId || p.isBot) continue;
       const peerView = buildPlayerView(this.hostState, p.id);
@@ -301,13 +286,11 @@ class LaCollaApp {
     this.view = view;
     this.screen = view.phase === 'lobby' ? 'lobby' : 'game';
 
-    // Reset local input drafts when entering a fresh round or subphase
     if (view.phase === 'playing' && (prevPhase !== 'playing' || prevMode !== view.round?.mode || prevSub !== view.round?.subPhase)) {
       this.caganerClueDraft = '';
       this.caganerDialDraft = 50;
     }
 
-    // Trigger canvas & audio FX on new fxEvent
     if (view.fxEvent && view.fxEvent.seq > this.lastFxSeq) {
       this.lastFxSeq = view.fxEvent.seq;
       const ft = view.fxEvent.type;
@@ -338,14 +321,14 @@ class LaCollaApp {
     sound.playQrLock();
     this.stage.burst('fireworks');
     if (this.qrDialog.open) this.qrDialog.close();
-    this.showToast(`${profile.name} joined La Colla!`);
+    this.showToast(`${profile.name} s’ha unit a La Colla!`);
     this.syncAllViews();
   }
 
   onHostPeerDisconnected(peerId, profile) {
     if (!this.hostState) return;
     removeOrMarkOffline(this.hostState, peerId);
-    this.showToast(`${profile?.name || 'Friend'} disconnected`);
+    this.showToast(`${profile?.name || 'Un amic'} s’ha desconnectat.`);
     this.syncAllViews();
   }
 
@@ -353,12 +336,12 @@ class LaCollaApp {
     sound.playQrLock();
     this.stage.burst('fireworks');
     if (this.qrDialog.open) this.qrDialog.close();
-    this.showToast(`Connected to ${hostName || roomCode}!`);
+    this.showToast(`Connectat amb ${hostName || roomCode}!`);
   }
 
   onHostDisconnected() {
     sound.playWobble();
-    this.showToast('Lost connection to Host.');
+    this.showToast('S’ha perdut la connexió amb el Cap de Colla.');
   }
 
   onNetMessage(from, msg) {
@@ -389,7 +372,7 @@ class LaCollaApp {
   }
 
   // ==========================================================
-  // FLOW LAUNCHERS (HOST QR, JOIN QR, SOLO, 2-TAB DEMO)
+  // INICI DE PARTIDES I CONNEXIÓ QR
   // ==========================================================
 
   launchHostQr() {
@@ -399,7 +382,7 @@ class LaCollaApp {
     this.hostState = createInitialState({
       roomCode,
       hostPlayer: this.getMyProfile(),
-      lang: this.lang,
+      lang: 'ca',
       spice: this.spice,
       totalRounds: this.totalRounds,
       playStyle: 'p2p'
@@ -413,9 +396,7 @@ class LaCollaApp {
     sound.playTap();
     this.persistProfile();
     this.pendingScanPurpose = 'join_offer';
-    this.openScannerModal(
-      this.lang === 'ca' ? 'Escaneja el QR de l’Amfitrió' : 'Scan Host’s Invite QR'
-    );
+    this.openScannerModal('Escaneja el QR del Cap de Colla');
   }
 
   launchSoloPlay() {
@@ -425,12 +406,12 @@ class LaCollaApp {
     this.hostState = createInitialState({
       roomCode,
       hostPlayer: this.getMyProfile(),
-      lang: this.lang,
+      lang: 'ca',
       spice: this.spice,
       totalRounds: this.totalRounds,
       playStyle: 'solo'
     });
-    startGame(this.hostState, { spice: this.spice, lang: this.lang, totalRounds: this.totalRounds });
+    startGame(this.hostState, { spice: this.spice, lang: 'ca', totalRounds: this.totalRounds });
     this.startHostLoops();
     this.syncAllViews();
   }
@@ -438,18 +419,16 @@ class LaCollaApp {
   openTabSyncDialog() {
     sound.playTap();
     this.persistProfile();
-    this.qrDialogTitle.textContent = this.lang === 'ca' ? 'Demo P2P en 2 Pestanyes' : '2-Tab P2P Sync Demo';
+    this.qrDialogTitle.textContent = 'Prova en 2 Pestanyes';
     this.qrDialogBody.innerHTML = `
-      <p class="muted">${this.lang === 'ca'
-        ? 'Obre aquesta pàgina en una segona pestanya del navegador per provar pantalles asimètriques reals sense càmera.'
-        : 'Open this page in a second browser tab to test real multi-phone asymmetric screens with zero camera.'}</p>
+      <p class="muted">Obre aquesta pàgina en una segona pestanya del navegador per provar pantalles asimètriques reals sense càmera.</p>
       <div class="field-group">
-        <label class="field-label" for="tab-room-code">Room Code</label>
+        <label class="field-label" for="tab-room-code">Codi de Sala</label>
         <input id="tab-room-code" class="text-input" value="${escapeHtml(this.tabRoomDraft)}" maxlength="12" />
       </div>
       <div class="btn-stack">
-        <button type="button" class="btn btn-primary" id="btn-tab-host">Host This Tab</button>
-        <button type="button" class="btn btn-cobalt" id="btn-tab-guest">Join as Friend</button>
+        <button type="button" class="btn btn-primary" id="btn-tab-host">Cap de Colla aquí</button>
+        <button type="button" class="btn btn-cobalt" id="btn-tab-guest">Unir-se com a Amic</button>
       </div>
     `;
     const input = this.qrDialogBody.querySelector('#tab-room-code');
@@ -461,7 +440,7 @@ class LaCollaApp {
       this.hostState = createInitialState({
         roomCode: code,
         hostPlayer: this.getMyProfile(),
-        lang: this.lang,
+        lang: 'ca',
         spice: this.spice,
         totalRounds: this.totalRounds,
         playStyle: 'p2p'
@@ -469,7 +448,7 @@ class LaCollaApp {
       this.startHostLoops();
       this.qrDialog.close();
       this.syncAllViews();
-      this.showToast(`Hosting Tab Room ${code}`);
+      this.showToast(`Sala ${code} oberta!`);
     });
     this.qrDialogBody.querySelector('#btn-tab-guest').addEventListener('click', () => {
       const code = (input.value || 'FOC-42').trim().toUpperCase();
@@ -483,8 +462,8 @@ class LaCollaApp {
   }
 
   async openHostInviteQrModal() {
-    this.qrDialogTitle.textContent = this.lang === 'ca' ? 'Convida un Amic per QR' : 'Add Friend via Serverless QR';
-    this.qrDialogBody.innerHTML = `<p class="muted">${this.lang === 'ca' ? 'Generant senyal WebRTC compacte…' : 'Packing compact WebRTC signal…'}</p>`;
+    this.qrDialogTitle.textContent = 'Convida un Amic per QR';
+    this.qrDialogBody.innerHTML = `<p class="muted">Preparant codi QR compacte sense servidor…</p>`;
     if (!this.qrDialog.open) this.qrDialog.showModal();
 
     try {
@@ -495,14 +474,13 @@ class LaCollaApp {
 
       this.qrDialogBody.innerHTML = `
         <div class="qr-stage">
-          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} STEP 1 — FRIEND SCANS THIS</div>
+          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} PAS 1 — L’AMIC ESCANEJA AIXÒ</div>
           <div class="qr-canvas-wrap"><canvas id="host-offer-qr"></canvas></div>
-          <div class="qr-meta">${meta.bytes} chars • ${escapeHtml(meta.label)} • Zero Server</div>
+          <div class="qr-meta">${meta.bytes} caràcters • ${escapeHtml(meta.label)} • Sense Servidor</div>
         </div>
         <p class="muted" style="text-align:center;">
-          ${this.lang === 'ca'
-            ? '1) El teu amic prem "Unir-se per QR" i escaneja aquest codi. 2) Escaneja el seu QR d’acceptació!'
-            : '1) Friend taps "Join via QR" & scans this code. 2) Tap below to scan their Accept QR back!'}
+          1) El teu amic prem «Unir-se per QR» i escaneja aquest codi.<br>
+          2) Prem el botó daurat per escanejar el seu QR de resposta!
         </p>
         <button type="button" class="btn btn-gold btn-full" id="btn-host-scan-answer">
           ${getSpriteSvg('camera', { size: 18 })} ${escapeHtml(this.tr('scanAnswerBtn'))}
@@ -511,10 +489,10 @@ class LaCollaApp {
           <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-offer">
             ${getSpriteSvg('copy', { size: 15 })} ${escapeHtml(this.tr('copyCode'))}
           </button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-regen-offer">Refresh QR</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-regen-offer">Renova QR</button>
         </div>
         <details style="font-size:0.78rem;color:var(--muted);">
-          <summary style="cursor:pointer;font-weight:700;">Show raw code (for chat / no-camera)</summary>
+          <summary style="cursor:pointer;font-weight:700;">Mostra el codi de text (sense càmera)</summary>
           <textarea readonly id="host-offer-code-text" class="code-textarea" style="margin-top:6px;">${escapeHtml(offerCode)}</textarea>
         </details>
       `;
@@ -526,15 +504,15 @@ class LaCollaApp {
         sound.playTap();
         this.qrDialog.close();
         this.pendingScanPurpose = 'host_answer';
-        this.openScannerModal(this.lang === 'ca' ? 'Escaneja el QR de l’Amic' : 'Scan Friend’s Accept QR');
+        this.openScannerModal('Escaneja el QR de Resposta');
       });
 
       this.qrDialogBody.querySelector('#btn-copy-offer').addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(offerCode);
-          this.showToast('Invite code copied!');
+          this.showToast('Codi d’invitació copiat!');
         } catch {
-          this.showToast('Copy failed — use raw code below');
+          this.showToast('No s’ha pogut copiar — fes servir el codi de sota.');
         }
       });
 
@@ -543,15 +521,13 @@ class LaCollaApp {
         this.openHostInviteQrModal();
       });
     } catch (err) {
-      this.qrDialogBody.innerHTML = `<p class="muted">Could not build QR offer: ${escapeHtml(err.message)}</p>`;
+      this.qrDialogBody.innerHTML = `<p class="muted">No s’ha pogut generar el QR: ${escapeHtml(err.message)}</p>`;
     }
   }
 
   openScannerModal(title) {
     this.scanDialogTitle.textContent = title;
-    this.scanStatus.textContent = this.lang === 'ca'
-      ? 'Apunta la càmera al codi QR de La Colla…'
-      : 'Point your camera at a La Colla QR code…';
+    this.scanStatus.textContent = 'Apunta la càmera al codi QR de La Colla…';
     this.scanPasteArea.hidden = true;
     this.scanPasteInput.value = '';
     if (!this.scanDialog.open) this.scanDialog.showModal();
@@ -559,9 +535,8 @@ class LaCollaApp {
     this.scanner.start(
       this.scanVideo,
       (code) => this.handleScannedCode(code),
-      (err) => {
-        const msg = (err.message || 'Camera unavailable').replace(/\.$/, '');
-        this.scanStatus.textContent = `${msg}. Use Scan QR Photo or Paste Code below.`;
+      () => {
+        this.scanStatus.textContent = 'Càmera no disponible en aquest dispositiu. Fes servir «Escaneja Foto QR» o enganxa el codi aquí sota.';
         this.scanPasteArea.hidden = false;
       }
     );
@@ -573,8 +548,8 @@ class LaCollaApp {
     if (this.scanDialog.open) this.scanDialog.close();
 
     if (purpose === 'join_offer') {
-      this.qrDialogTitle.textContent = this.lang === 'ca' ? 'Mostra aquest QR a l’Amfitrió' : 'Show This QR to Host';
-      this.qrDialogBody.innerHTML = `<p class="muted">Building direct P2P answer…</p>`;
+      this.qrDialogTitle.textContent = 'Ensenya aquest QR al Cap de Colla';
+      this.qrDialogBody.innerHTML = `<p class="muted">Generant resposta directa entre mòbils…</p>`;
       this.qrDialog.showModal();
 
       try {
@@ -584,20 +559,18 @@ class LaCollaApp {
 
         this.qrDialogBody.innerHTML = `
           <div class="qr-stage">
-            <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} STEP 2 — HOST SCANS THIS BACK</div>
+            <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} PAS 2 — EL CAP ESCANEJA AIXÒ</div>
             <div class="qr-canvas-wrap"><canvas id="guest-answer-qr"></canvas></div>
-            <div class="qr-meta">Joining ${escapeHtml(hostName)} (${escapeHtml(roomCode)}) • ${meta.bytes} chars</div>
+            <div class="qr-meta">Entrant amb ${escapeHtml(hostName)} (${escapeHtml(roomCode)}) • ${meta.bytes} caràcters</div>
           </div>
           <p class="muted" style="text-align:center;">
-            ${this.lang === 'ca'
-              ? 'Quan l’amfitrió escanegi aquest QR, entraràs automàticament a la sala P2P!'
-              : 'As soon as the Host scans this QR, your phones lock in directly over WebRTC!'}
+            Quan el Cap de Colla escanegi aquest QR, entraràs automàticament a la sala en directe!
           </p>
           <button type="button" class="btn btn-ghost btn-full btn-sm" id="btn-copy-answer">
             ${getSpriteSvg('copy', { size: 15 })} ${escapeHtml(this.tr('copyCode'))}
           </button>
           <details style="font-size:0.78rem;color:var(--muted);">
-            <summary style="cursor:pointer;font-weight:700;">Show raw accept code (for chat / no-camera)</summary>
+            <summary style="cursor:pointer;font-weight:700;">Mostra el codi de resposta (sense càmera)</summary>
             <textarea readonly id="guest-answer-code-text" class="code-textarea" style="margin-top:6px;">${escapeHtml(answerCode)}</textarea>
           </details>
         `;
@@ -605,7 +578,7 @@ class LaCollaApp {
         this.qrDialogBody.querySelector('#btn-copy-answer').addEventListener('click', async () => {
           try {
             await navigator.clipboard.writeText(answerCode);
-            this.showToast('Accept code copied!');
+            this.showToast('Codi de resposta copiat!');
           } catch {}
         });
       } catch (err) {
@@ -614,10 +587,10 @@ class LaCollaApp {
     } else if (purpose === 'host_answer') {
       try {
         const { guestName } = await this.net.acceptGuestAnswer(this.activeSlotId, rawCode);
-        this.showToast(`Linking P2P with ${guestName}…`);
+        this.showToast(`Connectant amb ${guestName}…`);
       } catch (err) {
         sound.playWobble();
-        this.showToast(err.message || 'Invalid Accept QR', 3500);
+        this.showToast(err.message || 'Codi QR de resposta no vàlid.', 3500);
       }
     }
   }
@@ -625,28 +598,36 @@ class LaCollaApp {
   openRulesDialog() {
     this.rulesDialogBody.innerHTML = `
       <div class="field-group">
-        <div class="section-kicker">${getSpriteSvg('flame', { size: 15 })} THE GOAL</div>
+        <div class="section-kicker">${getSpriteSvg('flame', { size: 15 })} 1. L’OBJECTIU DE LA NIT</div>
         <p class="muted">
-          ${this.lang === 'ca'
-            ? 'Sou una colla de Festa Major! Supereu 5 rondes cooperatives i picants per coronar el Castell (Nivell 10) abans de perdre les 3 Barretines.'
-            : 'Your friend group is a chaotic Festa Major colla! Survive 5 edgy co-op rounds to crown your Castell (Tier 10) before losing all 3 Barretines.'}
+          Tots jugueu <strong>al mateix equip</strong>! Sou una colla de Festa Major i heu de superar <strong>5 rondes</strong> cooperatives i picants per coronar el <strong>Castell (pis 10/10)</strong> abans de perdre les <strong>3 Barretines</strong>. Com més bogeria feu, més puja l’<strong>Escàndol</strong>!
         </p>
       </div>
+
       <div class="field-group">
-        <div class="section-kicker">${getSpriteSvg('qr', { size: 15 })} SERVERLESS QR P2P</div>
+        <div class="section-kicker">${getSpriteSvg('qr', { size: 15 })} 2. COM CONNECTAR ELS MÒBILS PER QR</div>
         <p class="muted">
-          ${this.lang === 'ca'
-            ? 'Sense servidor ni comptes! L’amfitrió mostra un QR d’invitació, l’amic l’escaneja i mostra un QR de retorn. Un cop escanejat, els mòbils es connecten directament via WebRTC.'
-            : 'Zero backend, zero logins! Host shows an Invite QR -> Friend scans it & shows an Accept QR back -> Host scans it -> Direct phone-to-phone WebRTC DataChannel! Works over Wi-Fi, hotspot, or cellular.'}
+          <strong>Sense servidor ni comptes!</strong> Els mòbils es connecten directament entre si:<br>
+          <strong>• Pas 1:</strong> Una persona prem <em>Crear Colla (QR)</em> i ensenya el QR d’invitació.<br>
+          <strong>• Pas 2:</strong> Cada amic prem <em>Unir-se per QR</em>, escaneja la pantalla i ensenya el seu QR de resposta.<br>
+          <strong>• Pas 3:</strong> El Cap de Colla escaneja el QR de resposta i… <strong>connectats!</strong> Repetiu-ho fins a 6 amics.
         </p>
       </div>
+
       <div class="field-group">
-        <div class="section-kicker">${getSpriteSvg('spark', { size: 15 })} 4 PARTY MODES</div>
+        <div class="section-kicker">${getSpriteSvg('spark', { size: 15 })} 3. LES 4 PROVES COOPERATIVES</div>
         <p class="muted">
-          <strong>1. El Caganer Amagat:</strong> Secret wavelength clue & shared Porró dial.<br>
-          <strong>2. Caga Tió! Blitz:</strong> Orders on your phone are for teammates’ screens + synced PINYA holds.<br>
-          <strong>3. Coartada de Festa Major:</strong> Split secret clues -> stitch an alibi aloud -> match interrogation answers.<br>
-          <strong>4. Veritat o Rauxa:</strong> Predict your friend’s unhinged Catalan dilemma choice!
+          <strong>• El Caganer Amagat:</strong> Un jugador veu en secret un número del 0 al 100 entre dos extrems (de <em>Seny</em> a <em>Rauxa</em>) i dóna una pista picant. La resta discuteix i ajusta el <em>Dial del Porró</em> per encertar-lo!<br><br>
+          <strong>• Caga Tió! Blitz:</strong> Tens 3 botons al teu mòbil, però l’ordre de dalt és per al mòbil d’un <strong>altre amic</strong>! Crideu fort per la sala i, quan salti l’alerta vermella, premeu <strong>PINYA!</strong> tots alhora.<br><br>
+          <strong>• Coartada de Festa Major:</strong> Us han enxampat en un escàndol! Cada mòbil rep <strong>pistes secretes diferents</strong>. Teniu 26 segons per posar-vos d’acord en veu alta i després respondre igual a l’interrogatori sense mirar les pantalles!<br><br>
+          <strong>• Veritat o Rauxa:</strong> Un amic passa pel <em>Foc</em> amb un dilema ben bèstia i tria en secret què faria de veritat. La colla debat i intenta endevinar la seva jugada!
+        </p>
+      </div>
+
+      <div class="field-group">
+        <div class="section-kicker">${getSpriteSvg('diable', { size: 15 })} 4. EL PACTE DEL DIABLE</div>
+        <p class="muted">
+          Si falleu una ronda i perdeu una Barretina, us pot sortir un <strong>Pacte del Diable</strong>: un repte grupal en directe a la taula per recuperar la Barretina (a canvi de disparar l’Escàndol!).
         </p>
       </div>
     `;
@@ -665,7 +646,7 @@ class LaCollaApp {
   }
 
   // ==========================================================
-  // RENDERING
+  // RENDERITZACIÓ
   // ==========================================================
 
   updateHud() {
@@ -684,14 +665,17 @@ class LaCollaApp {
     }
     this.hudLives.innerHTML = `<span class="lives-row">${caps}</span>`;
 
+    const spiceObj = SPICE_LEVELS.find((s) => s.id === (v ? v.spice : this.spice));
+    const spiceName = spiceObj ? t(spiceObj.label, 'ca').toUpperCase() : 'CORREFOC';
+
     if (v) {
-      this.stageRoomLabel.textContent = `${this.tr('roomLabel')} ${v.roomCode} • ${v.players.length}P`;
+      this.stageRoomLabel.textContent = `${this.tr('roomLabel')} ${v.roomCode} • ${v.players.length} JUG.`;
       this.stageRoundLabel.textContent = v.phase === 'playing' || v.phase === 'round_result'
         ? `${this.tr('roundLabel')} ${v.roundIndex}/${v.totalRounds}`
-        : v.spice.toUpperCase();
+        : spiceName;
     } else {
-      this.stageRoomLabel.textContent = 'BARCELONA • P2P QR';
-      this.stageRoundLabel.textContent = this.spice.toUpperCase();
+      this.stageRoomLabel.textContent = 'BARCELONA • CONNEXIÓ QR';
+      this.stageRoundLabel.textContent = spiceName;
     }
   }
 
@@ -731,14 +715,14 @@ class LaCollaApp {
     const avatarsHtml = AVATARS.map((av) => `
       <button type="button" class="avatar-btn ${this.selectedAvatar === av.id ? 'selected' : ''}" data-avatar="${av.id}">
         <span style="color:${av.color}">${getSpriteSvg(av.id, { size: 24 })}</span>
-        <span>${escapeHtml(t(av.name, this.lang))}</span>
+        <span>${escapeHtml(t(av.name, 'ca'))}</span>
       </button>
     `).join('');
 
     const spiceHtml = SPICE_LEVELS.map((sp) => `
       <button type="button" class="spice-btn ${this.spice === sp.id ? 'selected' : ''}" data-spice="${sp.id}">
-        <strong>${escapeHtml(t(sp.label, this.lang))}</strong>
-        <span>${escapeHtml(t(sp.tagline, this.lang))}</span>
+        <strong>${escapeHtml(t(sp.label, 'ca'))}</strong>
+        <span>${escapeHtml(t(sp.tagline, 'ca'))}</span>
       </button>
     `).join('');
 
@@ -769,10 +753,22 @@ class LaCollaApp {
           <button type="button" class="btn btn-gold btn-full" id="btn-solo-play">
             ${getSpriteSvg('flame', { size: 19 })} ${escapeHtml(this.tr('soloBtn'))}
           </button>
-          <button type="button" class="btn btn-ghost btn-full btn-sm" id="btn-tab-demo">
-            ${getSpriteSvg('spark', { size: 16 })} ${escapeHtml(this.tr('tabDemoBtn'))}
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-tab-demo">
+            ${getSpriteSvg('spark', { size: 15 })} ${escapeHtml(this.tr('tabDemoBtn'))}
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-home-rules">
+            ${getSpriteSvg('senyera', { size: 15 })} Com s’hi juga?
           </button>
         </div>
+      </section>
+
+      <section class="panel" style="gap:8px;padding:13px 15px;">
+        <div class="section-kicker">${getSpriteSvg('senyera', { size: 15 })} COM FUNCIONA LA COLLA</div>
+        <p class="muted" style="font-size:0.83rem;">
+          <strong>1.</strong> Connecteu de 2 a 6 mòbils escanejant el QR (sense servidor).<br>
+          <strong>2.</strong> Supereu <strong>5 rondes</strong> de caos cooperatiu (<em>Caganer</em>, <em>Caga Tió</em>, <em>Coartada</em> i <em>Rauxa</em>).<br>
+          <strong>3.</strong> Feu pujar el <strong>Castell al pis 10</strong> abans de perdre les <strong>3 Barretines</strong>!
+        </p>
       </section>
     `;
 
@@ -803,6 +799,10 @@ class LaCollaApp {
     this.root.querySelector('#btn-join-qr').addEventListener('click', () => this.launchJoinQr());
     this.root.querySelector('#btn-solo-play').addEventListener('click', () => this.launchSoloPlay());
     this.root.querySelector('#btn-tab-demo').addEventListener('click', () => this.openTabSyncDialog());
+    this.root.querySelector('#btn-home-rules').addEventListener('click', () => {
+      sound.playTap();
+      this.openRulesDialog();
+    });
   }
 
   renderLobby() {
@@ -810,9 +810,9 @@ class LaCollaApp {
     if (!v) {
       this.root.innerHTML = `
         <section class="panel">
-          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} CONNECTING…</div>
+          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} CONNECTANT…</div>
           <p class="muted">${escapeHtml(this.tr('waitingHost'))}</p>
-          <button type="button" class="btn btn-ghost" id="btn-leave-lobby">Cancel</button>
+          <button type="button" class="btn btn-ghost" id="btn-leave-lobby">Cancel·lar</button>
         </section>
       `;
       this.root.querySelector('#btn-leave-lobby').addEventListener('click', () => this.returnHome());
@@ -827,22 +827,24 @@ class LaCollaApp {
           <span class="status-dot ${p.connected ? '' : 'warn'}"></span>
           <span style="color:${av.color}">${getSpriteSvg(p.avatar, { size: 17 })}</span>
           <span>${escapeHtml(p.name)}</span>
-          ${p.isHost ? '<span class="tag">HOST</span>' : ''}
+          ${p.isHost ? '<span class="tag">CAP</span>' : ''}
           ${p.isBot ? '<span class="tag">BOT</span>' : ''}
         </div>
       `;
     }).join('');
 
     const modeOptions = [
-      { id: '', label: this.lang === 'ca' ? 'Barreja Festa Major (Tots 4)' : 'Festa Major Mix (All 4 Modes)' },
-      ...Object.values(MODE_META).map((m) => ({ id: m.id, label: t(m.title, this.lang) }))
+      { id: '', label: 'Barreja de Festa Major (Totes 4 proves)' },
+      ...Object.values(MODE_META).map((m) => ({ id: m.id, label: t(m.title, 'ca') }))
     ].map((opt) => `<option value="${opt.id}" ${this.forceMode === opt.id ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('');
+
+    const connBadge = this.net.mode === 'webrtc' ? 'DIRECTE QR' : this.net.mode === 'broadcast' ? '2 PESTANYES' : 'LOCAL';
 
     this.root.innerHTML = `
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <div class="section-kicker">${getSpriteSvg('senyera', { size: 16 })} ${escapeHtml(this.tr('roomLabel'))} ${escapeHtml(v.roomCode)}</div>
-          <span class="muted" style="font-size:0.75rem;">${this.net.mode.toUpperCase()} P2P</span>
+          <span class="muted" style="font-size:0.74rem;font-weight:800;">${connBadge}</span>
         </div>
         <div class="field-group">
           <span class="field-label">${escapeHtml(this.tr('connectedPeers'))} (${v.players.length}/6)</span>
@@ -857,7 +859,7 @@ class LaCollaApp {
           ` : ''}
 
           <div class="field-group">
-            <label class="field-label" for="select-mode">Playlist</label>
+            <label class="field-label" for="select-mode">Proves de la partida</label>
             <select id="select-mode" class="text-input">${modeOptions}</select>
           </div>
 
@@ -868,8 +870,8 @@ class LaCollaApp {
           </div>
           <p class="muted" style="font-size:0.76rem;text-align:center;">
             ${v.players.length < 2
-              ? (this.lang === 'ca' ? 'Pots afegir amics per QR o començar ara i s’hi sumaran 3 bots catalans!' : 'Add friends via QR above, or start now and 3 Catalan bot teammates will jump in!')
-              : (this.lang === 'ca' ? 'Tota la colla a punt! Encén el Correfoc.' : 'Crew linked directly P2P! Ready to light the Correfoc.')}
+              ? 'Afegeix amics per QR o comença ara mateix i s’hi sumaran 3 bots catalans!'
+              : 'Tota la colla enllaçada directament! Ja podeu encendre el Correfoc.'}
           </p>
         ` : `
           <p class="muted">${escapeHtml(this.tr('waitingHost'))}</p>
@@ -891,7 +893,7 @@ class LaCollaApp {
         sound.playGrallaFanfare();
         startGame(this.hostState, {
           spice: this.spice,
-          lang: this.lang,
+          lang: 'ca',
           totalRounds: this.totalRounds,
           forceMode: this.forceMode || null
         });
@@ -920,24 +922,22 @@ class LaCollaApp {
     else if (r.mode === 'rauxa') this.renderRauxa(v, r);
   }
 
-  // ---- MODE 1: EL CAGANER AMAGAT ----
+  // ---- PROVA 1: EL CAGANER AMAGAT ----
   renderCaganer(v, r) {
     const clueGiver = v.players.find((p) => p.id === r.clueGiverId);
-    const leftTxt = t(r.spectrum.left, this.lang);
-    const rightTxt = t(r.spectrum.right, this.lang);
+    const leftTxt = t(r.spectrum.left, 'ca');
+    const rightTxt = t(r.spectrum.right, 'ca');
 
     if (r.subPhase === 'clue') {
       if (r.isClueGiver) {
-        const hints = (r.spectrum.hints[this.lang] || r.spectrum.hints.en)
+        const hints = (r.spectrum.hints.ca || [])
           .map((h) => `<button type="button" class="hint-chip" data-hint="${escapeHtml(h)}">${escapeHtml(h)}</button>`)
           .join('');
         this.root.innerHTML = `
           <section class="panel panel-paper">
-            <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} YOU ARE EL CAGANER (SECRET!)</div>
-            <h2 class="panel-heading">${escapeHtml(t(r.meta.title, this.lang))}</h2>
-            <p class="muted">${this.lang === 'ca'
-              ? 'Només tu veus on és el Caganer. Escriu (o tria) una pista perquè la colla clavi el número!'
-              : 'Only YOUR phone sees the secret target. Drop a cheeky clue so the colla nails this spot!'}</p>
+            <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} ETS EL CAGANER (SECRET!)</div>
+            <h2 class="panel-heading">${escapeHtml(t(r.meta.title, 'ca'))}</h2>
+            <p class="muted">Només el teu mòbil veu on s’amaga el Caganer. Escriu (o toca) una pista picant perquè la colla encerti aquest punt!</p>
 
             <div class="spectrum-bar">
               <span class="spectrum-left" style="color:#1D4E6B;">0 • ${escapeHtml(leftTxt)}</span>
@@ -946,20 +946,20 @@ class LaCollaApp {
 
             <div class="dial-track-box">
               <div class="dial-ghost-row">
-                <span class="dial-marker target-pin" style="left:${r.secretTarget}%;">TARGET ${r.secretTarget}</span>
+                <span class="dial-marker target-pin" style="left:${r.secretTarget}%;">OBJECTIU ${r.secretTarget}</span>
               </div>
               <div class="timer-bar-bg" style="height:14px;background:linear-gradient(90deg,#2A6F97,#F4B942,#C82333);"></div>
             </div>
 
             <div class="field-group">
-              <label class="field-label" style="color:#54465F;" for="caganer-clue-input">Your Spicy Clue</label>
-              <input id="caganer-clue-input" class="text-input" maxlength="90" value="${escapeHtml(this.caganerClueDraft)}" placeholder="${this.lang === 'ca' ? 'Ex: Demanar quètxup pels calçots…' : 'e.g., Putting ketchup on calçots…'}" />
+              <label class="field-label" style="color:#54465F;" for="caganer-clue-input">La teva pista picant</label>
+              <input id="caganer-clue-input" class="text-input" maxlength="90" value="${escapeHtml(this.caganerClueDraft)}" placeholder="Ex: Demanar quètxup pels calçots…" />
             </div>
 
             <div class="hint-chips">${hints}</div>
 
             <button type="button" class="btn btn-primary btn-full" id="btn-send-clue">
-              ${getSpriteSvg('flame', { size: 18 })} Send Clue to La Colla
+              ${getSpriteSvg('flame', { size: 18 })} Envia la pista a la Colla
             </button>
           </section>
         `;
@@ -976,7 +976,7 @@ class LaCollaApp {
         this.root.querySelector('#btn-send-clue').addEventListener('click', () => {
           const clue = inp.value.trim();
           if (!clue) {
-            this.showToast('Write or tap a clue first!');
+            this.showToast('Escriu o tria una pista abans d’enviar!');
             return;
           }
           sound.playSparkBurst();
@@ -985,20 +985,20 @@ class LaCollaApp {
       } else {
         this.root.innerHTML = `
           <section class="panel">
-            <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} ${escapeHtml(t(r.meta.title, this.lang))}</div>
-            <h2 class="panel-heading">${escapeHtml(clueGiver?.name || 'Caganer')} is cooking a clue…</h2>
+            <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} ${escapeHtml(t(r.meta.title, 'ca'))}</div>
+            <h2 class="panel-heading">${escapeHtml(clueGiver?.name || 'El Caganer')} està cuinant una pista…</h2>
             <div class="spectrum-bar">
               <span class="spectrum-left">0 • ${escapeHtml(leftTxt)}</span>
               <span class="spectrum-right">${escapeHtml(rightTxt)} • 100</span>
             </div>
-            <p class="muted">${this.lang === 'ca' ? 'Prepareu-vos per discutir on cau aquesta animalada!' : 'Get ready to argue loudly over where their clue lands!'}</p>
+            <p class="muted">Prepareu-vos per discutir fort on cau aquesta animalada entre 0 i 100!</p>
           </section>
         `;
       }
       return;
     }
 
-    // Guess phase
+    // Fase d'endevinar
     const myGuess = r.guesses[v.viewerId];
     const dialVal = myGuess ? myGuess.value : this.caganerDialDraft;
     const isLocked = Boolean(myGuess?.locked);
@@ -1009,8 +1009,8 @@ class LaCollaApp {
 
     this.root.innerHTML = `
       <section class="panel">
-        <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} ${escapeHtml(clueGiver?.name || 'Caganer')}’S CLUE</div>
-        <h2 class="panel-heading" style="color:var(--gold);">“${escapeHtml(r.clueText)}”</h2>
+        <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} PISTA DE ${escapeHtml((clueGiver?.name || 'EL CAGANER').toUpperCase())}</div>
+        <h2 class="panel-heading" style="color:var(--gold);">«${escapeHtml(r.clueText)}»</h2>
 
         <div class="spectrum-bar">
           <span class="spectrum-left">0 • ${escapeHtml(leftTxt)}</span>
@@ -1020,20 +1020,20 @@ class LaCollaApp {
         <div class="dial-track-box">
           <div class="dial-ghost-row">${ghostMarkers}</div>
           ${!r.isClueGiver ? `
-            <label class="field-label" for="porro-dial-range">Porró Dial: <strong id="dial-val-readout" style="color:var(--gold);">${dialVal}</strong> / 100</label>
-            <input id="porro-dial-range" class="porro-slider" type="range" min="0" max="100" step="1" value="${dialVal}" aria-valuetext="${dialVal} out of 100" ${isLocked ? 'disabled' : ''} />
+            <label class="field-label" for="porro-dial-range">Dial del Porró: <strong id="dial-val-readout" style="color:var(--gold);">${dialVal}</strong> / 100</label>
+            <input id="porro-dial-range" class="porro-slider" type="range" min="0" max="100" step="1" value="${dialVal}" aria-valuetext="${dialVal} de 100" ${isLocked ? 'disabled' : ''} />
           ` : `
-            <div class="clue-card">Secret Target: <strong>${r.secretTarget}</strong> — Don’t give it away with your eyebrows!</div>
+            <div class="clue-card">Objectiu secret: <strong>${r.secretTarget}</strong> — No facis cares ni pistes amb les celles!</div>
           `}
         </div>
 
         ${!r.isClueGiver ? `
           <button type="button" class="btn btn-gold btn-full" id="btn-lock-dial" ${isLocked ? 'disabled' : ''}>
-            ${isLocked ? 'Locked In! Waiting for Colla…' : `${this.tr('lockIn')} (${dialVal})`}
+            ${isLocked ? 'Confirmat! Esperant la Colla…' : `${this.tr('lockIn')} (${dialVal})`}
           </button>
         ` : (this.net.role === 'host' ? `
-          <button type="button" class="btn btn-primary btn-full" id="btn-force-reveal">Reveal Now!</button>
-        ` : `<p class="muted">Watch your crew sweat while they steer the dial…</p>`)}
+          <button type="button" class="btn btn-primary btn-full" id="btn-force-reveal">Descobreix ara!</button>
+        ` : `<p class="muted">Mira com sua la colla mentre mouen el dial…</p>`)}
       </section>
     `;
 
@@ -1043,7 +1043,7 @@ class LaCollaApp {
         slider.style.setProperty('--attr-min', slider.min || '0');
         slider.style.setProperty('--attr-max', slider.max || '100');
         slider.style.setProperty('--control-value', slider.value);
-        slider.setAttribute('aria-valuetext', `${slider.value} out of 100`);
+        slider.setAttribute('aria-valuetext', `${slider.value} de 100`);
         const ro = this.root.querySelector('#dial-val-readout');
         if (ro) ro.textContent = slider.value;
         const lockBtn = this.root.querySelector('#btn-lock-dial');
@@ -1072,35 +1072,35 @@ class LaCollaApp {
     });
   }
 
-  // ---- MODE 2: COARTADA DE FESTA MAJOR ----
+  // ---- PROVA 2: COARTADA DE FESTA MAJOR ----
   renderCoartada(v, r) {
     if (r.subPhase === 'prep') {
-      const cluesHtml = r.myClues.map((c) => `<div class="clue-card">${escapeHtml(t(c, this.lang))}</div>`).join('');
+      const cluesHtml = r.myClues.map((c) => `<div class="clue-card">${escapeHtml(t(c, 'ca'))}</div>`).join('');
       const rem = Math.max(0, Math.ceil((r.prepEndsAt - Date.now()) / 1000));
       this.root.innerHTML = `
         <section class="panel">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div class="section-kicker">${getSpriteSvg('drac', { size: 17 })} ${escapeHtml(t(r.meta.title, this.lang))}</div>
+            <div class="section-kicker">${getSpriteSvg('drac', { size: 17 })} ${escapeHtml(t(r.meta.title, 'ca'))}</div>
             <strong id="prep-timer-sec" style="color:var(--gold);">${rem}s</strong>
           </div>
           <div class="timer-bar-bg"><div id="prep-timer-fill" class="timer-bar-fill" style="width:100%;"></div></div>
 
           <div class="newspaper-banner">
-            <div style="font-size:0.65rem;font-weight:900;letter-spacing:0.12em;color:#C82333;">DIARI DEL CAOS • EXTRA</div>
-            <h3>${escapeHtml(t(r.kase.headline, this.lang))}</h3>
-            <p class="muted" style="color:#44354F;font-size:0.82rem;">${escapeHtml(t(r.kase.brief, this.lang))}</p>
+            <div style="font-size:0.65rem;font-weight:900;letter-spacing:0.12em;color:#C82333;">DIARI DEL CAOS • EDICIÓ EXTRA</div>
+            <h3>${escapeHtml(t(r.kase.headline, 'ca'))}</h3>
+            <p class="muted" style="color:#44354F;font-size:0.82rem;">${escapeHtml(t(r.kase.brief, 'ca'))}</p>
           </div>
 
           <div class="field-group">
-            <span class="field-label">ONLY ON YOUR PHONE — SHOUT & SYNC YOUR ALIBI!</span>
+            <span class="field-label">NOMÉS AL TEU MÒBIL — PARLEU RÀPID I QUADREU LA HISTÒRIA!</span>
             ${cluesHtml}
           </div>
 
           ${this.net.role === 'host' ? `
             <button type="button" class="btn btn-primary btn-full" id="btn-start-interrogation">
-              Story Ready! Start Interrogation →
+              Coartada llesta! Comença l’interrogatori →
             </button>
-          ` : `<p class="muted">Talk fast! Every friend holds different clues…</p>`}
+          ` : `<p class="muted">Parleu de pressa! Cada amic té pistes secretes diferents…</p>`}
         </section>
       `;
       this.root.querySelector('#btn-start-interrogation')?.addEventListener('click', () => {
@@ -1110,24 +1110,24 @@ class LaCollaApp {
       return;
     }
 
-    // Interrogation subphase
+    // Fase d'interrogatori
     const qObj = r.kase.currentQuestion;
     const letters = ['A', 'B', 'C', 'D'];
     const optsHtml = qObj.options.map((opt, idx) => `
       <button type="button" class="option-btn ${r.myAnswer === idx ? 'selected' : ''}" data-opt="${idx}" ${r.myAnswer !== null ? 'disabled' : ''}>
         <span class="opt-letter">${letters[idx]}</span>
-        <span>${escapeHtml(t(opt, this.lang))}</span>
+        <span>${escapeHtml(t(opt, 'ca'))}</span>
       </button>
     `).join('');
 
     this.root.innerHTML = `
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div class="section-kicker">${getSpriteSvg('drac', { size: 17 })} INTERROGATION Q${r.qIndex + 1}/${r.kase.questionCount}</div>
-          <span class="muted" style="font-size:0.78rem;">${r.answeredIds.length}/${v.players.length} answered</span>
+          <div class="section-kicker">${getSpriteSvg('drac', { size: 17 })} INTERROGATORI ${r.qIndex + 1}/${r.kase.questionCount}</div>
+          <span class="muted" style="font-size:0.78rem;">${r.answeredIds.length}/${v.players.length} han respost</span>
         </div>
-        <h2 class="panel-heading">${escapeHtml(t(qObj.q, this.lang))}</h2>
-        <p class="muted">${this.lang === 'ca' ? 'No mireu les pantalles dels altres! Coincidiu en la resposta!' : 'No peeking! Pick the SAME answer as your crew to beat the inspector!'}</p>
+        <h2 class="panel-heading">${escapeHtml(t(qObj.q, 'ca'))}</h2>
+        <p class="muted">Prohibit mirar altres pantalles! Coincidiu en la mateixa resposta per enganyar l’inspector!</p>
         <div class="option-grid">${optsHtml}</div>
       </section>
     `;
@@ -1140,7 +1140,7 @@ class LaCollaApp {
     });
   }
 
-  // ---- MODE 3: CAGA TIÓ! BLITZ ----
+  // ---- PROVA 3: CAGA TIÓ! BLITZ ----
   renderTio(v, r) {
     const rem = Math.max(0, Math.ceil((r.endsAt - Date.now()) / 1000));
     const order = r.myOrder;
@@ -1148,16 +1148,16 @@ class LaCollaApp {
     const isBotTarget = Boolean(targetOwner?.isBot);
 
     const formatOrderText = (ord) => {
-      if (!ord) return 'STAND BY…';
+      if (!ord) return 'ESPERANT ORDRE…';
       const valLabel = ord.control.type === 'toggle'
-        ? (ord.targetValue ? 'ON' : 'OFF')
+        ? (ord.targetValue ? 'ACTIU' : 'APAGAT')
         : String(ord.targetValue);
-      return t(ord.control.verb, this.lang).replace('{v}', valLabel);
+      return t(ord.control.verb, 'ca').replace('{v}', valLabel);
     };
 
     const botShoutsHtml = (r.botShouts || []).map((bs) => `
       <div class="bot-shout-strip">
-        ${escapeHtml(bs.fromName)} yells to YOU: <u>${escapeHtml(formatOrderText(bs.order))}</u>
+        ${escapeHtml(bs.fromName)} et crida: <u>${escapeHtml(formatOrderText(bs.order))}</u>
       </div>
     `).join('');
 
@@ -1167,11 +1167,11 @@ class LaCollaApp {
 
     const boardHtml = r.myBoard.map((ctrl) => {
       const val = r.controlValues[ctrl.instanceId];
-      const lbl = t(ctrl.label, this.lang);
+      const lbl = t(ctrl.label, 'ca');
       if (ctrl.type === 'tap') {
         return `
           <div class="console-module" style="border-color:${ctrl.color};">
-            <div class="console-head"><span style="color:${ctrl.color};">${escapeHtml(lbl)}</span><span>HITS: ${Number(val) || 0}</span></div>
+            <div class="console-head"><span style="color:${ctrl.color};">${escapeHtml(lbl)}</span><span>COPS: ${Number(val) || 0}</span></div>
             <button type="button" class="btn btn-primary btn-full" data-tio-tap="${ctrl.instanceId}" data-cur="${Number(val) || 0}">
               ${getSpriteSvg('tio', { size: 19 })} ${escapeHtml(lbl)}!
             </button>
@@ -1183,13 +1183,12 @@ class LaCollaApp {
         return `
           <div class="console-module" style="border-color:${ctrl.color};">
             <label class="console-head" style="cursor:pointer;">
-              <span style="color:${ctrl.color};">${escapeHtml(lbl)} — <strong>${on ? 'ON' : 'OFF'}</strong></span>
+              <span style="color:${ctrl.color};">${escapeHtml(lbl)} — <strong>${on ? 'ACTIU' : 'APAGAT'}</strong></span>
               <input type="checkbox" switch data-tio-toggle="${ctrl.instanceId}" ${on ? 'checked' : ''} aria-label="${escapeHtml(lbl)}" />
             </label>
           </div>
         `;
       }
-      // slider 1..5
       const numVal = Number(val) || 1;
       return `
         <div class="console-module" style="border-color:${ctrl.color};">
@@ -1209,24 +1208,25 @@ class LaCollaApp {
           <strong id="tio-timer-sec" style="color:var(--gold);">${rem}s</strong>
         </div>
         <div class="timer-bar-bg"><div id="tio-timer-fill" class="timer-bar-fill" style="width:${Math.min(100, (rem / 36) * 100)}%;"></div></div>
+        <p class="muted" style="font-size:0.78rem;">Crideu les ordres de dalt als amics i obeïu el que us cridin als vostres botons!</p>
 
         ${pinyaActive ? `
           <div class="pinya-banner">
-            <div style="font-size:0.74rem;font-weight:900;letter-spacing:0.1em;color:var(--gold);">SYNC ALERT • ${pinyaCount}/${v.players.length} HOLDING</div>
+            <div style="font-size:0.74rem;font-weight:900;letter-spacing:0.1em;color:var(--gold);">ALERTA PINYA • ${pinyaCount}/${v.players.length} AGUANTANT</div>
             <button type="button" class="btn btn-gold btn-full" id="btn-pinya-hold" style="margin-top:8px;">
-              ${iHoldPinya ? 'HOLDING PINYA!! KEEP IT UP!' : escapeHtml(this.tr('pinyaHold'))}
+              ${iHoldPinya ? 'AGUANTANT LA PINYA!! NO AFLUIXIS!' : escapeHtml(this.tr('pinyaHold'))}
             </button>
           </div>
         ` : ''}
 
         <div class="order-banner">
           <div class="order-target-pill">
-            ${targetOwner ? `YELL AT ${escapeHtml(targetOwner.name.toUpperCase())}'S PHONE:` : 'ORDER:'}
+            ${targetOwner ? `CRIDA AL MÒBIL DE ${escapeHtml(targetOwner.name.toUpperCase())}:` : 'ORDRE:'}
           </div>
           <div class="order-command">${escapeHtml(formatOrderText(order))}</div>
           ${isBotTarget ? `
             <button type="button" class="btn btn-gold btn-sm" id="btn-yell-bot" style="margin-top:4px;">
-              Shout at ${escapeHtml(targetOwner.name)}!
+              Crida a ${escapeHtml(targetOwner.name)}!
             </button>
           ` : ''}
         </div>
@@ -1282,7 +1282,7 @@ class LaCollaApp {
     });
   }
 
-  // ---- MODE 4: VERITAT O RAUXA ----
+  // ---- PROVA 4: VERITAT O RAUXA ----
   renderRauxa(v, r) {
     const hotPlayer = v.players.find((p) => p.id === r.hotSeatId);
     const letters = ['A', 'B', 'C', 'D'];
@@ -1290,7 +1290,7 @@ class LaCollaApp {
     const optsHtml = r.dilemma.options.map((opt, idx) => `
       <button type="button" class="option-btn ${r.myChoice === idx ? 'selected' : ''}" data-rauxa-opt="${idx}" ${r.myChoice !== null ? 'disabled' : ''}>
         <span class="opt-letter">${letters[idx]}</span>
-        <span>${escapeHtml(t(opt, this.lang))}</span>
+        <span>${escapeHtml(t(opt, 'ca'))}</span>
       </button>
     `).join('');
 
@@ -1298,37 +1298,36 @@ class LaCollaApp {
       if (r.isHotSeat) {
         this.root.innerHTML = `
           <section class="panel panel-paper">
-            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} YOU ARE AL FOC (HOT SEAT!)</div>
-            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, this.lang))}</h2>
-            <p class="muted">${this.lang === 'ca' ? 'Tria en secret què faries de veritat!' : 'Secretly lock in what you would ACTUALLY do!'}</p>
+            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} ETS AL FOC (CADIRA CALENTA!)</div>
+            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
+            <p class="muted">Tria en secret què faries DE VERITAT! Després la colla intentarà endevinar-ho.</p>
             <div class="option-grid">${optsHtml}</div>
           </section>
         `;
       } else {
         this.root.innerHTML = `
           <section class="panel">
-            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} HOT SEAT: ${escapeHtml(hotPlayer?.name || 'Friend')}</div>
-            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, this.lang))}</h2>
-            <p class="muted">Waiting for ${escapeHtml(hotPlayer?.name || 'them')} to lock in their shameful truth…</p>
+            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} AL FOC: ${escapeHtml(hotPlayer?.name || 'Amic')}</div>
+            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
+            <p class="muted">Esperant que ${escapeHtml(hotPlayer?.name || 'la víctima')} confessi en secret la seva jugada…</p>
           </section>
         `;
       }
     } else {
-      // Predict phase
       if (r.isHotSeat) {
         this.root.innerHTML = `
           <section class="panel">
-            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} KEEP A POKER FACE!</div>
-            <h2 class="panel-heading">Your colla is psychoanalyzing you…</h2>
-            <p class="muted">${r.predictedIds.length}/${v.players.length - 1} friends have voted.</p>
+            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} CARA DE PÒQUER!</div>
+            <h2 class="panel-heading">La colla t’està psicoanalitzant…</h2>
+            <p class="muted">${r.predictedIds.length}/${v.players.length - 1} amics ja han votat.</p>
           </section>
         `;
       } else {
         this.root.innerHTML = `
           <section class="panel">
-            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} PREDICT ${escapeHtml((hotPlayer?.name || 'FRIEND').toUpperCase())}!</div>
-            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, this.lang))}</h2>
-            <p class="muted">Debate aloud & guess what ${escapeHtml(hotPlayer?.name || 'they')} secretly picked! (${r.predictedIds.length}/${v.players.length - 1} voted)</p>
+            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} ENDEVINA QUÈ FARÀ ${escapeHtml((hotPlayer?.name || 'L’AMIC').toUpperCase())}!</div>
+            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
+            <p class="muted">Debatiu en veu alta i encerteu què ha triat ${escapeHtml(hotPlayer?.name || 'en secret')}! (${r.predictedIds.length}/${v.players.length - 1} vots)</p>
             <div class="option-grid">${optsHtml}</div>
           </section>
         `;
@@ -1347,7 +1346,7 @@ class LaCollaApp {
     });
   }
 
-  // ---- ROUND RESULT & PACTE DEL DIABLE ----
+  // ---- RESULTAT DE RONDA I PACTE DEL DIABLE ----
   renderRoundResult(v) {
     const res = v.lastResult;
     if (!res) return;
@@ -1359,43 +1358,45 @@ class LaCollaApp {
       extraHtml = `
         <div class="dial-track-box">
           <div class="dial-ghost-row">
-            <span class="dial-marker target-pin" style="left:${target}%;">TARGET ${target}</span>
-            <span class="dial-marker" style="left:${average}%;top:18px;">CREW ${average}</span>
+            <span class="dial-marker target-pin" style="left:${target}%;">OBJECTIU ${target}</span>
+            <span class="dial-marker" style="left:${average}%;top:18px;">COLLA ${average}</span>
           </div>
           <div class="timer-bar-bg" style="height:12px;margin-top:20px;background:linear-gradient(90deg,#2A6F97,#F4B942,#C82333);"></div>
         </div>
       `;
     } else if (res.mode === 'rauxa' && res.revealData) {
       const chosenOpt = res.revealData.dilemma.options[res.revealData.hotSeatChoice];
-      extraHtml = `<div class="clue-card"><strong>${escapeHtml(res.revealData.hotSeatName)} picked:</strong> “${escapeHtml(t(chosenOpt, this.lang))}”</div>`;
+      extraHtml = `<div class="clue-card"><strong>${escapeHtml(res.revealData.hotSeatName)} ha triat:</strong> «${escapeHtml(t(chosenOpt, 'ca'))}»</div>`;
     }
+
+    const deltaLabel = `${res.deltaTier >= 0 ? `+${res.deltaTier}` : res.deltaTier} ${Math.abs(res.deltaTier) === 1 ? 'PIS' : 'PISOS'}`;
 
     this.root.innerHTML = `
       <section class="panel">
         <span class="result-badge ${res.success ? 'win' : 'fail'}">
-          ${res.success ? 'CASTELL UP!' : 'CASTELL WOBBLE!'} • ${res.deltaTier >= 0 ? `+${res.deltaTier}` : res.deltaTier} TIER
+          ${res.success ? 'CASTELL AMUNT!' : 'EL CASTELL TREMOLA!'} • ${deltaLabel}
         </span>
-        <h2 class="panel-heading">${escapeHtml(t(res.headline, this.lang))}</h2>
-        <p class="muted">${escapeHtml(t(res.detail, this.lang))}</p>
+        <h2 class="panel-heading">${escapeHtml(t(res.headline, 'ca'))}</h2>
+        <p class="muted">${escapeHtml(t(res.detail, 'ca'))}</p>
         ${extraHtml}
 
         ${res.pact && !v.pactUsedThisRound ? `
           <div class="pact-box">
-            <div class="section-kicker">${getSpriteSvg('diable', { size: 17 })} REDEMPTION DARE</div>
-            <p class="muted" style="color:var(--paper);">${escapeHtml(t(res.pact, this.lang))}</p>
+            <div class="section-kicker">${getSpriteSvg('diable', { size: 17 })} REPTE DE REDEMPCIÓ</div>
+            <p class="muted" style="color:var(--paper);">${escapeHtml(t(res.pact, 'ca'))}</p>
             ${isHost ? `
               <button type="button" class="btn btn-gold btn-sm" id="btn-redeem-pact">
                 ${escapeHtml(this.tr('pactBtn'))}
               </button>
-            ` : `<span class="muted" style="font-size:0.75rem;">Host can confirm once the crew does the dare!</span>`}
+            ` : `<span class="muted" style="font-size:0.75rem;">El Cap de Colla pot confirmar-ho quan completeu el repte!</span>`}
           </div>
-        ` : (v.pactUsedThisRound ? `<div class="clue-card">Pacte del Diable fulfilled! +1 Barretina restored!</div>` : '')}
+        ` : (v.pactUsedThisRound ? `<div class="clue-card">Pacte del Diable complert! +1 Barretina recuperada!</div>` : '')}
 
         ${isHost ? `
           <button type="button" class="btn btn-primary btn-full" id="btn-next-round">
             ${escapeHtml(this.tr('nextRound'))} →
           </button>
-        ` : `<p class="muted">Waiting for Host to launch next round…</p>`}
+        ` : `<p class="muted">Esperant que el Cap de Colla llanci la següent ronda…</p>`}
       </section>
     `;
 
@@ -1411,29 +1412,29 @@ class LaCollaApp {
     });
   }
 
-  // ---- GAME OVER FINALE ----
+  // ---- FINAL DE FESTA MAJOR ----
   renderGameOver(v) {
     const isHost = this.net.role === 'host';
     const rank = v.rank;
     const histHtml = v.history.map((h) => `
       <span class="player-chip" style="border-color:${h.success ? '#2E8B57' : '#C82333'};">
-        R${h.round} ${escapeHtml(h.mode.toUpperCase())} ${h.success ? '✓' : '✕'}
+        R${h.round} ${escapeHtml(MODE_NAMES_CA[h.mode] || h.mode.toUpperCase())} ${h.success ? '✓' : '✕'}
       </span>
     `).join('');
 
     this.root.innerHTML = `
       <section class="panel panel-paper">
-        <div class="section-kicker">${getSpriteSvg('senyera', { size: 17 })} FESTA MAJOR FINALE</div>
-        <h2 class="panel-heading">${escapeHtml(t(rank.title, this.lang))}</h2>
-        <p class="muted">${escapeHtml(t(rank.blurb, this.lang))}</p>
+        <div class="section-kicker">${getSpriteSvg('senyera', { size: 17 })} FINAL DE FESTA MAJOR</div>
+        <h2 class="panel-heading">${escapeHtml(t(rank.title, 'ca'))}</h2>
+        <p class="muted">${escapeHtml(t(rank.blurb, 'ca'))}</p>
 
         <div class="btn-stack" style="text-align:center;">
           <div class="clue-card" style="background:rgba(26,19,32,0.06);">
-            <div style="font-size:0.7rem;color:#54465F;">FINAL CASTELL</div>
+            <div style="font-size:0.7rem;color:#54465F;">CASTELL FINAL</div>
             <strong style="font-size:1.35rem;color:#C82333;">${v.castellTier} / 10</strong>
           </div>
           <div class="clue-card" style="background:rgba(26,19,32,0.06);">
-            <div style="font-size:0.7rem;color:#54465F;">ESCÀNDOL HEAT</div>
+            <div style="font-size:0.7rem;color:#54465F;">ESCÀNDOL TOTAL</div>
             <strong style="font-size:1.35rem;color:#E05A2B;">${v.escandol}%</strong>
           </div>
         </div>
@@ -1453,7 +1454,7 @@ class LaCollaApp {
 
     this.root.querySelector('#btn-play-again')?.addEventListener('click', () => {
       sound.playGrallaFanfare();
-      startGame(this.hostState, { spice: this.spice, lang: this.lang, totalRounds: this.totalRounds, forceMode: this.forceMode || null });
+      startGame(this.hostState, { spice: this.spice, lang: 'ca', totalRounds: this.totalRounds, forceMode: this.forceMode || null });
       this.syncAllViews();
     });
 

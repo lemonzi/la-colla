@@ -1,7 +1,7 @@
 {
-  "name": "LA COLLA — Catalan Party Co-op",
+  "name": "LA COLLA — Joc Cooperatiu de Festa Major",
   "short_name": "La Colla",
-  "description": "Cheeky, edgy Catalan collaborative party game with pure serverless QR-code WebRTC P2P play.",
+  "description": "Joc cooperatiu de festa major, picantó i català, amb connexió directa entre mòbils escanejant codis QR.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

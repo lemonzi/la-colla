@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-colla-v2';
+const CACHE_NAME = 'la-colla-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -39,7 +39,15 @@ self.addEventListener('fetch', (event) => {
   const isStaticAsset = /\.(?:json|svg|png|ico|js|mjs|css|webp|woff2?)$/i.test(reqUrl.pathname);
   if (event.request.mode === 'navigate' && !isStaticAsset) {
     event.respondWith(
-      caches.match('./index.html').then((cached) => cached || fetch(event.request))
+      fetch(event.request)
+        .then((resp) => {
+          if (resp && resp.status === 200) {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
+          }
+          return resp;
+        })
+        .catch(() => caches.match('./index.html'))
     );
     return;
   }

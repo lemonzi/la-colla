@@ -132,7 +132,7 @@ export function packSignal({ type, sdp, roomCode = '', name = '', avatar = 'diab
   const setupMatch = sdp.match(/^a=setup:(actpass|active|passive)/m);
   const sctpPortMatch = sdp.match(/^a=sctp-port:(\d+)/m);
 
-  const safeName = String(name || 'Guest').slice(0, 18);
+  const safeName = String(name || 'Convidat').slice(0, 18);
   const safeRoom = String(roomCode || '').slice(0, 10);
   const safeAvatar = String(avatar || 'diable').slice(0, 16);
 
@@ -176,7 +176,7 @@ export function packSignal({ type, sdp, roomCode = '', name = '', avatar = 'diab
 export function unpackSignal(rawInput) {
   const cleaned = String(rawInput || '').trim().replace(/\s+/g, '');
   if (!cleaned) {
-    throw new Error('Empty QR / invite code');
+    throw new Error('El codi QR està buit.');
   }
 
   if (cleaned.startsWith(PREFIX_RAW)) {
@@ -184,24 +184,25 @@ export function unpackSignal(rawInput) {
     return {
       type: obj.t === 'O' ? 'offer' : 'answer',
       sdp: obj.s,
+      r: obj.r || '',
       roomCode: obj.r || '',
-      name: obj.n || 'Player',
+      name: obj.n || 'Jugador',
       avatar: obj.v || 'diable'
     };
   }
 
   if (!cleaned.startsWith(PREFIX_COMPACT)) {
-    throw new Error('Not a valid La Colla QR code (expected LC1: prefix)');
+    throw new Error('Aquest QR no és de La Colla (ha de començar per LC1:).');
   }
 
   const tuple = JSON.parse(base64UrlToUtf8(cleaned.slice(PREFIX_COMPACT.length)));
   if (!Array.isArray(tuple) || tuple.length < 9) {
-    throw new Error('Corrupted La Colla QR payload');
+    throw new Error('Codi QR de La Colla malmès.');
   }
 
   const [tCode, ufrag, pwd, fpB64, setupCode, cands, roomCode, name, avatar, customPort] = tuple;
   const type = tCode === 'O' ? 'offer' : tCode === 'A' ? 'answer' : null;
-  if (!type) throw new Error('Invalid signal kind');
+  if (!type) throw new Error('Tipus de senyal QR no vàlid.');
 
   const setupReverse = { a: 'actpass', c: 'active', p: 'passive' };
   const setup = setupReverse[setupCode] || (type === 'offer' ? 'actpass' : 'active');
@@ -245,14 +246,14 @@ export function unpackSignal(rawInput) {
     type,
     sdp: lines.join('\r\n'),
     roomCode: roomCode || '',
-    name: name || 'Player',
+    name: name || 'Jugador',
     avatar: avatar || 'diable'
   };
 }
 
 export function describeQrCompactness(code) {
   const len = String(code || '').length;
-  if (len <= 280) return { bytes: len, tier: 'ultra', label: 'Ultra-fast scan' };
-  if (len <= 480) return { bytes: len, tier: 'fast', label: 'Fast scan' };
-  return { bytes: len, tier: 'dense', label: 'Hold steady to scan' };
+  if (len <= 280) return { bytes: len, tier: 'ultra', label: 'Escaneig ultraràpid' };
+  if (len <= 480) return { bytes: len, tier: 'fast', label: 'Escaneig ràpid' };
+  return { bytes: len, tier: 'dense', label: 'Aguanta quiet per escanejar' };
 }

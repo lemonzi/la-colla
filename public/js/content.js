@@ -543,56 +543,22 @@ export const COLLA_RANKS = [
 ];
 
 export const UI_STRINGS = {
-  en: {
-    appTitle: 'LA COLLA',
-    appSub: 'Festa Major Chaos • Serverless QR P2P Party Co-op',
-    yourName: 'Your nickname',
-    pickPersona: 'Pick your persona',
-    spiceLabel: 'Rauxa Spice',
-    hostBtn: 'Host Colla (QR)',
-    joinBtn: 'Join via QR',
-    soloBtn: 'Instant Play (Solo / Bots)',
-    passBtn: '1-Phone Party',
-    tabDemoBtn: '2-Tab Sync Demo',
-    howToPlay: 'Rules & P2P',
-    roomLabel: 'COLLA',
-    addFriendQr: '+ Add Friend via QR',
-    scanAnswerBtn: 'Scan Friend’s Accept QR',
-    startGame: 'Light the Correfoc!',
-    waitingHost: 'Waiting for Host to start the Festa…',
-    connectedPeers: 'Connected Crew',
-    tierLabel: 'CASTELL',
-    livesLabel: 'BARRETINES',
-    heatLabel: 'ESCÀNDOL',
-    roundLabel: 'ROUND',
-    lockIn: 'Lock In',
-    nextRound: 'Next Round',
-    playAgain: 'Another Night!',
-    backLobby: 'Back to Lobby',
-    pactBtn: 'Accept Pacte del Diable (+1 Barretina)',
-    copyCode: 'Copy Code',
-    pasteCode: 'Paste Code',
-    scanCamera: 'Scan with Camera',
-    scanPhoto: 'Scan QR Photo',
-    pinyaHold: 'PINYA! HOLD TOGETHER!'
-  },
   ca: {
     appTitle: 'LA COLLA',
-    appSub: 'Caos de Festa Major • Joc Cooperatiu P2P per QR',
+    appSub: 'Caos de Festa Major • Connexió per QR',
     yourName: 'El teu sobrenom',
     pickPersona: 'Tria el teu personatge',
     spiceLabel: 'Nivell de Rauxa',
     hostBtn: 'Crear Colla (QR)',
     joinBtn: 'Unir-se per QR',
     soloBtn: 'Jugar Ara (Amb Bots)',
-    passBtn: 'Festa en 1 Mòbil',
-    tabDemoBtn: 'Demo 2 Pestanyes',
-    howToPlay: 'Normes i P2P',
+    tabDemoBtn: 'Prova en 2 Pestanyes',
+    howToPlay: 'Normes',
     roomLabel: 'COLLA',
     addFriendQr: '+ Afegir Amic per QR',
-    scanAnswerBtn: 'Escaneja el QR d’Acceptació',
+    scanAnswerBtn: 'Escaneja el QR de Resposta',
     startGame: 'Encén el Correfoc!',
-    waitingHost: 'Esperant que l’amfitrió encengui la festa…',
+    waitingHost: 'Esperant que el Cap de Colla encengui la festa…',
     connectedPeers: 'La Colla Connectada',
     tierLabel: 'CASTELL',
     livesLabel: 'BARRETINES',
@@ -601,20 +567,20 @@ export const UI_STRINGS = {
     lockIn: 'Confirmar',
     nextRound: 'Següent Ronda',
     playAgain: 'Una Altra Nit!',
-    backLobby: 'Tornar al Lobby',
+    backLobby: 'Tornar a l’Inici',
     pactBtn: 'Acceptar Pacte del Diable (+1 Barretina)',
     copyCode: 'Copiar Codi',
     pasteCode: 'Enganxar Codi',
     scanCamera: 'Escanejar amb Càmera',
     scanPhoto: 'Escanejar Foto QR',
-    pinyaHold: 'PINYA! AGUANTER JUNTS!'
+    pinyaHold: 'PINYA! AGUANTEU JUNTS!'
   }
 };
 
-export function t(obj, lang = 'en') {
+export function t(obj, lang = 'ca') {
   if (!obj) return '';
   if (typeof obj === 'string') return obj;
-  return obj[lang] || obj.en || obj.ca || '';
+  return obj.ca || obj[lang] || obj.en || '';
 }
 
 export function filterBySpice(items, spice) {

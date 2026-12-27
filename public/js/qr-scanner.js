@@ -17,7 +17,7 @@ export class QrScanner {
   async start(videoEl, onDecode, onError) {
     this.stop();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      onError?.(new Error('Camera access requires HTTPS or localhost. Use photo scan or paste code below.'));
+      onError?.(new Error('Cal obrir la pàgina en HTTPS per usar la càmera. Fes servir Foto QR o Enganxa Codi.'));
       return false;
     }
 
@@ -136,6 +136,6 @@ export async function decodeQrFromImageFile(file) {
   bitmap.close();
   const data = ctx.getImageData(0, 0, w, h);
   const decoded = decodeQrFromImageData(data);
-  if (!decoded) throw new Error('No QR code found in image');
+  if (!decoded) throw new Error('No s’ha trobat cap codi QR a la imatge.');
   return decoded;
 }

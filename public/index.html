@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ca">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#14101C">
-  <meta name="description" content="La Colla — A cheeky, edgy Catalan collaborative party game with pure serverless QR-code WebRTC P2P play.">
-  <title>LA COLLA — Catalan Party Co-op</title>
+  <meta name="description" content="La Colla — Joc cooperatiu de festa major, picantó i català, amb connexió directa P2P escanejant codis QR.">
+  <title>LA COLLA — Joc Cooperatiu de Festa Major</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="stylesheet" href="./styles.css">
@@ -19,25 +19,24 @@
         <div class="brand-badge" id="brand-icon"></div>
         <div>
           <h1 class="brand-title">LA COLLA</h1>
-          <p class="brand-sub" id="brand-sub">Festa Major Chaos • QR P2P</p>
+          <p class="brand-sub" id="brand-sub">Caos de Festa Major • Connexió per QR</p>
         </div>
       </div>
       <div class="topbar-actions">
-        <button type="button" class="icon-pill" id="btn-lang" aria-label="Switch language">EN / CA</button>
-        <button type="button" class="icon-pill" id="btn-sound" aria-label="Toggle sound"></button>
-        <button type="button" class="icon-pill" id="btn-rules" aria-label="How to play">?</button>
+        <button type="button" class="icon-pill" id="btn-rules" aria-label="Normes del joc">Normes</button>
+        <button type="button" class="icon-pill" id="btn-sound" aria-label="Activar o silenciar el so"></button>
       </div>
     </header>
 
-    <section class="stage-card" aria-label="Live Castell Festival Stage">
+    <section class="stage-card" aria-label="Escenari casteller en directe">
       <canvas id="festa-canvas" width="390" height="158"></canvas>
       <div class="stage-hud">
         <div class="hud-pill" id="hud-tier">CASTELL <strong>1/10</strong></div>
-        <div class="hud-pill" id="hud-lives" aria-label="Barretines remaining"></div>
+        <div class="hud-pill" id="hud-lives" aria-label="Barretines restants"></div>
         <div class="hud-pill" id="hud-heat">ESCÀNDOL <strong>20%</strong></div>
       </div>
       <div class="stage-footer-bar">
-        <span id="stage-room-label">COLLA • READY</span>
+        <span id="stage-room-label">BARCELONA • CONNEXIÓ QR</span>
         <span id="stage-round-label">FESTA MAJOR</span>
       </div>
     </section>
@@ -45,60 +44,60 @@
     <main id="app-root" aria-live="polite"></main>
   </div>
 
-  <!-- Native Modal Dialog: QR P2P Pairing -->
+  <!-- Diàleg modal natiu: Connexió QR -->
   <dialog id="qr-dialog" closedby="any" aria-labelledby="qr-dialog-title">
     <div class="dialog-inner">
       <div class="dialog-header">
-        <h1 id="qr-dialog-title">P2P QR Handshake</h1>
+        <h1 id="qr-dialog-title">Connexió directa per QR</h1>
         <form method="dialog">
-          <button type="submit" value="close" class="icon-pill" aria-label="Close">✕</button>
+          <button type="submit" value="close" class="icon-pill" aria-label="Tancar">✕</button>
         </form>
       </div>
       <div id="qr-dialog-body"></div>
     </div>
   </dialog>
 
-  <!-- Native Modal Dialog: Camera QR Scanner -->
+  <!-- Diàleg modal natiu: Escàner de càmera QR -->
   <dialog id="scan-dialog" closedby="any" aria-labelledby="scan-dialog-title">
     <div class="dialog-inner">
       <div class="dialog-header">
-        <h1 id="scan-dialog-title">Scan Friend’s QR</h1>
+        <h1 id="scan-dialog-title">Escaneja el QR</h1>
         <form method="dialog">
-          <button type="submit" value="close" class="icon-pill" aria-label="Close">✕</button>
+          <button type="submit" value="close" class="icon-pill" aria-label="Tancar">✕</button>
         </form>
       </div>
       <div class="scanner-box">
         <video id="scan-video" playsinline muted></video>
         <div class="scanner-reticle" aria-hidden="true"></div>
       </div>
-      <p class="muted" id="scan-status">Point your camera at a La Colla QR code.</p>
+      <p class="muted" id="scan-status">Apunta la càmera al codi QR de La Colla.</p>
       <div class="btn-stack">
         <label class="btn btn-cobalt btn-sm" for="scan-file-input">
-          <span id="scan-photo-label">Scan QR Photo</span>
+          <span id="scan-photo-label">Escaneja Foto QR</span>
           <input id="scan-file-input" type="file" accept="image/*" hidden>
         </label>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-scan-paste-toggle">Paste Code</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-scan-paste-toggle">Enganxa Codi</button>
       </div>
       <div id="scan-paste-area" hidden class="field-group">
-        <label class="field-label" for="scan-paste-input">Invite / Accept Code (LC1:...)</label>
+        <label class="field-label" for="scan-paste-input">Codi d’Invitació o Resposta (LC1:...)</label>
         <textarea id="scan-paste-input" class="code-textarea" placeholder="LC1:..."></textarea>
-        <button type="button" class="btn btn-gold btn-sm" id="btn-scan-paste-submit">Use This Code</button>
+        <button type="button" class="btn btn-gold btn-sm" id="btn-scan-paste-submit">Fes servir aquest codi</button>
       </div>
     </div>
   </dialog>
 
-  <!-- Native Modal Dialog: Rules & Serverless P2P Guide -->
+  <!-- Diàleg modal natiu: Normes del joc i connexió QR -->
   <dialog id="rules-dialog" closedby="any" aria-labelledby="rules-dialog-title">
     <div class="dialog-inner">
       <div class="dialog-header">
-        <h1 id="rules-dialog-title">How La Colla Works</h1>
+        <h1 id="rules-dialog-title">Normes de La Colla</h1>
         <form method="dialog">
-          <button type="submit" value="close" class="icon-pill" aria-label="Close">✕</button>
+          <button type="submit" value="close" class="icon-pill" aria-label="Tancar">✕</button>
         </form>
       </div>
       <div id="rules-dialog-body"></div>
       <form method="dialog">
-        <button type="submit" value="ok" class="btn btn-primary btn-full" autofocus>Som-hi! Let’s Play</button>
+        <button type="submit" value="ok" class="btn btn-primary btn-full" autofocus>Som-hi! A jugar</button>
       </form>
     </div>
   </dialog>

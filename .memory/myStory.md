@@ -9,6 +9,7 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
 - Built 4 distinct collaborative asymmetric party modes (*El Caganer Amagat*, *Caga Tió! Blitz* with synced *Pinya!* holds, *Coartada de Festa Major*, and *Veritat o Rauxa* with *Pacte del Diable* redemption dares), bilingual `EN / CA` toggle, and a 3-tier Rauxa spice dial (*Vermut*, *Correfoc*, *Raval 4 AM*).
 - Crafted a zero-emoji custom SVG sprite library, procedural Web Audio (*gralla*, *tabal*, *tió* knocks, *correfoc* sparks), and a live 60fps Canvas 2D Barcelona skyline & reactive *Castell* tower.
 - Verified with Node unit tests (6/6 passing), offline 296 KB single-file bundle (`dist/la-colla.html`), and a live Chromium mobile QA wave that proved a real two-tab WebRTC DataChannel handshake (272-char Offer <-> 271-char Answer) syncing Round 1 live across separate screens.
+- Converted the entire game 100% to authentic Catalan (`lang="ca"`), removed all English labels and the language switcher, added an inline home rules summary + prominent `Normes` button & 4-section Catalan rules modal, and switched SW HTML navigation to network-first with offline fallback.
 
 ### Current State
-- Ready on `main` at `lemonzi/la-colla`, complete with offline PWA Service Worker (`v2`) and GitHub Pages HTTPS workflow for real phone-camera QR scanning.
+- Live over HTTPS at `https://lemonzi.github.io/la-colla/` (repo `lemonzi/la-colla`), 100% in Catalan, verified at `390x844` with zero English labels and zero layout overlap.

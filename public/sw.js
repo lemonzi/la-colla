@@ -1,8 +1,9 @@
-const CACHE_NAME = 'la-colla-v12';
+const CACHE_NAME = 'la-colla-v13';
 const ASSETS = [
   './',
   './index.html',
   './tv.html',
+  './tv/index.html',
   './styles.css',
   './tv.css',
   './manifest.json',
@@ -62,7 +63,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const navFallback = reqUrl.pathname.endsWith('/tv.html') ? './tv.html' : './index.html';
+  const isTvNav = /\/tv(?:\/(?:index\.html)?|\.html)?$/i.test(reqUrl.pathname);
+  const navFallback = isTvNav
+    ? (reqUrl.pathname.endsWith('/tv.html') ? './tv.html' : './tv/index.html')
+    : './index.html';
 
   // Network-first for HTML/JS/CSS/manifest so updates land on first reload, with full offline fallback
   event.respondWith(

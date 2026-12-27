@@ -1080,7 +1080,7 @@ class LaCollaApp {
         </div>
       </section>
       <div class="lobby-foot-links" style="justify-content:center;gap:18px;">
-        <a class="text-link-btn" href="./tv.html" target="_blank" rel="noopener">Pantalla TV</a>
+        <a class="text-link-btn" href="./tv/" target="_blank" rel="noopener">Pantalla TV</a>
         ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
           <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
         ` : ''}

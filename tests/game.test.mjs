@@ -243,8 +243,24 @@ test('Multi-select allowedModes cycles strictly through chosen party modes', () 
 
 test('Mode TV buildTvView never leaks secret targets, private clues, phone boards, or hot-seat choices', () => {
   assert.equal(
+    buildTvUrl('', 'https://lemonzi.github.io/la-colla/'),
+    'https://lemonzi.github.io/la-colla/tv'
+  );
+  assert.equal(
     buildTvUrl('PORRO42-A7K2', 'https://lemonzi.github.io/la-colla/'),
-    'https://lemonzi.github.io/la-colla/tv.html#r=PORRO42-A7K2'
+    'https://lemonzi.github.io/la-colla/tv/#r=PORRO42-A7K2'
+  );
+  assert.equal(
+    buildRoomUrl('PORRO42-A7K2', 'https://lemonzi.github.io/la-colla/tv'),
+    'https://lemonzi.github.io/la-colla/#r=PORRO42-A7K2'
+  );
+  assert.equal(
+    buildRoomUrl('PORRO42-A7K2', 'https://lemonzi.github.io/la-colla/tv/'),
+    'https://lemonzi.github.io/la-colla/#r=PORRO42-A7K2'
+  );
+  assert.equal(
+    buildRoomUrl('PORRO42-A7K2', 'https://lemonzi.github.io/la-colla/tv/index.html'),
+    'https://lemonzi.github.io/la-colla/#r=PORRO42-A7K2'
   );
   assert.equal(
     buildRoomUrl('PORRO42-A7K2', 'https://lemonzi.github.io/la-colla/tv.html'),

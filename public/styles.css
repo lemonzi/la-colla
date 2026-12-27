@@ -927,33 +927,21 @@ p.muted {
    IN-GAME EDITORIAL INSTRUCTION STRIP & PORRÓ PRECISION GAUGE
    ========================================================================== */
 
-.howto-strip {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 9px;
-  background: var(--card-warm);
-  border: 1.5px solid rgba(22, 18, 26, 0.14);
-  border-left: 4px solid var(--ink);
-  font-size: 0.79rem;
+.game-lead {
+  margin: 0;
+  padding: 0 4px 10px;
+  border-bottom: 1.5px dashed rgba(22, 18, 26, 0.16);
+  font-size: 0.85rem;
   font-weight: 600;
-  line-height: 1.38;
-  color: var(--ink);
+  line-height: 1.42;
+  color: var(--ink-soft);
+  text-align: center;
+  text-wrap: balance;
 }
 
-.howto-strip .howto-badge {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: var(--ink);
-  color: var(--saffron);
-  margin-top: 1px;
+.game-lead strong {
+  color: var(--ink);
+  font-weight: 800;
 }
 
 /* Precision Wavelength-Style Porró Gauge */

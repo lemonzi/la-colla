@@ -1190,7 +1190,7 @@ class LaCollaApp {
         ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
           <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
         ` : ''}
-        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v16</span>
+        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v17</span>
       </div>
     `;
 
@@ -1680,10 +1680,7 @@ class LaCollaApp {
             </div>
 
             <div class="panel-body">
-              <div class="howto-strip">
-                <span class="howto-badge">JUGA</span>
-                <span>Només tu veus la diana. Inventa una pista perquè la colla clavi l’agulla!</span>
-              </div>
+              <p class="game-lead">Només tu veus la diana. Inventa una pista perquè la colla clavi l’agulla!</p>
 
               ${this.renderPorroGaugeSvg({ target: r.secretTarget, needle: r.secretTarget, uid: 'clue' })}
               <div class="gauge-readout-wrap">
@@ -1758,10 +1755,7 @@ class LaCollaApp {
               <span class="card-pill">${escapeHtml((clueGiver?.name || 'CAGANER').toUpperCase())}</span>
             </div>
             <div class="panel-body">
-              <div class="howto-strip">
-                <span class="howto-badge">JUGA</span>
-                <span>Quan arribi la pista, discutiu en veu alta on cau entre 0 i 100!</span>
-              </div>
+              <p class="game-lead">Quan arribi la pista, discutiu en veu alta on cau entre 0 i 100!</p>
               ${this.renderPorroGaugeSvg({ needle: 50, uid: 'wait' })}
               <h2 class="panel-heading" style="text-align:center;">${escapeHtml(clueGiver?.name || 'El Caganer')} pensa una pista…</h2>
               ${this.renderSpectrumPlates(leftTxt, rightTxt)}
@@ -1813,10 +1807,7 @@ class LaCollaApp {
         </div>
 
         <div class="panel-body">
-          <div class="howto-strip">
-            <span class="howto-badge">JUGA</span>
-            <span>${r.isClueGiver ? 'No facis pistes amb la cara! Espera que la colla confirmi el dial.' : 'Toca el dial, llisca la barra o ajusta amb els botons -/+ per clavar el número!'}</span>
-          </div>
+          <p class="game-lead">${r.isClueGiver ? 'No facis pistes amb la cara! Espera que la colla confirmi el dial.' : 'Toca el dial, llisca la barra o ajusta amb −/+ per clavar el número!'}</p>
 
           <div class="clue-quote-box">«${escapeHtml(r.clueText)}»</div>
 
@@ -1992,10 +1983,7 @@ class LaCollaApp {
           <div class="panel-body">
             <div class="timer-bar-bg"><div id="prep-timer-fill" class="timer-bar-fill" style="width:${pct}%;"></div></div>
 
-            <div class="howto-strip">
-              <span class="howto-badge">JUGA</span>
-              <span><strong>1.</strong> No ensenyeu el mòbil! <strong>2.</strong> Poseu en comú les vostres pistes en veu alta i pacteu UNA excusa. <strong>3.</strong> Després tots haureu de marcar la mateixa resposta!</span>
-            </div>
+            <p class="game-lead"><strong>1.</strong> No ensenyeu el mòbil! <strong>2.</strong> Poseu en comú les pistes en veu alta i pacteu UNA excusa. <strong>3.</strong> Després marqueu tots la mateixa resposta!</p>
 
             <div class="newspaper-banner">
               <div class="newspaper-masthead">
@@ -2053,10 +2041,7 @@ class LaCollaApp {
           <div class="progress-dots" aria-label="${r.answeredIds.length} de ${v.players.length} han respost">${dotsHtml}</div>
         </div>
         <div class="panel-body">
-          <div class="howto-strip">
-            <span class="howto-badge">JUGA</span>
-            <span>En silenci! Heu de triar TOTS la mateixa resposta segons la coartada pactada.</span>
-          </div>
+          <p class="game-lead">En silenci! Heu de triar TOTS la mateixa resposta segons la coartada pactada.</p>
           <h2 class="panel-heading">${escapeHtml(t(qObj.q, 'ca'))}</h2>
           <div class="option-grid">${optsHtml}</div>
         </div>
@@ -2182,10 +2167,7 @@ class LaCollaApp {
           <div class="tio-progress-track" aria-hidden="true">${pipsHtml}</div>
           <div class="timer-bar-bg"><div id="tio-timer-fill" class="timer-bar-fill" style="width:${pct}%;"></div></div>
 
-          <div class="howto-strip">
-            <span class="howto-badge">JUGA</span>
-            <span>L’ordre és per a un ALTRE mòbil! Crideu fort i toqueu el que us cridin.</span>
-          </div>
+          <p class="game-lead">L’ordre és per a un ALTRE mòbil! Crideu fort i toqueu el que us cridin.</p>
 
           ${pinyaActive ? `
             <div class="pinya-banner">
@@ -2299,10 +2281,7 @@ class LaCollaApp {
           <section class="panel panel-framed">
             ${bannerHtml}
             <div class="panel-body">
-              <div class="howto-strip">
-                <span class="howto-badge">JUGA</span>
-                <span>Tria en secret què faries DE VERITAT — després la colla intentarà endevinar-ho!</span>
-              </div>
+              <p class="game-lead">Tria en secret què faries DE VERITAT — després la colla intentarà endevinar-ho!</p>
               <p class="dilemma-card">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</p>
               <div class="option-grid">${optsHtml}</div>
             </div>
@@ -2313,10 +2292,7 @@ class LaCollaApp {
           <section class="panel panel-framed">
             ${bannerHtml}
             <div class="panel-body">
-              <div class="howto-strip">
-                <span class="howto-badge">JUGA</span>
-                <span>Espera que ${escapeHtml(hotPlayer?.name || 'l’amic')} triï en secret; després votareu què ha triat!</span>
-              </div>
+              <p class="game-lead">Espera que ${escapeHtml(hotPlayer?.name || 'l’amic')} triï en secret; després votareu què ha triat!</p>
               <p class="dilemma-card">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</p>
             </div>
           </section>
@@ -2331,10 +2307,7 @@ class LaCollaApp {
           <section class="panel panel-framed">
             ${bannerHtml}
             <div class="panel-body">
-              <div class="howto-strip">
-                <span class="howto-badge">JUGA</span>
-                <span>Posa cara de pòquer mentre la colla debat què has triat!</span>
-              </div>
+              <p class="game-lead">Posa cara de pòquer mentre la colla debat què has triat!</p>
               <div style="display:flex;align-items:center;justify-content:space-between;">
                 <h2 class="panel-heading">Vots rebuts</h2>
                 <div class="progress-dots">${dotsHtml}</div>
@@ -2347,10 +2320,7 @@ class LaCollaApp {
           <section class="panel panel-framed">
             ${bannerHtml}
             <div class="panel-body">
-              <div class="howto-strip">
-                <span class="howto-badge">JUGA</span>
-                <span>Debatiu en veu alta i voteu què creieu que ha triat ${escapeHtml(hotPlayer?.name || 'en secret')}!</span>
-              </div>
+              <p class="game-lead">Debatiu en veu alta i voteu què creieu que ha triat ${escapeHtml(hotPlayer?.name || 'en secret')}!</p>
               <p class="dilemma-card">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</p>
               <div class="option-grid">${optsHtml}</div>
             </div>

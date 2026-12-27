@@ -21,5 +21,7 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
   - Fixed the mobile Porró slider via zero-interrupt in-place DOM patching (`activeGuessRenderKey`), 52px smooth touch rail, `-5 / -1 / +1 / +5` precision nudge controls, and direct SVG dial pointer drag.
   - Applied all playtest refinements: removed *Pacte del Diable* & redundant 5th round, added configurable Lobby `Rondes d’El Caganer` (`1–4`), randomized Round 1 clue-giver & hot-seat rotation, extracted an expanded 100% Catalan random content database (`public/js/content-db.js`: 20 spectrums, 8 Coartada cases, 20 Tió controls, 16 Rauxa dilemmas + randomized headlines), hid Caganer pre-written hints behind an optional `"Sense idees? Mostra suggeriments"` toggle, extended Coartada prep to 65s with clearer instructions, and added synchronized pre-timer Instruction Briefing modals (`briefing` subPhase) for ALL timed games (*Coartada* & *Caga Tió! Blitz*).
 
+- Replaced the clunky `.howto-strip` / `JUGA` callout box across all 4 game modes with a clean, borderless centered editorial subtitle (`p.game-lead` with `text-wrap: balance` and a delicate dashed hairline divider) in `v17`.
+
 ### Current State
-- Live over HTTPS at `https://lemonzi.github.io/la-colla/` (mobile PWA) and `https://lemonzi.github.io/la-colla/tv` (16:9 Living-Room TV Mode), 100% Catalan, `sw.js` `la-colla-v16`, 13/13 unit tests passing, 456 KB standalone bundle built, and live `390×844` visual QA passed with zero app errors.
+- Live over HTTPS at `https://lemonzi.github.io/la-colla/` (mobile PWA) and `https://lemonzi.github.io/la-colla/tv` (16:9 Living-Room TV Mode), 100% Catalan, `sw.js` `la-colla-v17`, 13/13 unit tests passing, 455 KB standalone bundle built.

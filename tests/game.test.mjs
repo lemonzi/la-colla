@@ -6,10 +6,18 @@ import {
   buildPlayerView,
   createInitialState,
   redeemDevilPact,
+  replacePlayerId,
   startGame,
   startNextRound
 } from '../public/js/game-engine.js';
-import { describeQrCompactness, packSignal, unpackSignal } from '../public/js/sdp-codec.js';
+import {
+  buildInviteUrl,
+  buildRoomUrl,
+  describeQrCompactness,
+  extractRoomId,
+  packSignal,
+  unpackSignal
+} from '../public/js/sdp-codec.js';
 
 const SAMPLE_OFFER_SDP = [
   'v=0',
@@ -32,10 +40,19 @@ const SAMPLE_OFFER_SDP = [
   'a=candidate:1 1 udp 2122260223 192.168.1.42 54321 typ host generation 0',
   'a=candidate:2 1 tcp 1518280447 192.168.1.42 9 typ host tcptype active generation 0',
   'a=candidate:3 1 udp 1686052607 203.0.113.55 61001 typ srflx raddr 192.168.1.42 rport 54321 generation 0',
+  'a=candidate:4 1 udp 1686052600 2001:db8::42 61002 typ srflx raddr :: rport 0 generation 0',
   ''
 ].join('\r\n');
 
-test('sdp-codec shrinks WebRTC SDP to ultra-compact QR payload and round-trips cleanly', () => {
+test('sdp-codec builds short 1-scan room URLs and extracts room IDs cleanly', () => {
+  const url = buildRoomUrl('FOC42-A7K2', 'https://lemonzi.github.io/la-colla/');
+  assert.equal(url, 'https://lemonzi.github.io/la-colla/#r=FOC42-A7K2');
+  assert.equal(extractRoomId(url), 'FOC42-A7K2');
+  assert.equal(extractRoomId('foc42-a7k2'), 'FOC42-A7K2');
+  assert.equal(extractRoomId('LC1:abc123'), '');
+});
+
+test('sdp-codec shrinks WebRTC SDP including IPv6 srflx raddr :: and round-trips cleanly', () => {
   const packed = packSignal({
     type: 'offer',
     sdp: SAMPLE_OFFER_SDP,
@@ -45,10 +62,13 @@ test('sdp-codec shrinks WebRTC SDP to ultra-compact QR payload and round-trips c
   });
 
   assert.ok(packed.startsWith('LC1:'));
-  assert.ok(packed.length < 280, `Expected compact QR < 280 chars, got ${packed.length}`);
-  assert.equal(describeQrCompactness(packed).tier, 'ultra');
+  assert.ok(packed.length < 320, `Expected compact QR < 320 chars, got ${packed.length}`);
 
-  const unpacked = unpackSignal(packed);
+  const inviteUrl = buildInviteUrl(packed, 'https://lemonzi.github.io/la-colla/');
+  assert.ok(inviteUrl.startsWith('https://lemonzi.github.io/la-colla/#j=LC1:'));
+  assert.equal(describeQrCompactness(inviteUrl).tier, 'ultra');
+
+  const unpacked = unpackSignal(inviteUrl);
   assert.equal(unpacked.type, 'offer');
   assert.equal(unpacked.roomCode, 'FOC-42');
   assert.equal(unpacked.name, 'Jordi');
@@ -56,9 +76,25 @@ test('sdp-codec shrinks WebRTC SDP to ultra-compact QR payload and round-trips c
   assert.ok(unpacked.sdp.includes('a=ice-ufrag:Ab9z'));
   assert.ok(unpacked.sdp.includes('a=ice-pwd:superSecretIcePassword12345'));
   assert.ok(unpacked.sdp.includes('01:23:45:67:89:AB:CD:EF'));
-  assert.ok(unpacked.sdp.includes('203.0.113.55 61001 typ srflx'));
+  assert.ok(unpacked.sdp.includes('203.0.113.55 61001 typ srflx raddr 0.0.0.0 rport 0'));
+  assert.ok(unpacked.sdp.includes('2001:db8::42 61002 typ srflx raddr :: rport 0'));
   assert.ok(unpacked.sdp.includes('192.168.1.42 54321 typ host'));
   assert.ok(!unpacked.sdp.includes('tcptype'), 'TCP candidates should be stripped for compact UDP QR');
+});
+
+test('replacePlayerId re-keys provisional peers without creating ghost duplicates', () => {
+  const state = createInitialState({
+    roomCode: 'FOC-1',
+    hostPlayer: { id: 'host1', name: 'Jordi', avatar: 'diable' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'peer_tmp', name: 'Amic', avatar: 'caganer' });
+  assert.equal(state.players.length, 2);
+
+  replacePlayerId(state, 'peer_tmp', { id: 'p_real', name: 'Mireia', avatar: 'iaia' });
+  assert.equal(state.players.length, 2);
+  assert.equal(state.players[1].id, 'p_real');
+  assert.equal(state.players[1].name, 'Mireia');
 });
 
 test('sdp-codec rejects invalid QR payloads cleanly', () => {

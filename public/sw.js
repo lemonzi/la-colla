@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-colla-v3';
+const CACHE_NAME = 'la-colla-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -36,32 +36,40 @@ self.addEventListener('fetch', (event) => {
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
-  const isStaticAsset = /\.(?:json|svg|png|ico|js|mjs|css|webp|woff2?)$/i.test(reqUrl.pathname);
-  if (event.request.mode === 'navigate' && !isStaticAsset) {
+  const isHeavyStatic = reqUrl.pathname.includes('/vendor/') || /\.(?:svg|png|ico|webp)$/i.test(reqUrl.pathname);
+
+  if (isHeavyStatic) {
     event.respondWith(
-      fetch(event.request)
-        .then((resp) => {
+      caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((resp) => {
           if (resp && resp.status === 200) {
             const clone = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
           return resp;
-        })
-        .catch(() => caches.match('./index.html'))
+        });
+      })
     );
     return;
   }
 
+  // Network-first for HTML/JS/CSS/manifest so updates land on first reload, with full offline fallback
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((resp) => {
+    fetch(event.request)
+      .then((resp) => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          const cacheKey = event.request.mode === 'navigate' ? './index.html' : event.request;
+          caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone));
         }
         return resp;
-      });
-    })
+      })
+      .catch(() => {
+        if (event.request.mode === 'navigate') {
+          return caches.match('./index.html');
+        }
+        return caches.match(event.request, { ignoreSearch: true });
+      })
   );
 });

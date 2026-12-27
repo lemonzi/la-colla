@@ -1,19 +1,23 @@
+import { Peer } from '../vendor/qr-lib.js';
 import { packSignal, unpackSignal } from './sdp-codec.js';
 
 const ICE_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
   ],
   iceCandidatePoolSize: 2
 };
 
-const ROOM_WORDS = ['FOC', 'RAUXA', 'TIÓ', 'PORRÓ', 'DRAC', 'CASTELL', 'VERMUT', 'BRASA'];
+const ROOM_WORDS = ['FOC', 'RAUXA', 'TIO', 'PORRO', 'DRAC', 'CASTELL', 'VERMUT', 'BRASA'];
+const PEER_PREFIX = 'lacolla-';
 
 export function generateRoomCode() {
   const word = ROOM_WORDS[Math.floor(Math.random() * ROOM_WORDS.length)];
   const num = 10 + Math.floor(Math.random() * 89);
-  return `${word}-${num}`;
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `${word}${num}-${tag}`;
 }
 
 export function randomId(prefix = 'p') {
@@ -26,22 +30,28 @@ export function randomId(prefix = 'p') {
   return `${prefix}_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
+function roomCodeToPeerId(roomCode) {
+  return `${PEER_PREFIX}${String(roomCode || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
+}
+
 /**
- * Wait for ICE gathering to finish or hit a fast timeout so offline LAN / hotspot QR codes generate in < 1.6s.
+ * Wait for ICE gathering properly for real phones:
+ * Don't cut off immediately after the 2ms local `.local` host candidate — wait until either
+ * `iceGatheringState === 'complete'`, OR 450ms after a STUN `srflx` candidate arrives, OR hardMaxMs.
  */
-function waitForIceGathering(pc, softAfterFirstMs = 900, hardMaxMs = 2400) {
+function waitForIceGathering(pc, graceAfterSrflxMs = 450, hardMaxMs = 3200) {
   return new Promise((resolve) => {
     if (pc.iceGatheringState === 'complete') {
       resolve();
       return;
     }
     let done = false;
-    let softTimer = null;
+    let srflxTimer = null;
     const finish = () => {
       if (done) return;
       done = true;
       clearTimeout(hardTimer);
-      clearTimeout(softTimer);
+      clearTimeout(srflxTimer);
       pc.removeEventListener('icegatheringstatechange', onState);
       pc.removeEventListener('icecandidate', onCand);
       resolve();
@@ -54,8 +64,9 @@ function waitForIceGathering(pc, softAfterFirstMs = 900, hardMaxMs = 2400) {
         finish();
         return;
       }
-      if (!softTimer) {
-        softTimer = setTimeout(finish, softAfterFirstMs);
+      const candStr = ev.candidate.candidate || '';
+      if (candStr.includes('typ srflx') && !srflxTimer) {
+        srflxTimer = setTimeout(finish, graceAfterSrflxMs);
       }
     };
     const hardTimer = setTimeout(finish, hardMaxMs);
@@ -65,25 +76,28 @@ function waitForIceGathering(pc, softAfterFirstMs = 900, hardMaxMs = 2400) {
 }
 
 /**
- * Unified serverless P2P transport supporting:
- *  - 'webrtc': Star-topology WebRTC DataChannels connected via 2-step QR Offer/Answer
- *  - 'broadcast': Zero-camera BroadcastChannel sync between tabs on the same browser (great for quick testing)
- *  - 'solo': Local single-device / pass-and-play mode (zero network overhead)
+ * Unified P2P transport supporting:
+ *  - 'peerjs': 1-SCAN Instant QR WebRTC P2P (all friends scan ONE tiny 48-char QR URL!)
+ *  - 'webrtc': 100% Offline 2-way QR WebRTC DataChannel (fixed STUN wait, IPv6 raddr, zero duplicate peers)
+ *  - 'broadcast': Zero-camera BroadcastChannel sync between tabs on the same browser
+ *  - 'solo': Local single-device play with Catalan bots
  */
 export class CollaNetwork {
   constructor(callbacks = {}) {
     this.callbacks = callbacks;
-    this.mode = 'solo'; // 'solo' | 'webrtc' | 'broadcast'
+    this.mode = 'solo'; // 'solo' | 'peerjs' | 'webrtc' | 'broadcast'
     this.role = 'host'; // 'host' | 'guest'
     this.localId = randomId('p');
     this.roomCode = generateRoomCode();
     this.profile = { id: this.localId, name: 'Jordi', avatar: 'diable' };
 
-    // WebRTC host state
-    this.pendingSlots = new Map(); // slotId -> { pc, dc, offerCode, createdAt }
-    this.peers = new Map(); // peerId -> { pc, dc, profile, connected }
+    // PeerJS 1-scan P2P state
+    this.peer = null;
+    this.guestDataConn = null;
 
-    // WebRTC guest state
+    // Offline 2-way WebRTC host/guest state
+    this.pendingSlots = new Map();
+    this.peers = new Map(); // peerId -> { pc, dc, conn, profile, connected }
     this.hostConn = null; // { pc, dc }
 
     // BroadcastChannel demo transport
@@ -102,10 +116,21 @@ export class CollaNetwork {
     this.pendingSlots.clear();
 
     for (const peer of this.peers.values()) {
+      try { peer.conn?.close(); } catch {}
       try { peer.dc?.close(); } catch {}
       try { peer.pc?.close(); } catch {}
     }
     this.peers.clear();
+
+    if (this.guestDataConn) {
+      try { this.guestDataConn.close(); } catch {}
+      this.guestDataConn = null;
+    }
+
+    if (this.peer) {
+      try { this.peer.destroy(); } catch {}
+      this.peer = null;
+    }
 
     if (this.hostConn) {
       try { this.hostConn.dc?.close(); } catch {}
@@ -128,6 +153,167 @@ export class CollaNetwork {
     return { roomCode: this.roomCode, localId: this.localId };
   }
 
+  // =========================================================================
+  // 1-SCAN INSTANT QR P2P (PeerJS EU signaling -> Direct WebRTC DataChannel!)
+  // =========================================================================
+
+  startPeerHost(profile) {
+    this.reset();
+    this.mode = 'peerjs';
+    this.role = 'host';
+    this.roomCode = generateRoomCode();
+    this.profile = { ...profile, id: this.localId };
+    const peerId = roomCodeToPeerId(this.roomCode);
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timeout = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error('No s’ha pogut contactar el senyalitzador ràpid. Prova el Mode Sense Internet (QR doble).'));
+        }
+      }, 6500);
+
+      const peer = new Peer(peerId, {
+        debug: 0,
+        config: ICE_CONFIG
+      });
+      this.peer = peer;
+
+      peer.on('open', () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          resolve({ roomCode: this.roomCode, localId: this.localId });
+        }
+      });
+
+      peer.on('connection', (conn) => {
+        let currentPeerId = conn.peer || randomId('peer');
+        const entry = {
+          conn,
+          pc: null,
+          dc: null,
+          connected: false,
+          profile: { id: currentPeerId, name: 'Amic', avatar: 'caganer' }
+        };
+
+        conn.on('open', () => {
+          entry.connected = true;
+          this.peers.set(currentPeerId, entry);
+          this.emit('onPeerConnected', { peerId: currentPeerId, profile: entry.profile });
+        });
+
+        conn.on('data', (data) => {
+          const msg = typeof data === 'string' ? safeJsonParse(data) : data;
+          if (!msg) return;
+          if (msg.kind === 'HELLO' && msg.profile) {
+            const oldId = currentPeerId;
+            const realId = msg.profile.id || oldId;
+            entry.profile = { ...msg.profile, id: realId };
+            if (realId !== oldId) {
+              this.peers.delete(oldId);
+              this.peers.set(realId, entry);
+              currentPeerId = realId;
+            }
+            this.emit('onPeerRenamed', { oldId, peerId: realId, profile: entry.profile });
+          }
+          this.emit('onMessage', { from: currentPeerId, msg });
+        });
+
+        conn.on('close', () => {
+          if (this.peers.has(currentPeerId)) {
+            const lost = this.peers.get(currentPeerId);
+            this.peers.delete(currentPeerId);
+            this.emit('onPeerDisconnected', { peerId: currentPeerId, profile: lost.profile });
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          reject(new Error(`Error de connexió ràpida (${err?.type || 'xarxa'}). Prova el Mode Sense Internet.`));
+        } else {
+          this.emit('onIceStatus', { state: 'error', message: err?.message || 'Error de senyalització' });
+        }
+      });
+    });
+  }
+
+  joinPeerRoom(roomCode, profile) {
+    this.reset();
+    this.mode = 'peerjs';
+    this.role = 'guest';
+    this.roomCode = String(roomCode || '').trim().toUpperCase();
+    this.profile = { ...profile, id: this.localId };
+    const hostPeerId = roomCodeToPeerId(this.roomCode);
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timeout = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error('Temps esgotat connectant a la sala. Assegura’t que el Cap de Colla té la sala oberta!'));
+        }
+      }, 9500);
+
+      const peer = new Peer(undefined, {
+        debug: 0,
+        config: ICE_CONFIG
+      });
+      this.peer = peer;
+
+      peer.on('open', () => {
+        const conn = peer.connect(hostPeerId, { reliable: true, serialization: 'json' });
+        this.guestDataConn = conn;
+
+        conn.on('open', () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            resolve({ roomCode: this.roomCode });
+          }
+          this.sendToHost({ kind: 'HELLO', profile: this.profile });
+          this.emit('onGuestConnected', { roomCode: this.roomCode, hostName: this.roomCode });
+        });
+
+        conn.on('data', (data) => {
+          const msg = typeof data === 'string' ? safeJsonParse(data) : data;
+          if (msg) this.emit('onMessage', { from: 'host', msg });
+        });
+
+        conn.on('close', () => {
+          this.emit('onHostDisconnected', {});
+        });
+
+        conn.on('error', (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            reject(new Error(`No s’ha pogut enllaçar amb la sala (${err?.type || 'xarxa'}).`));
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          const msg = err?.type === 'peer-unavailable'
+            ? `No s’ha trobat la sala ${this.roomCode}. Demana al Cap de Colla que creï una sala nova!`
+            : `No s’ha pogut connectar (${err?.type || 'xarxa'}).`;
+          reject(new Error(msg));
+        }
+      });
+    });
+  }
+
+  // =========================================================================
+  // 100% OFFLINE 2-WAY QR WEBRTC (Fixed STUN wait, IPv6, ICE status & dedup!)
+  // =========================================================================
+
   startWebRtcHost(profile) {
     this.reset();
     this.mode = 'webrtc';
@@ -137,9 +323,6 @@ export class CollaNetwork {
     return { roomCode: this.roomCode, localId: this.localId };
   }
 
-  /**
-   * Host creates a fresh WebRTC Offer slot and returns a compact QR payload string.
-   */
   async createInviteSlot() {
     if (this.mode !== 'webrtc' || this.role !== 'host') {
       throw new Error('Només el Cap de Colla pot generar invitacions QR.');
@@ -168,21 +351,19 @@ export class CollaNetwork {
       this.pendingSlots.delete(slotId);
       const tempId = slot.peerId || randomId('peer');
       slot.peerId = tempId;
-      this.peers.set(tempId, {
+      const entry = {
         pc,
         dc,
+        conn: null,
         connected: true,
         profile: { id: tempId, name: slot.guestName || 'Convidat', avatar: slot.guestAvatar || 'caganer' }
-      });
-      this.emit('onPeerConnected', {
-        peerId: tempId,
-        profile: this.peers.get(tempId).profile,
-        slotId
-      });
+      };
+      this.peers.set(tempId, entry);
+      this.emit('onPeerConnected', { peerId: tempId, profile: entry.profile, slotId });
     };
 
     dc.onmessage = (ev) => {
-      this.handleHostMessage(slot.peerId, ev.data);
+      this.handleHostWebRtcMessage(slot, ev.data);
     };
 
     dc.onclose = () => {
@@ -193,8 +374,10 @@ export class CollaNetwork {
       }
     };
 
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+    pc.oniceconnectionstatechange = () => {
+      const st = pc.iceConnectionState;
+      this.emit('onIceStatus', { state: st, guestName: slot.guestName || '' });
+      if (st === 'failed' || st === 'closed') {
         if (slot.peerId && this.peers.has(slot.peerId)) {
           const lost = this.peers.get(slot.peerId);
           this.peers.delete(slot.peerId);
@@ -206,9 +389,6 @@ export class CollaNetwork {
     return { slotId, offerCode };
   }
 
-  /**
-   * Host scans a Guest's Answer QR to complete the direct P2P handshake.
-   */
   async acceptGuestAnswer(slotId, answerCode) {
     const slot = this.pendingSlots.get(slotId);
     if (!slot) throw new Error('La invitació ha caducat — genera un nou QR d’invitació.');
@@ -222,9 +402,6 @@ export class CollaNetwork {
     return { guestName: unpacked.name, guestAvatar: unpacked.avatar };
   }
 
-  /**
-   * Guest scans Host's Invite QR, creates a WebRTC Answer, and returns the Guest Accept QR string.
-   */
   async joinWithOfferCode(offerCode, profile) {
     this.reset();
     const unpacked = unpackSignal(offerCode);
@@ -255,19 +432,17 @@ export class CollaNetwork {
         });
       };
       dc.onmessage = (msgEv) => {
-        try {
-          const msg = JSON.parse(msgEv.data);
-          this.emit('onMessage', { from: 'host', msg });
-        } catch {}
+        const msg = safeJsonParse(msgEv.data);
+        if (msg) this.emit('onMessage', { from: 'host', msg });
       };
       dc.onclose = () => {
         this.emit('onHostDisconnected', {});
       };
     };
 
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed') {
-        this.emit('onHostDisconnected', { reason: 'Connexió fallida' });
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'failed') {
+        this.emit('onHostDisconnected', { reason: 'Connexió ICE fallida' });
       }
     };
 
@@ -292,9 +467,32 @@ export class CollaNetwork {
     };
   }
 
-  /**
-   * Instant Same-Browser Multi-Tab sync via BroadcastChannel (zero camera needed for testing).
-   */
+  handleHostWebRtcMessage(slot, rawData) {
+    const msg = safeJsonParse(rawData);
+    if (!msg) return;
+    let peerId = slot.peerId;
+    if (msg.kind === 'HELLO' && msg.profile) {
+      const existing = this.peers.get(peerId);
+      if (existing) {
+        const oldId = peerId;
+        const realId = msg.profile.id || peerId;
+        existing.profile = { ...msg.profile, id: realId };
+        if (realId !== oldId) {
+          this.peers.delete(oldId);
+          this.peers.set(realId, existing);
+          slot.peerId = realId;
+          peerId = realId;
+        }
+        this.emit('onPeerRenamed', { oldId, peerId: realId, profile: existing.profile });
+      }
+    }
+    this.emit('onMessage', { from: peerId, msg });
+  }
+
+  // =========================================================================
+  // 2-TAB SAME-BROWSER DEMO (BroadcastChannel)
+  // =========================================================================
+
   startBroadcastTab(role, roomCode, profile) {
     this.reset();
     this.mode = 'broadcast';
@@ -313,6 +511,7 @@ export class CollaNetwork {
           this.peers.set(peerId, {
             pc: null,
             dc: null,
+            conn: null,
             connected: true,
             profile: packet.msg.profile
           });
@@ -342,35 +541,9 @@ export class CollaNetwork {
     return { roomCode: this.roomCode, localId: this.localId };
   }
 
-  handleHostMessage(peerId, rawData) {
-    let msg;
-    try {
-      msg = JSON.parse(rawData);
-    } catch {
-      return;
-    }
-    if (msg.kind === 'HELLO' && msg.profile) {
-      const existing = this.peers.get(peerId);
-      if (existing) {
-        const realId = msg.profile.id || peerId;
-        existing.profile = { ...msg.profile, id: realId };
-        if (realId !== peerId) {
-          this.peers.delete(peerId);
-          this.peers.set(realId, existing);
-          existing.dc.onmessage = (ev) => this.handleHostMessage(realId, ev.data);
-          existing.dc.onclose = () => {
-            if (this.peers.has(realId)) {
-              const lost = this.peers.get(realId);
-              this.peers.delete(realId);
-              this.emit('onPeerDisconnected', { peerId: realId, profile: lost.profile });
-            }
-          };
-          peerId = realId;
-        }
-      }
-    }
-    this.emit('onMessage', { from: peerId, msg });
-  }
+  // =========================================================================
+  // UNIFIED SEND HELPERS
+  // =========================================================================
 
   sendToPeer(peerId, msg) {
     if (this.mode === 'broadcast' && this.bc) {
@@ -378,7 +551,12 @@ export class CollaNetwork {
       return;
     }
     const peer = this.peers.get(peerId);
-    if (peer?.dc && peer.dc.readyState === 'open') {
+    if (!peer) return;
+    if (peer.conn && peer.conn.open) {
+      peer.conn.send(msg);
+      return;
+    }
+    if (peer.dc && peer.dc.readyState === 'open') {
       peer.dc.send(JSON.stringify(msg));
     }
   }
@@ -390,7 +568,9 @@ export class CollaNetwork {
     }
     const wire = JSON.stringify(msg);
     for (const peer of this.peers.values()) {
-      if (peer.dc && peer.dc.readyState === 'open') {
+      if (peer.conn && peer.conn.open) {
+        peer.conn.send(msg);
+      } else if (peer.dc && peer.dc.readyState === 'open') {
         peer.dc.send(wire);
       }
     }
@@ -405,12 +585,35 @@ export class CollaNetwork {
       this.bc.postMessage({ senderId: this.localId, senderRole: 'guest', to: 'host', msg });
       return;
     }
+    if (this.guestDataConn && this.guestDataConn.open) {
+      this.guestDataConn.send(msg);
+      return;
+    }
     if (this.hostConn?.dc && this.hostConn.dc.readyState === 'open') {
       this.hostConn.dc.send(JSON.stringify(msg));
     }
   }
 
+  updateProfile(profile) {
+    this.profile = { ...this.profile, ...profile, id: this.localId };
+    if (this.role === 'guest') {
+      const open = (this.guestDataConn && this.guestDataConn.open) ||
+        (this.hostConn?.dc && this.hostConn.dc.readyState === 'open');
+      if (open) {
+        this.sendToHost({ kind: 'HELLO', profile: this.profile });
+      }
+    }
+  }
+
   getConnectedPeerCount() {
     return this.peers.size;
+  }
+}
+
+function safeJsonParse(raw) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
   }
 }

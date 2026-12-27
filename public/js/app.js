@@ -8,6 +8,7 @@ import {
   createInitialState,
   redeemDevilPact,
   removeOrMarkOffline,
+  replacePlayerId,
   runBotStep,
   startGame,
   startNextRound,
@@ -15,7 +16,13 @@ import {
 } from './game-engine.js';
 import { CollaNetwork } from './p2p.js';
 import { QrScanner, decodeQrFromImageFile } from './qr-scanner.js';
-import { describeQrCompactness } from './sdp-codec.js';
+import {
+  buildInviteUrl,
+  buildRoomUrl,
+  describeQrCompactness,
+  extractRoomId,
+  extractSignalCode
+} from './sdp-codec.js';
 import { getSpriteSvg } from './sprites.js';
 import { FestaStage } from './stage-canvas.js';
 
@@ -73,8 +80,10 @@ class LaCollaApp {
     // Estat de la connexió QR
     this.activeSlotId = null;
     this.activeOfferCode = '';
+    this.activeOfferUrl = '';
     this.activeAnswerCode = '';
     this.pendingScanPurpose = null; // 'join_offer' | 'host_answer'
+    this.connectingStatus = '';
 
     // Esborranys locals perquè els re-renders no esborrin l'entrada
     this.caganerClueDraft = '';
@@ -110,9 +119,11 @@ class LaCollaApp {
 
     this.net = new CollaNetwork({
       onPeerConnected: ({ peerId, profile }) => this.onHostPeerConnected(peerId, profile),
+      onPeerRenamed: ({ oldId, peerId, profile }) => this.onHostPeerRenamed(oldId, peerId, profile),
       onPeerDisconnected: ({ peerId, profile }) => this.onHostPeerDisconnected(peerId, profile),
       onGuestConnected: ({ roomCode, hostName }) => this.onGuestConnected(roomCode, hostName),
       onHostDisconnected: () => this.onHostDisconnected(),
+      onIceStatus: (info) => this.onIceStatus(info),
       onMessage: ({ from, msg }) => this.onNetMessage(from, msg)
     });
 
@@ -125,6 +136,29 @@ class LaCollaApp {
     this.installDialogFallbacks();
     this.registerServiceWorker();
     this.render();
+    this.checkUrlInviteHash();
+    window.addEventListener('hashchange', () => this.checkUrlInviteHash());
+  }
+
+  checkUrlInviteHash() {
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#r=')) {
+      const roomId = extractRoomId(hash);
+      if (!roomId) return;
+      try {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {}
+      this.joinPeerRoomByCode(roomId);
+      return;
+    }
+    if (hash.startsWith('#j=')) {
+      const signalCode = extractSignalCode(hash);
+      if (!signalCode) return;
+      try {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {}
+      this.joinFromOfferCode(signalCode);
+    }
   }
 
   tr(key) {
@@ -318,11 +352,31 @@ class LaCollaApp {
   onHostPeerConnected(peerId, profile) {
     if (!this.hostState) return;
     addPlayer(this.hostState, { ...profile, id: peerId });
+    this.connectingStatus = '';
     sound.playQrLock();
     this.stage.burst('fireworks');
-    if (this.qrDialog.open) this.qrDialog.close();
+    if (this.qrDialog.open && this.net.mode === 'webrtc') this.qrDialog.close();
     this.showToast(`${profile.name} s’ha unit a La Colla!`);
     this.syncAllViews();
+  }
+
+  onHostPeerRenamed(oldId, peerId, profile) {
+    if (!this.hostState) return;
+    replacePlayerId(this.hostState, oldId, { ...profile, id: peerId });
+    this.syncAllViews();
+  }
+
+  onIceStatus({ state, guestName, message }) {
+    if (state === 'checking') {
+      this.connectingStatus = `Verificant connexió P2P${guestName ? ` amb ${guestName}` : ''}…`;
+      this.showToast(this.connectingStatus, 2500);
+    } else if (state === 'failed') {
+      this.connectingStatus = 'La xarxa bloqueja la connexió directa (NAT estricte). Prova el mode 1-QR o connecteu-vos al mateix Wi-Fi!';
+      sound.playWobble();
+      this.showToast(this.connectingStatus, 4500);
+    } else if (state === 'error' && message) {
+      this.showToast(message, 3200);
+    }
   }
 
   onHostPeerDisconnected(peerId, profile) {
@@ -333,10 +387,11 @@ class LaCollaApp {
   }
 
   onGuestConnected(roomCode, hostName) {
+    this.connectingStatus = '';
     sound.playQrLock();
     this.stage.burst('fireworks');
     if (this.qrDialog.open) this.qrDialog.close();
-    this.showToast(`Connectat amb ${hostName || roomCode}!`);
+    this.showToast(`Connectat a la sala ${hostName || roomCode}!`);
   }
 
   onHostDisconnected() {
@@ -349,7 +404,7 @@ class LaCollaApp {
     if (this.net.role === 'host') {
       if (!this.hostState) return;
       if (msg.kind === 'HELLO' && msg.profile) {
-        addPlayer(this.hostState, { ...msg.profile, id: from });
+        replacePlayerId(this.hostState, from, { ...msg.profile, id: from });
         this.syncAllViews();
       } else if (msg.kind === 'ACTION' && msg.action) {
         applyPlayerAction(this.hostState, from, msg.action);
@@ -372,12 +427,40 @@ class LaCollaApp {
   }
 
   // ==========================================================
-  // INICI DE PARTIDES I CONNEXIÓ QR
+  // INICI DE PARTIDES I CONNEXIÓ QR (1-SCAN + FALLBACK OFFLINE)
   // ==========================================================
 
-  launchHostQr() {
+  async launchHostQr() {
     sound.playTap();
     this.persistProfile();
+    this.screen = 'lobby';
+    this.view = null;
+    this.connectingStatus = 'Obrint sala P2P en 1 sol QR…';
+    this.render();
+
+    try {
+      const { roomCode } = await this.net.startPeerHost(this.getMyProfile());
+      this.connectingStatus = '';
+      this.hostState = createInitialState({
+        roomCode,
+        hostPlayer: this.getMyProfile(),
+        lang: 'ca',
+        spice: this.spice,
+        totalRounds: this.totalRounds,
+        playStyle: 'p2p'
+      });
+      this.startHostLoops();
+      this.syncAllViews();
+    } catch (err) {
+      this.showToast(err.message || 'Sense senyalitzador — canviant a Mode Sense Internet (QR doble).', 3800);
+      this.launchOfflineHostQr();
+    }
+  }
+
+  launchOfflineHostQr() {
+    sound.playTap();
+    this.persistProfile();
+    this.connectingStatus = '';
     const { roomCode } = this.net.startWebRtcHost(this.getMyProfile());
     this.hostState = createInitialState({
       roomCode,
@@ -390,6 +473,24 @@ class LaCollaApp {
     this.startHostLoops();
     this.syncAllViews();
     this.openHostInviteQrModal();
+  }
+
+  async joinPeerRoomByCode(roomId) {
+    this.persistProfile();
+    this.screen = 'lobby';
+    this.view = null;
+    this.connectingStatus = `Connectant a la sala ${roomId}…`;
+    this.render();
+
+    try {
+      await this.net.joinPeerRoom(roomId, this.getMyProfile());
+    } catch (err) {
+      this.connectingStatus = '';
+      sound.playWobble();
+      this.showToast(err.message || 'No s’ha pogut entrar a la sala.', 4200);
+      this.screen = 'home';
+      this.render();
+    }
   }
 
   launchJoinQr() {
@@ -463,23 +564,25 @@ class LaCollaApp {
 
   async openHostInviteQrModal() {
     this.qrDialogTitle.textContent = 'Convida un Amic per QR';
-    this.qrDialogBody.innerHTML = `<p class="muted">Preparant codi QR compacte sense servidor…</p>`;
+    this.qrDialogBody.innerHTML = `<p class="muted">Preparant enllaç QR compacte sense servidor…</p>`;
     if (!this.qrDialog.open) this.qrDialog.showModal();
 
     try {
       const { slotId, offerCode } = await this.net.createInviteSlot();
+      const inviteUrl = buildInviteUrl(offerCode);
       this.activeSlotId = slotId;
       this.activeOfferCode = offerCode;
-      const meta = describeQrCompactness(offerCode);
+      this.activeOfferUrl = inviteUrl;
+      const meta = describeQrCompactness(inviteUrl);
 
       this.qrDialogBody.innerHTML = `
         <div class="qr-stage">
-          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} PAS 1 — L’AMIC ESCANEJA AIXÒ</div>
+          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} PAS 1 — L’AMIC ESCANEJA AMB LA CÀMERA</div>
           <div class="qr-canvas-wrap"><canvas id="host-offer-qr"></canvas></div>
-          <div class="qr-meta">${meta.bytes} caràcters • ${escapeHtml(meta.label)} • Sense Servidor</div>
+          <div class="qr-meta">${meta.bytes} caràcters • ${escapeHtml(meta.label)} • Obre el joc sol</div>
         </div>
         <p class="muted" style="text-align:center;">
-          1) El teu amic prem «Unir-se per QR» i escaneja aquest codi.<br>
+          1) L’amic apunta amb la <strong>càmera normal del mòbil</strong> (no cal obrir el joc abans!) i obre l’enllaç.<br>
           2) Prem el botó daurat per escanejar el seu QR de resposta!
         </p>
         <button type="button" class="btn btn-gold btn-full" id="btn-host-scan-answer">
@@ -487,18 +590,18 @@ class LaCollaApp {
         </button>
         <div class="btn-stack">
           <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-offer">
-            ${getSpriteSvg('copy', { size: 15 })} ${escapeHtml(this.tr('copyCode'))}
+            ${getSpriteSvg('copy', { size: 15 })} Copiar Enllaç
           </button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-regen-offer">Renova QR</button>
         </div>
         <details style="font-size:0.78rem;color:var(--muted);">
-          <summary style="cursor:pointer;font-weight:700;">Mostra el codi de text (sense càmera)</summary>
-          <textarea readonly id="host-offer-code-text" class="code-textarea" style="margin-top:6px;">${escapeHtml(offerCode)}</textarea>
+          <summary style="cursor:pointer;font-weight:700;">Mostra l’enllaç d’invitació (per xat / sense càmera)</summary>
+          <textarea readonly id="host-offer-code-text" class="code-textarea" style="margin-top:6px;">${escapeHtml(inviteUrl)}</textarea>
         </details>
       `;
 
       const canvas = this.qrDialogBody.querySelector('#host-offer-qr');
-      await renderQrToCanvas(canvas, offerCode, { width: 232 });
+      await renderQrToCanvas(canvas, inviteUrl, { width: 232 });
 
       this.qrDialogBody.querySelector('#btn-host-scan-answer').addEventListener('click', () => {
         sound.playTap();
@@ -509,10 +612,10 @@ class LaCollaApp {
 
       this.qrDialogBody.querySelector('#btn-copy-offer').addEventListener('click', async () => {
         try {
-          await navigator.clipboard.writeText(offerCode);
-          this.showToast('Codi d’invitació copiat!');
+          await navigator.clipboard.writeText(inviteUrl);
+          this.showToast('Enllaç d’invitació copiat!');
         } catch {
-          this.showToast('No s’ha pogut copiar — fes servir el codi de sota.');
+          this.showToast('No s’ha pogut copiar — fes servir l’enllaç de sota.');
         }
       });
 
@@ -536,10 +639,61 @@ class LaCollaApp {
       this.scanVideo,
       (code) => this.handleScannedCode(code),
       () => {
-        this.scanStatus.textContent = 'Càmera no disponible en aquest dispositiu. Fes servir «Escaneja Foto QR» o enganxa el codi aquí sota.';
+        this.scanStatus.textContent = 'Càmera no disponible en aquest dispositiu. Fes servir «Escaneja Foto QR» o enganxa l’enllaç o codi aquí sota.';
         this.scanPasteArea.hidden = false;
       }
     );
+  }
+
+  async joinFromOfferCode(rawCode) {
+    this.qrDialogTitle.textContent = 'Ensenya aquest QR al Cap de Colla';
+    this.qrDialogBody.innerHTML = `<p class="muted">Generant resposta directa entre mòbils…</p>`;
+    if (!this.qrDialog.open) this.qrDialog.showModal();
+
+    try {
+      const { answerCode, roomCode, hostName } = await this.net.joinWithOfferCode(rawCode, this.getMyProfile());
+      this.activeAnswerCode = answerCode;
+      const meta = describeQrCompactness(answerCode);
+
+      this.qrDialogBody.innerHTML = `
+        <div class="qr-stage">
+          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} PAS 2 — EL CAP ESCANEJA AIXÒ</div>
+          <div class="qr-canvas-wrap"><canvas id="guest-answer-qr"></canvas></div>
+          <div class="qr-meta">Entrant amb ${escapeHtml(hostName)} (${escapeHtml(roomCode)}) • ${meta.bytes} caràcters</div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="guest-quick-name">El teu sobrenom a la colla</label>
+          <input id="guest-quick-name" class="text-input" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" />
+        </div>
+        <p class="muted" style="text-align:center;">
+          Quan el Cap de Colla escanegi aquest QR, entraràs automàticament a la sala en directe!
+        </p>
+        <button type="button" class="btn btn-ghost btn-full btn-sm" id="btn-copy-answer">
+          ${getSpriteSvg('copy', { size: 15 })} ${escapeHtml(this.tr('copyCode'))}
+        </button>
+        <details style="font-size:0.78rem;color:var(--muted);">
+          <summary style="cursor:pointer;font-weight:700;">Mostra el codi de resposta (sense càmera)</summary>
+          <textarea readonly id="guest-answer-code-text" class="code-textarea" style="margin-top:6px;">${escapeHtml(answerCode)}</textarea>
+        </details>
+      `;
+      await renderQrToCanvas(this.qrDialogBody.querySelector('#guest-answer-qr'), answerCode, { width: 232 });
+
+      const quickName = this.qrDialogBody.querySelector('#guest-quick-name');
+      quickName.addEventListener('input', () => {
+        this.playerName = quickName.value;
+        this.persistProfile();
+        this.net.updateProfile(this.getMyProfile());
+      });
+
+      this.qrDialogBody.querySelector('#btn-copy-answer').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(answerCode);
+          this.showToast('Codi de resposta copiat!');
+        } catch {}
+      });
+    } catch (err) {
+      this.qrDialogBody.innerHTML = `<p class="muted" style="color:#FF8E99;">${escapeHtml(err.message)}</p>`;
+    }
   }
 
   async handleScannedCode(rawCode) {
@@ -548,46 +702,18 @@ class LaCollaApp {
     if (this.scanDialog.open) this.scanDialog.close();
 
     if (purpose === 'join_offer') {
-      this.qrDialogTitle.textContent = 'Ensenya aquest QR al Cap de Colla';
-      this.qrDialogBody.innerHTML = `<p class="muted">Generant resposta directa entre mòbils…</p>`;
-      this.qrDialog.showModal();
-
-      try {
-        const { answerCode, roomCode, hostName } = await this.net.joinWithOfferCode(rawCode, this.getMyProfile());
-        this.activeAnswerCode = answerCode;
-        const meta = describeQrCompactness(answerCode);
-
-        this.qrDialogBody.innerHTML = `
-          <div class="qr-stage">
-            <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} PAS 2 — EL CAP ESCANEJA AIXÒ</div>
-            <div class="qr-canvas-wrap"><canvas id="guest-answer-qr"></canvas></div>
-            <div class="qr-meta">Entrant amb ${escapeHtml(hostName)} (${escapeHtml(roomCode)}) • ${meta.bytes} caràcters</div>
-          </div>
-          <p class="muted" style="text-align:center;">
-            Quan el Cap de Colla escanegi aquest QR, entraràs automàticament a la sala en directe!
-          </p>
-          <button type="button" class="btn btn-ghost btn-full btn-sm" id="btn-copy-answer">
-            ${getSpriteSvg('copy', { size: 15 })} ${escapeHtml(this.tr('copyCode'))}
-          </button>
-          <details style="font-size:0.78rem;color:var(--muted);">
-            <summary style="cursor:pointer;font-weight:700;">Mostra el codi de resposta (sense càmera)</summary>
-            <textarea readonly id="guest-answer-code-text" class="code-textarea" style="margin-top:6px;">${escapeHtml(answerCode)}</textarea>
-          </details>
-        `;
-        await renderQrToCanvas(this.qrDialogBody.querySelector('#guest-answer-qr'), answerCode, { width: 232 });
-        this.qrDialogBody.querySelector('#btn-copy-answer').addEventListener('click', async () => {
-          try {
-            await navigator.clipboard.writeText(answerCode);
-            this.showToast('Codi de resposta copiat!');
-          } catch {}
-        });
-      } catch (err) {
-        this.qrDialogBody.innerHTML = `<p class="muted" style="color:#FF8E99;">${escapeHtml(err.message)}</p>`;
+      const roomId = extractRoomId(rawCode);
+      if (roomId) {
+        await this.joinPeerRoomByCode(roomId);
+        return;
       }
+      await this.joinFromOfferCode(rawCode);
     } else if (purpose === 'host_answer') {
       try {
         const { guestName } = await this.net.acceptGuestAnswer(this.activeSlotId, rawCode);
-        this.showToast(`Connectant amb ${guestName}…`);
+        this.connectingStatus = `Verificant connexió P2P amb ${guestName}…`;
+        this.showToast(this.connectingStatus, 3000);
+        this.render();
       } catch (err) {
         sound.playWobble();
         this.showToast(err.message || 'Codi QR de resposta no vàlid.', 3500);
@@ -605,12 +731,12 @@ class LaCollaApp {
       </div>
 
       <div class="field-group">
-        <div class="section-kicker">${getSpriteSvg('qr', { size: 15 })} 2. COM CONNECTAR ELS MÒBILS PER QR</div>
+        <div class="section-kicker">${getSpriteSvg('qr', { size: 15 })} 2. COM CONNECTAR ELS MÒBILS (1 SOL QR!)</div>
         <p class="muted">
-          <strong>Sense servidor ni comptes!</strong> Els mòbils es connecten directament entre si:<br>
-          <strong>• Pas 1:</strong> Una persona prem <em>Crear Colla (QR)</em> i ensenya el QR d’invitació.<br>
-          <strong>• Pas 2:</strong> Cada amic prem <em>Unir-se per QR</em>, escaneja la pantalla i ensenya el seu QR de resposta.<br>
-          <strong>• Pas 3:</strong> El Cap de Colla escaneja el QR de resposta i… <strong>connectats!</strong> Repetiu-ho fins a 6 amics.
+          <strong>Sense comptes i en 1 sol escaneig!</strong> Els amics ni tan sols han d’obrir el joc abans:<br>
+          <strong>• Pas 1:</strong> Una persona prem <em>Crear Colla (QR)</em> i ensenya el QR gegant de la sala.<br>
+          <strong>• Pas 2:</strong> Tots els amics (fins a 6!) apunten al mateix QR amb la <strong>càmera normal del mòbil</strong>, obren l’enllaç i… <strong>dins directament per P2P!</strong><br>
+          <strong>• Sense internet?</strong> Dins la sala també teniu el botó <em>Mode sense internet (QR doble)</em> per connectar per Wi-Fi local.
         </p>
       </div>
 
@@ -765,7 +891,7 @@ class LaCollaApp {
       <section class="panel" style="gap:8px;padding:13px 15px;">
         <div class="section-kicker">${getSpriteSvg('senyera', { size: 15 })} COM FUNCIONA LA COLLA</div>
         <p class="muted" style="font-size:0.83rem;">
-          <strong>1.</strong> Connecteu de 2 a 6 mòbils escanejant el QR (sense servidor).<br>
+          <strong>1.</strong> El Cap de Colla crea sala i tots els amics (2–6) escanegen <strong>el mateix QR amb la càmera del mòbil</strong>.<br>
           <strong>2.</strong> Supereu <strong>5 rondes</strong> de caos cooperatiu (<em>Caganer</em>, <em>Caga Tió</em>, <em>Coartada</em> i <em>Rauxa</em>).<br>
           <strong>3.</strong> Feu pujar el <strong>Castell al pis 10</strong> abans de perdre les <strong>3 Barretines</strong>!
         </p>
@@ -811,7 +937,7 @@ class LaCollaApp {
       this.root.innerHTML = `
         <section class="panel">
           <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} CONNECTANT…</div>
-          <p class="muted">${escapeHtml(this.tr('waitingHost'))}</p>
+          <p class="muted">${escapeHtml(this.connectingStatus || this.tr('waitingHost'))}</p>
           <button type="button" class="btn btn-ghost" id="btn-leave-lobby">Cancel·lar</button>
         </section>
       `;
@@ -838,14 +964,45 @@ class LaCollaApp {
       ...Object.values(MODE_META).map((m) => ({ id: m.id, label: t(m.title, 'ca') }))
     ].map((opt) => `<option value="${opt.id}" ${this.forceMode === opt.id ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('');
 
-    const connBadge = this.net.mode === 'webrtc' ? 'DIRECTE QR' : this.net.mode === 'broadcast' ? '2 PESTANYES' : 'LOCAL';
+    const connBadge = this.net.mode === 'peerjs'
+      ? 'P2P • 1 SOL QR'
+      : this.net.mode === 'webrtc'
+        ? 'SENSE INTERNET • QR DOBLE'
+        : this.net.mode === 'broadcast'
+          ? '2 PESTANYES'
+          : 'LOCAL';
+
+    const roomUrl = buildRoomUrl(v.roomCode);
 
     this.root.innerHTML = `
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <div class="section-kicker">${getSpriteSvg('senyera', { size: 16 })} ${escapeHtml(this.tr('roomLabel'))} ${escapeHtml(v.roomCode)}</div>
-          <span class="muted" style="font-size:0.74rem;font-weight:800;">${connBadge}</span>
+          <span class="muted" style="font-size:0.72rem;font-weight:800;">${connBadge}</span>
         </div>
+
+        ${isHost && this.net.mode === 'peerjs' ? `
+          <div class="qr-stage">
+            <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} ESCANEGEU AMB LA CÀMERA DEL MÒBIL</div>
+            <div class="qr-canvas-wrap"><canvas id="lobby-room-qr"></canvas></div>
+            <div class="qr-meta">1 sol escaneig • Fins a 6 amics alhora • Codi: <strong>${escapeHtml(v.roomCode)}</strong></div>
+            <div class="btn-stack" style="width:100%;">
+              <button type="button" class="btn btn-cobalt btn-sm" id="btn-copy-room-url">
+                ${getSpriteSvg('copy', { size: 15 })} Copiar Enllaç
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-switch-offline-qr">
+                Sense internet (QR doble)
+              </button>
+            </div>
+            <details style="width:100%;font-size:0.76rem;color:#54465F;">
+              <summary style="cursor:pointer;font-weight:700;">Mostra l’enllaç de la sala</summary>
+              <textarea readonly id="lobby-room-url-text" class="code-textarea" style="margin-top:6px;">${escapeHtml(roomUrl)}</textarea>
+            </details>
+          </div>
+        ` : ''}
+
+        ${this.connectingStatus ? `<div class="clue-card">${escapeHtml(this.connectingStatus)}</div>` : ''}
+
         <div class="field-group">
           <span class="field-label">${escapeHtml(this.tr('connectedPeers'))} (${v.players.length}/6)</span>
           <div class="roster-list">${rosterHtml}</div>
@@ -870,10 +1027,17 @@ class LaCollaApp {
           </div>
           <p class="muted" style="font-size:0.76rem;text-align:center;">
             ${v.players.length < 2
-              ? 'Afegeix amics per QR o comença ara mateix i s’hi sumaran 3 bots catalans!'
-              : 'Tota la colla enllaçada directament! Ja podeu encendre el Correfoc.'}
+              ? 'Escanegeu el QR de dalt o comenceu ara mateix i s’hi sumaran 3 bots catalans!'
+              : 'Tota la colla connectada per P2P! Ja podeu encendre el Correfoc.'}
           </p>
         ` : `
+          <div class="field-group">
+            <label class="field-label" for="guest-lobby-name">El teu sobrenom a la colla</label>
+            <div style="display:flex;gap:8px;">
+              <input id="guest-lobby-name" class="text-input" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" />
+              <button type="button" class="btn btn-gold btn-sm" id="btn-guest-save-name">Canvia</button>
+            </div>
+          </div>
           <p class="muted">${escapeHtml(this.tr('waitingHost'))}</p>
         `}
 
@@ -882,7 +1046,23 @@ class LaCollaApp {
     `;
 
     this.root.querySelector('#btn-leave-lobby').addEventListener('click', () => this.returnHome());
+
     if (isHost) {
+      const lobbyQrCanvas = this.root.querySelector('#lobby-room-qr');
+      if (lobbyQrCanvas) {
+        renderQrToCanvas(lobbyQrCanvas, roomUrl, { width: 216, errorCorrectionLevel: 'M' }).catch(() => {});
+      }
+      this.root.querySelector('#btn-copy-room-url')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(roomUrl);
+          this.showToast('Enllaç de la sala copiat!');
+        } catch {
+          this.showToast('Copia l’enllaç des del desplegable.');
+        }
+      });
+      this.root.querySelector('#btn-switch-offline-qr')?.addEventListener('click', () => {
+        this.launchOfflineHostQr();
+      });
       this.root.querySelector('#btn-add-friend-qr')?.addEventListener('click', () => {
         sound.playTap();
         this.openHostInviteQrModal();
@@ -898,6 +1078,22 @@ class LaCollaApp {
           forceMode: this.forceMode || null
         });
         this.syncAllViews();
+      });
+    } else {
+      const nameInp = this.root.querySelector('#guest-lobby-name');
+      const saveBtn = this.root.querySelector('#btn-guest-save-name');
+      const commitName = () => {
+        const next = (nameInp?.value || '').trim().slice(0, 18);
+        if (!next) return;
+        sound.playTap();
+        this.playerName = next;
+        this.persistProfile();
+        this.net.updateProfile(this.getMyProfile());
+        this.showToast(`Sobrenom actualitzat: ${next}!`);
+      };
+      saveBtn?.addEventListener('click', commitName);
+      nameInp?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') commitName();
       });
     }
   }

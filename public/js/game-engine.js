@@ -98,6 +98,27 @@ export function addPlayer(state, profile) {
   return player;
 }
 
+export function replacePlayerId(state, oldId, profile) {
+  if (!oldId || oldId === profile.id) return addPlayer(state, profile);
+  const existingOld = state.players.find((p) => p.id === oldId);
+  const existingNew = state.players.find((p) => p.id === profile.id);
+  if (existingOld && existingNew) {
+    state.players = state.players.filter((p) => p.id !== oldId);
+    existingNew.name = profile.name || existingNew.name;
+    existingNew.avatar = profile.avatar || existingNew.avatar;
+    existingNew.connected = true;
+    return existingNew;
+  }
+  if (existingOld) {
+    existingOld.id = profile.id;
+    existingOld.name = profile.name || existingOld.name;
+    existingOld.avatar = profile.avatar || existingOld.avatar;
+    existingOld.connected = true;
+    return existingOld;
+  }
+  return addPlayer(state, profile);
+}
+
 export function removeOrMarkOffline(state, playerId) {
   if (state.phase === 'lobby') {
     state.players = state.players.filter((p) => p.id !== playerId || p.isHost);

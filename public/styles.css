@@ -434,10 +434,11 @@ p.muted {
   border-color: var(--border);
 }
 
-.panel-paper .btn-ghost {
+.panel-paper .btn-ghost,
+.qr-stage .btn-ghost {
   background: rgba(26, 19, 32, 0.08);
   color: var(--paper-ink);
-  border-color: rgba(26, 19, 32, 0.22);
+  border-color: rgba(26, 19, 32, 0.24);
 }
 
 .btn-full {

@@ -89,12 +89,12 @@ function parseCandidates(sdp) {
     raw.push({ ip, port, typ, ipv4: isIpv4(ip), mdns: ip.endsWith('.local') });
   }
 
-  // Prioritize: srflx IPv4 (2), host IPv4 (2), relay (1), then mDNS/IPv6 fallback (up to 4 total).
+  // Prioritize: srflx IPv4 (2), host IPv4 (2), relay (1), srflx IPv6 (1), mDNS/host IPv6 (1) — up to 6 total.
   const picked = [];
   const take = (pred, limit) => {
     let count = 0;
     for (const c of raw) {
-      if (count >= limit || picked.length >= 4) break;
+      if (count >= limit || picked.length >= 6) break;
       if (pred(c) && !picked.includes(c)) {
         picked.push(c);
         count++;
@@ -105,11 +105,9 @@ function parseCandidates(sdp) {
   take((c) => c.typ === 'srflx' && c.ipv4, 2);
   take((c) => c.typ === 'host' && c.ipv4, 2);
   take((c) => c.typ === 'relay', 1);
-  if (picked.length < 2) {
-    take((c) => c.typ === 'host' && c.mdns, 2);
-    take((c) => c.typ === 'host' && !c.ipv4, 2);
-    take((c) => c.typ === 'srflx' && !c.ipv4, 1);
-  }
+  take((c) => c.typ === 'srflx' && !c.ipv4, 1);
+  take((c) => c.typ === 'host' && c.mdns, 1);
+  take((c) => c.typ === 'host' && !c.ipv4 && !c.mdns, 1);
 
   const typMap = { host: 'h', srflx: 's', prflx: 'p', relay: 'r' };
   return picked.map((c) => `${c.ip}|${c.port}|${typMap[c.typ] || 'h'}`);
@@ -133,7 +131,7 @@ export function packSignal({ type, sdp, roomCode = '', name = '', avatar = 'diab
   const sctpPortMatch = sdp.match(/^a=sctp-port:(\d+)/m);
 
   const safeName = String(name || 'Convidat').slice(0, 18);
-  const safeRoom = String(roomCode || '').slice(0, 10);
+  const safeRoom = String(roomCode || '').slice(0, 14);
   const safeAvatar = String(avatar || 'diable').slice(0, 16);
 
   const fpB64 = fpMatch ? hexFingerprintToB64Url(fpMatch[1]) : null;
@@ -170,11 +168,69 @@ export function packSignal({ type, sdp, roomCode = '', name = '', avatar = 'diab
   return PREFIX_COMPACT + utf8ToBase64Url(JSON.stringify(tuple));
 }
 
+function resolveAppBaseUrl(baseUrl = 'https://lemonzi.github.io/la-colla/') {
+  if (typeof location !== 'undefined' && (location.protocol === 'https:' || location.protocol === 'http:')) {
+    return `${location.origin}${location.pathname}`.split('#')[0];
+  }
+  return baseUrl.split('#')[0];
+}
+
 /**
- * Unpack a QR payload back into `{ type, sdp, roomCode, name, avatar }`.
+ * Build a super-short 1-scan room invite URL (`https://.../#r=FOC42-A7K2`) (~48 chars!).
+ */
+export function buildRoomUrl(roomId, baseUrl = 'https://lemonzi.github.io/la-colla/') {
+  return `${resolveAppBaseUrl(baseUrl)}#r=${encodeURIComponent(String(roomId || '').trim().toUpperCase())}`;
+}
+
+/**
+ * Extract a 1-scan room ID from a URL (`#r=FOC42-A7K2`) or raw short code (`FOC42-A7K2`).
+ */
+export function extractRoomId(rawInput) {
+  const str = String(rawInput || '').trim();
+  if (!str) return '';
+  const idx = str.indexOf('#r=');
+  if (idx >= 0) {
+    return decodeURIComponent(str.slice(idx + 3)).split(/[&#\s]/)[0].toUpperCase();
+  }
+  if (/^[A-Za-zÀ-ÿ0-9_-]{4,20}$/.test(str) && !str.startsWith('LC1')) {
+    return str.toUpperCase();
+  }
+  return '';
+}
+
+/**
+ * Build a clickable offline 2-way invite URL carrying the compact WebRTC offer in `#j=LC1:...`.
+ */
+export function buildInviteUrl(signalCode, baseUrl = 'https://lemonzi.github.io/la-colla/') {
+  return `${resolveAppBaseUrl(baseUrl)}#j=${signalCode}`;
+}
+
+/**
+ * Extract an LC1 signal code from a raw string, a full URL, or a hash fragment (`#j=LC1:...`).
+ */
+export function extractSignalCode(rawInput) {
+  const str = String(rawInput || '').trim();
+  if (!str) return '';
+  const hashIdx = str.indexOf('#j=');
+  if (hashIdx >= 0) {
+    return decodeURIComponent(str.slice(hashIdx + 3)).replace(/\s+/g, '');
+  }
+  const lcIdx = str.indexOf(PREFIX_COMPACT);
+  if (lcIdx >= 0) {
+    return str.slice(lcIdx).replace(/\s+/g, '');
+  }
+  const rawIdx = str.indexOf(PREFIX_RAW);
+  if (rawIdx >= 0) {
+    return str.slice(rawIdx).replace(/\s+/g, '');
+  }
+  return str.replace(/\s+/g, '');
+}
+
+/**
+ * Unpack a QR payload (either raw LC1:... or full URL with #j=LC1:...) back into `{ type, sdp, roomCode, name, avatar }`.
  */
 export function unpackSignal(rawInput) {
-  const cleaned = String(rawInput || '').trim().replace(/\s+/g, '');
+  const cleaned = extractSignalCode(rawInput);
   if (!cleaned) {
     throw new Error('El codi QR està buit.');
   }
@@ -216,7 +272,8 @@ export function unpackSignal(rawInput) {
     const [ip, portStr, typChar] = String(entry).split('|');
     const typ = typReverse[typChar] || 'host';
     const prio = (prioMap[typ] || 2122260223) - idx * 256;
-    const suffix = typ === 'host' ? '' : ' raddr 0.0.0.0 rport 0';
+    const isV6 = String(ip).includes(':');
+    const suffix = typ === 'host' ? '' : (isV6 ? ' raddr :: rport 0' : ' raddr 0.0.0.0 rport 0');
     return `a=candidate:${idx + 1} 1 udp ${prio} ${ip} ${portStr} typ ${typ}${suffix}`;
   });
 
@@ -253,7 +310,7 @@ export function unpackSignal(rawInput) {
 
 export function describeQrCompactness(code) {
   const len = String(code || '').length;
-  if (len <= 280) return { bytes: len, tier: 'ultra', label: 'Escaneig ultraràpid' };
-  if (len <= 480) return { bytes: len, tier: 'fast', label: 'Escaneig ràpid' };
+  if (len <= 340) return { bytes: len, tier: 'ultra', label: 'Escaneig ultraràpid' };
+  if (len <= 520) return { bytes: len, tier: 'fast', label: 'Escaneig ràpid' };
   return { bytes: len, tier: 'dense', label: 'Aguanta quiet per escanejar' };
 }

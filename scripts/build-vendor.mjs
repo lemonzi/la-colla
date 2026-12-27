@@ -8,6 +8,9 @@ const rootDir = path.resolve(__dirname, '..');
 const entrySource = `
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
+import { Peer } from 'peerjs';
+
+export { Peer };
 
 export function renderQrToCanvas(canvas, text, options = {}) {
   return QRCode.toCanvas(canvas, text, {
@@ -56,4 +59,4 @@ await esbuild.build({
   outfile: path.join(rootDir, 'public/vendor/qr-lib.js')
 });
 
-console.log('Built public/vendor/qr-lib.js successfully.');
+console.log('Built public/vendor/qr-lib.js (QRCode + jsQR + PeerJS) successfully.');

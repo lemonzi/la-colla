@@ -10,5 +10,9 @@
 - **Why**: Eliminates cross-platform emoji drift, guarantees 100% offline PWA reliability, and keeps the standalone single-file HTML bundle under 300 KB.
 
 ## 2026-12-27 — Service Worker Asset Navigation Guard
-- **Decision**: Guard `sw.js` `event.request.mode === 'navigate'` fallback so requests ending in static asset extensions (`.json`, `.svg`, `.ico`, `.js`, `.css`) bypass the `./index.html` rewrite.
-- **Why**: Live Chromium QA caught direct navigations to `manifest.json` and `icon.svg` returning HTML under a naive `mode === 'navigate'` check.
+- **Decision**: Guard `sw.js` `event.request.mode === 'navigate'` fallback so static asset requests bypass `./index.html`, and use network-first with offline fallback for HTML/JS/CSS (`la-colla-v5`).
+- **Why**: Ensures GitHub Pages updates appear on first reload on real phones while keeping 100% offline playability.
+
+## 2026-12-27 — 1-Scan QR URL Default (PeerJS EU) + Fixed 2-Way Offline QR Fallback
+- **Decision**: Make **1-scan short URL QR** (`https://lemonzi.github.io/la-colla/#r=<ROOM>`, ~48 chars) via bundled offline `peerjs` (`0.peerjs.com` EU) the default host mode, rendered inline right in the lobby so 2–6 friends scan the exact same QR with their native phone camera and connect directly over WebRTC P2P with zero second scan.
+- **2-Way Offline QR Fixes**: Fixed STUN cutoff in `waitForIceGathering` (wait 450ms *after* `srflx` arrives or 3.2s max instead of 900ms after 2ms `.local` host), fixed IPv6 `raddr :: rport 0`, preserved up to 6 candidates, added `replacePlayerId` to eliminate ghost duplicate guests on `HELLO` re-keying, and kept full `#j=LC1:...` direct-URL offline mode under "Sense internet (QR doble)".

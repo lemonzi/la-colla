@@ -4,19 +4,19 @@
  */
 
 export const AVATARS = [
-  { id: 'diable', name: { en: 'Diable', ca: 'Diable' }, color: '#E05A2B' },
-  { id: 'caganer', name: { en: 'Caganer', ca: 'Caganer' }, color: '#C82333' },
-  { id: 'tio', name: { en: 'Caga Tió', ca: 'Caga Tió' }, color: '#D48C2E' },
+  { id: 'diable', name: { en: 'Diable', ca: 'Diable' }, color: '#E03A2B' },
+  { id: 'gegant', name: { en: 'Gegant', ca: 'Gegant' }, color: '#D48C2E' },
+  { id: 'graller', name: { en: 'Graller', ca: 'Graller' }, color: '#1957A6' },
   { id: 'enxaneta', name: { en: 'Enxaneta', ca: 'Enxaneta' }, color: '#2A6F97' },
-  { id: 'drac', name: { en: 'El Drac', ca: 'El Drac' }, color: '#2E8B57' },
-  { id: 'porro', name: { en: 'El Porró', ca: 'El Porró' }, color: '#8E3B63' },
-  { id: 'calcot', name: { en: 'Calçot', ca: 'Calçot' }, color: '#6A994E' },
+  { id: 'drac', name: { en: 'El Drac', ca: 'El Drac' }, color: '#197A54' },
+  { id: 'porro', name: { en: 'El Porró', ca: 'El Porró' }, color: '#7D2E5E' },
+  { id: 'calcot', name: { en: 'Calçot', ca: 'Calçot' }, color: '#2A9D65' },
   { id: 'iaia', name: { en: 'La Iaia', ca: 'La Iaia' }, color: '#B56576' }
 ];
 
 export const BOT_ROSTER = [
   { id: 'bot_laia', name: 'Laia', avatar: 'diable', isBot: true },
-  { id: 'bot_oriol', name: 'Oriol', avatar: 'caganer', isBot: true },
+  { id: 'bot_oriol', name: 'Oriol', avatar: 'gegant', isBot: true },
   { id: 'bot_nuria', name: 'Núria', avatar: 'enxaneta', isBot: true }
 ];
 
@@ -50,7 +50,7 @@ export const MODE_META = {
   },
   coartada: {
     id: 'coartada',
-    icon: 'drac',
+    icon: 'coartada',
     title: { en: 'Coartada de Festa Major', ca: 'Coartada de Festa Major' },
     subtitle: {
       en: 'Each phone holds DIFFERENT secret clues to your crew’s scandal. Stitch one alibi aloud, then match answers under interrogation!',
@@ -68,7 +68,7 @@ export const MODE_META = {
   },
   rauxa: {
     id: 'rauxa',
-    icon: 'porro',
+    icon: 'rauxa',
     title: { en: 'Veritat o Rauxa', ca: 'Veritat o Rauxa' },
     subtitle: {
       en: 'One friend is in the Hot Seat with an edgy Catalan dilemma. Roast them, debate aloud, and predict their real move!',

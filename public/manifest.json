@@ -1,19 +1,47 @@
 {
-  "name": "LA COLLA — Joc Cooperatiu de Festa Major",
+  "id": "./",
+  "name": "LA COLLA — Joc de Festa Major",
   "short_name": "La Colla",
-  "description": "Joc cooperatiu de festa major, picantó i català, amb connexió directa entre mòbils escanejant codis QR.",
-  "start_url": "./index.html",
+  "description": "Joc cooperatiu de festa major, picantó i català, amb connexió directa entre mòbils via QR.",
+  "lang": "ca",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#F3E9D4",
   "theme_color": "#F3E9D4",
+  "categories": ["games", "entertainment"],
   "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "./icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

@@ -57,6 +57,31 @@ const PATHS = {
     <path d="M11.2 13 H12.8" stroke="#16121A" stroke-width="1.8"/>
     <path d="M9.6 17 Q12 18.6 14.4 17" stroke="#E03A2B" stroke-width="1.8" stroke-linecap="round" fill="none"/>
   `,
+  gegant: `
+    <circle cx="12" cy="14.2" r="5.8" fill="#FAD7B0" stroke="#16121A" stroke-width="1.8"/>
+    <path d="M6.2 9.5 L7.5 4.2 L10.2 7.2 L12 3.5 L13.8 7.2 L16.5 4.2 L17.8 9.5 Z" fill="#F5B700" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M7 16.5 Q12 22.2 17 16.5 Q14.5 18 12 18 Q9.5 18 7 16.5 Z" fill="#5A3825" stroke="#16121A" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle cx="10" cy="13.5" r="1.1" fill="#16121A"/>
+    <circle cx="14" cy="13.5" r="1.1" fill="#16121A"/>
+  `,
+  graller: `
+    <path d="M5.5 18.5 L15.5 8.5 L18.5 5.5 L20.5 7.5 L17.5 10.5 L7.5 20.5 Z" fill="#F5B700" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <circle cx="10.2" cy="15.8" r="0.9" fill="#16121A"/>
+    <circle cx="12.6" cy="13.4" r="0.9" fill="#16121A"/>
+    <circle cx="15" cy="11" r="0.9" fill="#16121A"/>
+    <path d="M4 9.5 C4.5 5 7.8 3.5 12 4.2 L11 8.5 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M16 17.5 Q18.5 15.5 20 17.5" fill="none" stroke="#1957A6" stroke-width="1.8" stroke-linecap="round"/>
+  `,
+  coartada: `
+    <circle cx="10.5" cy="10.5" r="6.2" fill="#DCEBFF" stroke="#16121A" stroke-width="1.9"/>
+    <circle cx="10.5" cy="10.5" r="2.6" fill="#F5B700" stroke="#16121A" stroke-width="1.4"/>
+    <path d="M15.2 15.2 L20.5 20.5" stroke="#E03A2B" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M15.2 15.2 L20.5 20.5" stroke="#16121A" stroke-width="1.2" stroke-linecap="round"/>
+  `,
+  rauxa: `
+    <path d="M12 2.4 C15.2 6.5 19 9.5 19 14.2 A7 7 0 0 1 5 14.2 C5 10.4 7.6 7.8 9.2 6.2 C9 8.8 10.7 9.8 11.5 9.4 C10.8 6.8 11.1 4.4 12 2.4 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M12 11.2 C13.8 13.2 15 14.8 15 16.8 A3 3 0 0 1 9 16.8 C9 14.8 10.2 13.2 12 11.2 Z" fill="#F5B700" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
+  `,
   barretina: `
     <path d="M4 17 C4 9.5 8 4.8 15 4.8 C19.2 4.8 20.6 8 19.6 11.5 L15.5 10.5 L15 17 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
     <rect x="3.5" y="16.5" width="13" height="3.2" rx="1" fill="#16121A"/>

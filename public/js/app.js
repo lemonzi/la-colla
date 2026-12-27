@@ -47,7 +47,12 @@ function escapeHtml(str) {
 function loadSavedProfile() {
   try {
     const raw = localStorage.getItem('la_colla_profile');
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.avatar === 'caganer') parsed.avatar = 'gegant';
+      if (parsed.avatar === 'tio') parsed.avatar = 'graller';
+      return parsed;
+    }
   } catch {}
   return {
     name: DEFAULT_NAMES[Math.floor(Math.random() * DEFAULT_NAMES.length)],
@@ -133,12 +138,61 @@ class LaCollaApp {
     this.timerUiId = 0;
     this.toastTimer = 0;
 
+    // Instal·lació PWA (Android/Chrome + guia iOS Safari)
+    this.deferredInstallPrompt = null;
+    this.isStandalone = Boolean(
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.navigator.standalone === true
+    );
+    this.isIosSafari = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+
     this.initChrome();
     this.installDialogFallbacks();
     this.registerServiceWorker();
+    this.initPwaInstall();
     this.render();
     this.checkUrlInviteHash();
     window.addEventListener('hashchange', () => this.checkUrlInviteHash());
+  }
+
+  initPwaInstall() {
+    window.addEventListener('beforeinstallprompt', (ev) => {
+      ev.preventDefault();
+      this.deferredInstallPrompt = ev;
+      if (this.screen === 'home') this.renderHome();
+    });
+    window.addEventListener('appinstalled', () => {
+      this.deferredInstallPrompt = null;
+      this.isStandalone = true;
+      this.showToast('La Colla instal·lada al mòbil!');
+      if (this.screen === 'home') this.renderHome();
+    });
+  }
+
+  async triggerPwaInstall() {
+    sound.playTap();
+    if (this.deferredInstallPrompt) {
+      const promptEvent = this.deferredInstallPrompt;
+      promptEvent.prompt();
+      try {
+        const choice = await promptEvent.userChoice;
+        if (choice?.outcome === 'accepted') {
+          this.deferredInstallPrompt = null;
+          if (this.screen === 'home') this.renderHome();
+        }
+      } catch {}
+      return;
+    }
+
+    this.qrDialogTitle.textContent = 'Instal·lar La Colla';
+    this.qrDialogBody.innerHTML = `
+      <ul class="rules-list">
+        <li><strong>1.</strong> Toca el botó <strong>Compartir</strong> del navegador (a baix o a dalt).</li>
+        <li><strong>2.</strong> Tria <strong>Afegir a la pantalla d’inici</strong>.</li>
+        <li><strong>3.</strong> Obre <strong>La Colla</strong> com una app a pantalla completa!</li>
+      </ul>
+    `;
+    this.qrDialog.showModal();
   }
 
   checkUrlInviteHash() {
@@ -878,6 +932,11 @@ class LaCollaApp {
           </button>
         </div>
       </section>
+      ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
+        <button type="button" class="btn btn-paper btn-sm" id="btn-install-pwa" style="align-self:center;">
+          ↓ Instal·lar com a app
+        </button>
+      ` : ''}
     `;
 
     const nameInput = this.root.querySelector('#input-nickname');
@@ -906,6 +965,7 @@ class LaCollaApp {
     this.root.querySelector('#btn-host-qr').addEventListener('click', () => this.launchHostQr());
     this.root.querySelector('#btn-join-qr').addEventListener('click', () => this.launchJoinQr());
     this.root.querySelector('#btn-solo-play').addEventListener('click', () => this.launchSoloPlay());
+    this.root.querySelector('#btn-install-pwa')?.addEventListener('click', () => this.triggerPwaInstall());
   }
 
   renderLobby() {
@@ -936,8 +996,8 @@ class LaCollaApp {
     const modeChips = [
       { id: 'caganer', icon: 'caganer', label: 'Caganer' },
       { id: 'tio', icon: 'tio', label: 'Caga Tió' },
-      { id: 'coartada', icon: 'drac', label: 'Coartada' },
-      { id: 'rauxa', icon: 'porro', label: 'Rauxa' }
+      { id: 'coartada', icon: 'coartada', label: 'Coartada' },
+      { id: 'rauxa', icon: 'rauxa', label: 'Rauxa' }
     ].map((m) => {
       const on = this.selectedModes.includes(m.id);
       return `
@@ -961,7 +1021,6 @@ class LaCollaApp {
               </button>
             </div>
             <div class="qr-canvas-wrap"><canvas id="lobby-room-qr"></canvas></div>
-            <div class="qr-meta">Escaneja amb la càmera</div>
           ` : `
             <div class="qr-stage-top">
               <span class="section-kicker">${getSpriteSvg('senyera', { size: 17 })} SALA FESTA MAJOR</span>
@@ -1355,7 +1414,7 @@ class LaCollaApp {
       this.root.innerHTML = `
         <section class="panel panel-noir">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div class="section-kicker">${getSpriteSvg('drac', { size: 19 })} COARTADA DE FESTA MAJOR</div>
+            <div class="section-kicker">${getSpriteSvg('coartada', { size: 19 })} COARTADA DE FESTA MAJOR</div>
             <strong id="prep-timer-sec" style="color:var(--vermilion);font-family:var(--font-mono);">${rem}s</strong>
           </div>
           <div class="timer-bar-bg"><div id="prep-timer-fill" class="timer-bar-fill" style="width:100%;"></div></div>
@@ -1410,7 +1469,7 @@ class LaCollaApp {
     this.root.innerHTML = `
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div class="section-kicker">${getSpriteSvg('drac', { size: 19 })} INTERROGATORI ${r.qIndex + 1}/${r.kase.questionCount}</div>
+          <div class="section-kicker">${getSpriteSvg('coartada', { size: 19 })} INTERROGATORI ${r.qIndex + 1}/${r.kase.questionCount}</div>
           <div class="progress-dots" aria-label="${r.answeredIds.length} de ${v.players.length} han respost">${dotsHtml}</div>
         </div>
         <div class="howto-strip">

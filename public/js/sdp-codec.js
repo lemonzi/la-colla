@@ -170,9 +170,12 @@ export function packSignal({ type, sdp, roomCode = '', name = '', avatar = 'diab
 
 function resolveAppBaseUrl(baseUrl = 'https://lemonzi.github.io/la-colla/') {
   if (typeof location !== 'undefined' && (location.protocol === 'https:' || location.protocol === 'http:')) {
-    return `${location.origin}${location.pathname}`.split('#')[0];
+    const cleanPath = location.pathname.replace(/(?:index|tv)\.html$/i, '');
+    const withSlash = cleanPath.endsWith('/') ? cleanPath : `${cleanPath}/`;
+    return `${location.origin}${withSlash}`.split('#')[0];
   }
-  return baseUrl.split('#')[0];
+  const clean = baseUrl.split('#')[0].replace(/(?:index|tv)\.html$/i, '');
+  return clean.endsWith('/') ? clean : `${clean}/`;
 }
 
 /**
@@ -180,6 +183,14 @@ function resolveAppBaseUrl(baseUrl = 'https://lemonzi.github.io/la-colla/') {
  */
 export function buildRoomUrl(roomId, baseUrl = 'https://lemonzi.github.io/la-colla/') {
   return `${resolveAppBaseUrl(baseUrl)}#r=${encodeURIComponent(String(roomId || '').trim().toUpperCase())}`;
+}
+
+/**
+ * Build the 16:9 Living-Room TV Spectator URL (`https://.../tv.html#r=FOC42-A7K2`).
+ */
+export function buildTvUrl(roomId, baseUrl = 'https://lemonzi.github.io/la-colla/') {
+  const code = String(roomId || '').trim().toUpperCase();
+  return `${resolveAppBaseUrl(baseUrl)}tv.html${code ? `#r=${encodeURIComponent(code)}` : ''}`;
 }
 
 /**

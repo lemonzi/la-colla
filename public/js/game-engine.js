@@ -31,14 +31,15 @@ function shuffle(arr, rng = Math.random) {
 
 export function createInitialState({
   roomCode = 'FOC-42',
-  hostPlayer,
+  hostPlayer = null,
   lang = 'ca',
   spice = 'correfoc',
   totalRounds = 5,
-  playStyle = 'p2p' // 'p2p' | 'solo' | 'pass'
+  playStyle = 'p2p' // 'p2p' | 'solo' | 'tv'
 }) {
-  const players = [
-    {
+  const players = [];
+  if (hostPlayer) {
+    players.push({
       id: hostPlayer.id,
       name: hostPlayer.name || 'Jordi',
       avatar: hostPlayer.avatar || 'diable',
@@ -46,8 +47,8 @@ export function createInitialState({
       isBot: false,
       connected: true,
       points: 0
-    }
-  ];
+    });
+  }
 
   if (playStyle === 'solo') {
     for (const bot of BOT_ROSTER) {
@@ -86,11 +87,12 @@ export function addPlayer(state, profile) {
     return existing;
   }
   if (state.players.length >= 6) return null;
+  const hasHost = state.players.some((p) => p.isHost);
   const player = {
     id: profile.id,
     name: String(profile.name || `Amic ${state.players.length + 1}`).slice(0, 18),
-    avatar: profile.avatar || 'caganer',
-    isHost: false,
+    avatar: profile.avatar || 'gegant',
+    isHost: !hasHost && !profile.isBot,
     isBot: Boolean(profile.isBot),
     connected: true,
     points: 0
@@ -104,9 +106,11 @@ export function replacePlayerId(state, oldId, profile) {
   const existingOld = state.players.find((p) => p.id === oldId);
   const existingNew = state.players.find((p) => p.id === profile.id);
   if (existingOld && existingNew) {
+    const inheritHost = existingOld.isHost || existingNew.isHost;
     state.players = state.players.filter((p) => p.id !== oldId);
     existingNew.name = profile.name || existingNew.name;
     existingNew.avatar = profile.avatar || existingNew.avatar;
+    existingNew.isHost = inheritHost;
     existingNew.connected = true;
     return existingNew;
   }
@@ -122,7 +126,12 @@ export function replacePlayerId(state, oldId, profile) {
 
 export function removeOrMarkOffline(state, playerId) {
   if (state.phase === 'lobby') {
-    state.players = state.players.filter((p) => p.id !== playerId || p.isHost);
+    const keepHost = state.playStyle !== 'tv';
+    state.players = state.players.filter((p) => p.id !== playerId || (keepHost && p.isHost));
+    if (!state.players.some((p) => p.isHost)) {
+      const nextHost = state.players.find((p) => !p.isBot && p.connected);
+      if (nextHost) nextHost.isHost = true;
+    }
   } else {
     const p = state.players.find((pl) => pl.id === playerId);
     if (p) p.connected = false;
@@ -804,6 +813,7 @@ export function runBotStep(state, rng = Math.random) {
  * Build a privacy-preserving per-player view so secret targets/clues never leak to other phones over P2P.
  */
 export function buildPlayerView(state, viewerId) {
+  const viewer = state.players.find((p) => p.id === viewerId);
   const base = {
     roomCode: state.roomCode,
     lang: state.lang,
@@ -812,6 +822,7 @@ export function buildPlayerView(state, viewerId) {
     totalRounds: state.totalRounds,
     phase: state.phase,
     players: state.players,
+    allowedModes: state.allowedModes,
     castellTier: state.castellTier,
     barretines: state.barretines,
     escandol: state.escandol,
@@ -821,6 +832,7 @@ export function buildPlayerView(state, viewerId) {
     pactUsedThisRound: state.pactUsedThisRound,
     fxEvent: state.fxEvent,
     viewerId,
+    isController: Boolean(viewer?.isHost),
     rank: getCollaRank(state.castellTier),
     round: null
   };
@@ -890,6 +902,87 @@ export function buildPlayerView(state, viewerId) {
       hotSeatId: r.hotSeatId,
       isHotSeat: viewerId === r.hotSeatId,
       myChoice: viewerId === r.hotSeatId ? r.hotSeatChoice : (r.predictions[viewerId] ?? null),
+      predictedIds: Object.keys(r.predictions)
+    };
+  }
+
+  return base;
+}
+
+/**
+ * Build a zero-spoiler public spectator view for the living-room TV screen.
+ * Never exposes secret targets, private Coartada clues, individual phone boards, or hidden Hot-Seat choices.
+ */
+export function buildTvView(state) {
+  const base = {
+    isTv: true,
+    roomCode: state.roomCode,
+    lang: state.lang,
+    spice: state.spice,
+    playStyle: state.playStyle,
+    totalRounds: state.totalRounds,
+    phase: state.phase,
+    players: state.players,
+    allowedModes: state.allowedModes,
+    castellTier: state.castellTier,
+    barretines: state.barretines,
+    escandol: state.escandol,
+    roundIndex: state.roundIndex,
+    lastResult: state.lastResult,
+    history: state.history,
+    pactUsedThisRound: state.pactUsedThisRound,
+    fxEvent: state.fxEvent,
+    rank: getCollaRank(state.castellTier),
+    round: null
+  };
+
+  if (!state.round) return base;
+  const r = state.round;
+
+  if (r.mode === 'caganer') {
+    base.round = {
+      mode: 'caganer',
+      meta: MODE_META.caganer,
+      subPhase: r.subPhase,
+      spectrum: r.spectrum,
+      clueGiverId: r.clueGiverId,
+      clueText: r.clueText,
+      guesses: r.guesses
+    };
+  } else if (r.mode === 'coartada') {
+    base.round = {
+      mode: 'coartada',
+      meta: MODE_META.coartada,
+      subPhase: r.subPhase,
+      kase: {
+        id: r.kase.id,
+        headline: r.kase.headline,
+        brief: r.kase.brief,
+        questionCount: r.kase.questions.length,
+        currentQuestion: r.kase.questions[r.qIndex]
+      },
+      prepEndsAt: r.prepEndsAt,
+      qIndex: r.qIndex,
+      answeredIds: Object.keys(r.answers[r.qIndex] || {}),
+      qResults: r.qResults
+    };
+  } else if (r.mode === 'tio') {
+    base.round = {
+      mode: 'tio',
+      meta: MODE_META.tio,
+      subPhase: r.subPhase,
+      completed: r.completed,
+      targetScore: r.targetScore,
+      endsAt: r.endsAt,
+      pinyaEvent: r.pinyaEvent
+    };
+  } else if (r.mode === 'rauxa') {
+    base.round = {
+      mode: 'rauxa',
+      meta: MODE_META.rauxa,
+      subPhase: r.subPhase,
+      dilemma: r.dilemma,
+      hotSeatId: r.hotSeatId,
       predictedIds: Object.keys(r.predictions)
     };
   }

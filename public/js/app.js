@@ -5,6 +5,7 @@ import {
   addPlayer,
   applyPlayerAction,
   buildPlayerView,
+  buildTvView,
   createInitialState,
   redeemDevilPact,
   removeOrMarkOffline,
@@ -19,6 +20,7 @@ import { QrScanner, decodeQrFromImageFile } from './qr-scanner.js';
 import {
   buildInviteUrl,
   buildRoomUrl,
+  buildTvUrl,
   describeQrCompactness,
   extractRoomId,
   extractSignalCode
@@ -127,6 +129,11 @@ class LaCollaApp {
       onPeerConnected: ({ peerId, profile }) => this.onHostPeerConnected(peerId, profile),
       onPeerRenamed: ({ oldId, peerId, profile }) => this.onHostPeerRenamed(oldId, peerId, profile),
       onPeerDisconnected: ({ peerId, profile }) => this.onHostPeerDisconnected(peerId, profile),
+      onTvConnected: () => {
+        this.showToast('Pantalla TV connectada!');
+        this.syncAllViews();
+      },
+      onTvDisconnected: () => this.showToast('Pantalla TV desconnectada.'),
       onGuestConnected: ({ roomCode, hostName }) => this.onGuestConnected(roomCode, hostName),
       onHostDisconnected: () => this.onHostDisconnected(),
       onIceStatus: (info) => this.onIceStatus(info),
@@ -137,6 +144,8 @@ class LaCollaApp {
     this.botLoopId = 0;
     this.timerUiId = 0;
     this.toastTimer = 0;
+    this.presentationConn = null;
+    this.tvBc = null;
 
     // Instal·lació PWA (Android/Chrome + guia iOS Safari)
     this.deferredInstallPrompt = null;
@@ -366,6 +375,130 @@ class LaCollaApp {
       const peerView = buildPlayerView(this.hostState, p.id);
       this.net.sendToPeer(p.id, { kind: 'STATE_VIEW', view: peerView });
     }
+
+    const tvView = buildTvView(this.hostState);
+    this.net.broadcastToTvs({ kind: 'TV_VIEW', view: tvView });
+    if (this.tvBc) {
+      try { this.tvBc.postMessage({ kind: 'TV_VIEW', view: tvView }); } catch {}
+    }
+    if (this.presentationConn?.state === 'connected') {
+      try { this.presentationConn.send(JSON.stringify({ kind: 'TV_VIEW', view: tvView })); } catch {}
+    }
+  }
+
+  ensureTvBroadcastChannel(roomCode) {
+    if (this.tvBc) {
+      try { this.tvBc.close(); } catch {}
+      this.tvBc = null;
+    }
+    if (typeof BroadcastChannel === 'undefined' || !roomCode) return;
+    this.tvBc = new BroadcastChannel(`la-colla-tv-${roomCode}`);
+    this.tvBc.onmessage = (ev) => {
+      if (ev.data?.kind === 'TV_HELLO' && this.hostState) {
+        this.tvBc.postMessage({ kind: 'TV_VIEW', view: buildTvView(this.hostState) });
+      }
+    };
+  }
+
+  isRoomController() {
+    return this.net.role === 'host' || Boolean(this.view?.isController);
+  }
+
+  sendHostCommand(cmd) {
+    if (this.net.role === 'host' && this.hostState) {
+      if (cmd.type === 'SET_MODES' && Array.isArray(cmd.allowedModes)) {
+        this.hostState.allowedModes = cmd.allowedModes;
+        this.syncAllViews();
+      } else if (cmd.type === 'START_GAME') {
+        startGame(this.hostState, {
+          spice: cmd.spice || this.spice,
+          lang: 'ca',
+          totalRounds: cmd.totalRounds || this.totalRounds,
+          allowedModes: cmd.allowedModes || this.selectedModes
+        });
+        this.syncAllViews();
+      } else if (cmd.type === 'NEXT_ROUND') {
+        startNextRound(this.hostState);
+        this.syncAllViews();
+      } else if (cmd.type === 'REDEEM_PACT') {
+        redeemDevilPact(this.hostState);
+        this.syncAllViews();
+      }
+    } else if (this.view?.isController) {
+      this.net.sendToHost({ kind: 'HOST_CMD', cmd });
+    }
+  }
+
+  async openTvModal() {
+    sound.playTap();
+    const roomCode = this.view?.roomCode || this.hostState?.roomCode || '';
+    const tvUrl = buildTvUrl(roomCode);
+    const hasPresentation = typeof window !== 'undefined' && typeof window.PresentationRequest !== 'undefined';
+
+    this.qrDialogTitle.textContent = 'Mode TV (Pantalla Gran)';
+    this.qrDialogBody.innerHTML = `
+      <p class="muted">
+        Projecta el tauler 16:9 a la tele del menjador perquè tota la família vegi el Castell, les pistes públiques i el marcador (sense ensenyar mai secrets!).
+      </p>
+      ${roomCode ? `
+        <div class="clue-card" style="text-align:center;">
+          <div class="field-label">CODI DE SALA PER A LA TV</div>
+          <strong style="font-family:var(--font-mono);font-size:1.3rem;color:var(--vermilion);">${escapeHtml(roomCode)}</strong>
+        </div>
+      ` : ''}
+      ${hasPresentation ? `
+        <button type="button" class="btn btn-primary btn-full" id="btn-cast-presentation">
+          ${getSpriteSvg('tv', { size: 19 })} Projectar a la TV (Cast / HDMI)
+        </button>
+      ` : ''}
+      <div class="btn-stack">
+        <a class="btn btn-cobalt btn-sm" href="${escapeHtml(tvUrl)}" target="_blank" rel="noopener">
+          ${getSpriteSvg('tv', { size: 16 })} Obrir Pantalla TV
+        </a>
+        <button type="button" class="btn btn-gold btn-sm" id="btn-copy-tv-url">
+          ${getSpriteSvg('copy', { size: 15 })} Copiar enllaç TV
+        </button>
+      </div>
+      <p class="muted" style="font-size:0.78rem;">
+        Consell: també pots obrir <strong>${escapeHtml(buildTvUrl('').replace(/^https?:\/\//, ''))}</strong> directament a la Smart TV o en un portàtil amb Google Cast i escanejar el QR gegant des del sofà!
+      </p>
+    `;
+
+    this.qrDialogBody.querySelector('#btn-cast-presentation')?.addEventListener('click', async () => {
+      try {
+        const req = new window.PresentationRequest([tvUrl]);
+        const conn = await req.start();
+        this.presentationConn = conn;
+        conn.addEventListener('connect', () => {
+          this.showToast('Projectant a la TV!');
+          if (this.hostState) {
+            try { conn.send(JSON.stringify({ kind: 'TV_VIEW', view: buildTvView(this.hostState) })); } catch {}
+          }
+        });
+        conn.addEventListener('close', () => {
+          if (this.presentationConn === conn) this.presentationConn = null;
+        });
+        if (conn.state === 'connected' && this.hostState) {
+          try { conn.send(JSON.stringify({ kind: 'TV_VIEW', view: buildTvView(this.hostState) })); } catch {}
+        }
+        this.qrDialog.close();
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          this.showToast('Cap dispositiu Cast trobat — fes servir «Obrir Pantalla TV» o copia l’enllaç!', 3600);
+        }
+      }
+    });
+
+    this.qrDialogBody.querySelector('#btn-copy-tv-url')?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(tvUrl);
+        this.showToast('Enllaç de Pantalla TV copiat!');
+      } catch {
+        this.showToast(tvUrl, 4000);
+      }
+    });
+
+    this.qrDialog.showModal();
   }
 
   applyIncomingView(view) {
@@ -374,6 +507,9 @@ class LaCollaApp {
     const prevPhase = this.view?.phase;
     this.view = view;
     this.screen = view.phase === 'lobby' ? 'lobby' : 'game';
+    if (Array.isArray(view.allowedModes) && view.allowedModes.length > 0 && this.net.role !== 'host') {
+      this.selectedModes = [...view.allowedModes];
+    }
 
     if (view.phase === 'playing' && (prevPhase !== 'playing' || prevMode !== view.round?.mode || prevSub !== view.round?.subPhase)) {
       this.caganerClueDraft = '';
@@ -458,7 +594,9 @@ class LaCollaApp {
     if (!msg) return;
     if (this.net.role === 'host') {
       if (!this.hostState) return;
-      if (msg.kind === 'HELLO' && msg.profile) {
+      if (msg.kind === 'TV_HELLO') {
+        this.syncAllViews();
+      } else if (msg.kind === 'HELLO' && msg.profile) {
         replacePlayerId(this.hostState, from, { ...msg.profile, id: from });
         this.syncAllViews();
       } else if (msg.kind === 'ACTION' && msg.action) {
@@ -504,6 +642,7 @@ class LaCollaApp {
         totalRounds: this.totalRounds,
         playStyle: 'p2p'
       });
+      this.ensureTvBroadcastChannel(roomCode);
       this.startHostLoops();
       this.syncAllViews();
     } catch (err) {
@@ -812,6 +951,14 @@ class LaCollaApp {
     sound.playTap();
     this.stopHostLoops();
     this.net.reset();
+    if (this.tvBc) {
+      try { this.tvBc.close(); } catch {}
+      this.tvBc = null;
+    }
+    if (this.presentationConn) {
+      try { this.presentationConn.terminate?.(); } catch {}
+      this.presentationConn = null;
+    }
     this.hostState = null;
     this.view = null;
     this.screen = 'home';
@@ -932,11 +1079,12 @@ class LaCollaApp {
           </button>
         </div>
       </section>
-      ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
-        <button type="button" class="btn btn-paper btn-sm" id="btn-install-pwa" style="align-self:center;">
-          ↓ Instal·lar com a app
-        </button>
-      ` : ''}
+      <div class="lobby-foot-links" style="justify-content:center;gap:18px;">
+        <a class="text-link-btn" href="./tv.html" target="_blank" rel="noopener">Pantalla TV</a>
+        ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
+          <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
+        ` : ''}
+      </div>
     `;
 
     const nameInput = this.root.querySelector('#input-nickname');
@@ -985,6 +1133,7 @@ class LaCollaApp {
     }
 
     const isHost = this.net.role === 'host';
+    const isController = this.isRoomController();
     const rosterHtml = v.players.map((p) => `
       <div class="player-chip ${p.id === v.viewerId ? 'is-me' : ''}">
         <span class="status-dot ${p.connected ? '' : 'warn'}"></span>
@@ -1044,8 +1193,15 @@ class LaCollaApp {
             <div class="roster-list">${rosterHtml}</div>
           </div>
 
-          ${isHost ? `
-            ${this.net.mode === 'webrtc' ? `
+          ${!isHost ? `
+            <div style="display:flex;gap:8px;">
+              <input id="guest-lobby-name" class="text-input" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" aria-label="El teu sobrenom" />
+              <button type="button" class="btn btn-gold btn-sm" id="btn-guest-save-name">Canvia</button>
+            </div>
+          ` : ''}
+
+          ${isController ? `
+            ${isHost && this.net.mode === 'webrtc' ? `
               <button type="button" class="btn btn-cobalt btn-full btn-sm" id="btn-add-friend-qr">
                 ${getSpriteSvg('qr', { size: 17 })} + Afegir Amic (QR)
               </button>
@@ -1057,10 +1213,6 @@ class LaCollaApp {
               ${getSpriteSvg('flame', { size: 19 })} Encén el Correfoc!
             </button>
           ` : `
-            <div style="display:flex;gap:8px;">
-              <input id="guest-lobby-name" class="text-input" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" aria-label="El teu sobrenom" />
-              <button type="button" class="btn btn-gold btn-sm" id="btn-guest-save-name">Canvia</button>
-            </div>
             <p class="muted" style="text-align:center;">Esperant el Cap de Colla…</p>
           `}
         </div>
@@ -1068,11 +1220,13 @@ class LaCollaApp {
 
       <div class="lobby-foot-links">
         <button type="button" class="text-link-btn" id="btn-leave-lobby">← Sortir</button>
+        ${isHost ? `<button type="button" class="text-link-btn" id="btn-open-tv">Pantalla TV</button>` : ''}
         ${isHost && this.net.mode === 'peerjs' ? `<button type="button" class="text-link-btn" id="btn-switch-offline-qr">QR offline</button>` : ''}
       </div>
     `;
 
     this.root.querySelector('#btn-leave-lobby').addEventListener('click', () => this.returnHome());
+    this.root.querySelector('#btn-open-tv')?.addEventListener('click', () => this.openTvModal());
 
     if (isHost) {
       const lobbyQrCanvas = this.root.querySelector('#lobby-room-qr');
@@ -1099,6 +1253,25 @@ class LaCollaApp {
         sound.playTap();
         this.openHostInviteQrModal();
       });
+    } else {
+      const nameInp = this.root.querySelector('#guest-lobby-name');
+      const saveBtn = this.root.querySelector('#btn-guest-save-name');
+      const commitName = () => {
+        const next = (nameInp?.value || '').trim().slice(0, 18);
+        if (!next) return;
+        sound.playTap();
+        this.playerName = next;
+        this.persistProfile();
+        this.net.updateProfile(this.getMyProfile());
+        this.showToast(`Sobrenom: ${next}`);
+      };
+      saveBtn?.addEventListener('click', commitName);
+      nameInp?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') commitName();
+      });
+    }
+
+    if (isController) {
       this.root.querySelectorAll('[data-mode-toggle]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const id = btn.dataset.modeToggle;
@@ -1115,33 +1288,27 @@ class LaCollaApp {
             this.selectedModes = [...this.selectedModes, id];
             btn.setAttribute('aria-pressed', 'true');
           }
+          if (!isHost) {
+            this.sendHostCommand({ type: 'SET_MODES', allowedModes: this.selectedModes });
+          } else if (this.hostState) {
+            this.hostState.allowedModes = [...this.selectedModes];
+            const tvView = buildTvView(this.hostState);
+            this.net.broadcastToTvs({ kind: 'TV_VIEW', view: tvView });
+            if (this.tvBc) try { this.tvBc.postMessage({ kind: 'TV_VIEW', view: tvView }); } catch {}
+            if (this.presentationConn?.state === 'connected') {
+              try { this.presentationConn.send(JSON.stringify({ kind: 'TV_VIEW', view: tvView })); } catch {}
+            }
+          }
         });
       });
-      this.root.querySelector('#btn-start-match').addEventListener('click', () => {
+      this.root.querySelector('#btn-start-match')?.addEventListener('click', () => {
         sound.playGrallaFanfare();
-        startGame(this.hostState, {
+        this.sendHostCommand({
+          type: 'START_GAME',
           spice: this.spice,
-          lang: 'ca',
           totalRounds: this.totalRounds,
           allowedModes: this.selectedModes
         });
-        this.syncAllViews();
-      });
-    } else {
-      const nameInp = this.root.querySelector('#guest-lobby-name');
-      const saveBtn = this.root.querySelector('#btn-guest-save-name');
-      const commitName = () => {
-        const next = (nameInp?.value || '').trim().slice(0, 18);
-        if (!next) return;
-        sound.playTap();
-        this.playerName = next;
-        this.persistProfile();
-        this.net.updateProfile(this.getMyProfile());
-        this.showToast(`Sobrenom: ${next}`);
-      };
-      saveBtn?.addEventListener('click', commitName);
-      nameInp?.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter') commitName();
       });
     }
   }
@@ -1227,7 +1394,7 @@ class LaCollaApp {
 
     return `
       <div class="gauge-wrap">
-        <svg class="gauge-svg" viewBox="0 0 260 144" aria-hidden="true">
+        <svg class="gauge-svg" viewBox="0 0 260 154" aria-hidden="true">
           <defs>
             <linearGradient id="porroArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stop-color="#1957A6"/>
@@ -1243,8 +1410,8 @@ class LaCollaApp {
           ${needleSvg}
           <circle cx="${cx}" cy="${cy}" r="11" fill="#FFFBF2" stroke="#16121A" stroke-width="3"/>
           <circle cx="${cx}" cy="${cy}" r="4" fill="#E03A2B"/>
-          <text x="18" y="141" font-size="11" font-weight="800" fill="#1957A6">0</text>
-          <text x="228" y="141" font-size="11" font-weight="800" fill="#E03A2B">100</text>
+          <text x="32" y="151" text-anchor="middle" font-size="11" font-weight="800" fill="#1957A6">0</text>
+          <text x="228" y="151" text-anchor="middle" font-size="11" font-weight="800" fill="#E03A2B">100</text>
         </svg>
       </div>
     `;
@@ -1362,7 +1529,7 @@ class LaCollaApp {
           <button type="button" class="btn btn-gold btn-full" id="btn-lock-dial" ${isLocked ? 'disabled' : ''}>
             ${isLocked ? 'Confirmat! Esperant la Colla…' : `${this.tr('lockIn')} (${dialVal})`}
           </button>
-        ` : (this.net.role === 'host' ? `
+        ` : (this.isRoomController() ? `
           <button type="button" class="btn btn-primary btn-full" id="btn-force-reveal">Descobreix ara!</button>
         ` : `<p class="muted" style="text-align:center;">Objectiu secret: <strong>${r.secretTarget}</strong></p>`)}
       </section>
@@ -1441,7 +1608,7 @@ class LaCollaApp {
             ${cluesHtml}
           </div>
 
-          ${this.net.role === 'host' ? `
+          ${this.isRoomController() ? `
             <button type="button" class="btn btn-primary btn-full" id="btn-start-interrogation">
               Coartada llesta! A l’interrogatori →
             </button>
@@ -1753,7 +1920,7 @@ class LaCollaApp {
   renderRoundResult(v) {
     const res = v.lastResult;
     if (!res) return;
-    const isHost = this.net.role === 'host';
+    const isHost = this.isRoomController();
 
     let extraHtml = '';
     if (res.mode === 'caganer' && res.revealData) {
@@ -1799,20 +1966,18 @@ class LaCollaApp {
     `;
 
     this.root.querySelector('#btn-redeem-pact')?.addEventListener('click', () => {
-      redeemDevilPact(this.hostState);
-      this.syncAllViews();
+      this.sendHostCommand({ type: 'REDEEM_PACT' });
     });
 
     this.root.querySelector('#btn-next-round')?.addEventListener('click', () => {
       sound.playTap();
-      startNextRound(this.hostState);
-      this.syncAllViews();
+      this.sendHostCommand({ type: 'NEXT_ROUND' });
     });
   }
 
   // ---- FINAL DE FESTA MAJOR ----
   renderGameOver(v) {
-    const isHost = this.net.role === 'host';
+    const isHost = this.isRoomController();
     const rank = v.rank;
     const histHtml = v.history.map((h) => `
       <span class="player-chip" style="border-color:${h.success ? 'var(--pine)' : 'var(--vermilion)'};">
@@ -1852,8 +2017,12 @@ class LaCollaApp {
 
     this.root.querySelector('#btn-play-again')?.addEventListener('click', () => {
       sound.playGrallaFanfare();
-      startGame(this.hostState, { spice: this.spice, lang: 'ca', totalRounds: this.totalRounds, allowedModes: this.selectedModes });
-      this.syncAllViews();
+      this.sendHostCommand({
+        type: 'START_GAME',
+        spice: this.spice,
+        totalRounds: this.totalRounds,
+        allowedModes: this.selectedModes
+      });
     });
 
     this.root.querySelector('#btn-back-home')?.addEventListener('click', () => this.returnHome());

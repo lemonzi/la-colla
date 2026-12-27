@@ -1,8 +1,10 @@
-const CACHE_NAME = 'la-colla-v11';
+const CACHE_NAME = 'la-colla-v12';
 const ASSETS = [
   './',
   './index.html',
+  './tv.html',
   './styles.css',
+  './tv.css',
   './manifest.json',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -12,6 +14,7 @@ const ASSETS = [
   './icons/apple-touch-icon.png',
   './vendor/qr-lib.js',
   './js/app.js',
+  './js/tv-app.js',
   './js/audio.js',
   './js/content.js',
   './js/game-engine.js',
@@ -59,20 +62,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const navFallback = reqUrl.pathname.endsWith('/tv.html') ? './tv.html' : './index.html';
+
   // Network-first for HTML/JS/CSS/manifest so updates land on first reload, with full offline fallback
   event.respondWith(
     fetch(event.request)
       .then((resp) => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();
-          const cacheKey = event.request.mode === 'navigate' ? './index.html' : event.request;
+          const cacheKey = event.request.mode === 'navigate' ? navFallback : event.request;
           caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone));
         }
         return resp;
       })
       .catch(() => {
         if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
+          return caches.match(navFallback);
         }
         return caches.match(event.request, { ignoreSearch: true });
       })

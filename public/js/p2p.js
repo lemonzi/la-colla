@@ -98,6 +98,7 @@ export class CollaNetwork {
     // Offline 2-way WebRTC host/guest state
     this.pendingSlots = new Map();
     this.peers = new Map(); // peerId -> { pc, dc, conn, profile, connected }
+    this.tvPeers = new Map(); // tvPeerId -> { conn, connected }
     this.hostConn = null; // { pc, dc }
 
     // BroadcastChannel demo transport
@@ -121,6 +122,11 @@ export class CollaNetwork {
       try { peer.pc?.close(); } catch {}
     }
     this.peers.clear();
+
+    for (const tv of this.tvPeers.values()) {
+      try { tv.conn?.close(); } catch {}
+    }
+    this.tvPeers.clear();
 
     if (this.guestDataConn) {
       try { this.guestDataConn.close(); } catch {}
@@ -157,12 +163,12 @@ export class CollaNetwork {
   // 1-SCAN INSTANT QR P2P (PeerJS EU signaling -> Direct WebRTC DataChannel!)
   // =========================================================================
 
-  startPeerHost(profile) {
+  startPeerHost(profile, { roomCode = null } = {}) {
     this.reset();
     this.mode = 'peerjs';
     this.role = 'host';
-    this.roomCode = generateRoomCode();
-    this.profile = { ...profile, id: this.localId };
+    this.roomCode = roomCode ? String(roomCode).trim().toUpperCase() : generateRoomCode();
+    this.profile = { ...(profile || { name: 'TV', avatar: 'diable' }), id: this.localId };
     const peerId = roomCodeToPeerId(this.roomCode);
 
     return new Promise((resolve, reject) => {
@@ -189,13 +195,33 @@ export class CollaNetwork {
       });
 
       peer.on('connection', (conn) => {
-        let currentPeerId = conn.peer || randomId('peer');
+        const isTv = Boolean(conn.metadata?.isTv);
+        let currentPeerId = conn.peer || randomId(isTv ? 'tv' : 'peer');
+
+        if (isTv) {
+          const tvEntry = { conn, connected: false };
+          conn.on('open', () => {
+            tvEntry.connected = true;
+            this.tvPeers.set(currentPeerId, tvEntry);
+            this.emit('onTvConnected', { peerId: currentPeerId });
+          });
+          conn.on('data', (data) => {
+            const msg = typeof data === 'string' ? safeJsonParse(data) : data;
+            if (msg) this.emit('onMessage', { from: currentPeerId, msg });
+          });
+          conn.on('close', () => {
+            this.tvPeers.delete(currentPeerId);
+            this.emit('onTvDisconnected', { peerId: currentPeerId });
+          });
+          return;
+        }
+
         const entry = {
           conn,
           pc: null,
           dc: null,
           connected: false,
-          profile: { id: currentPeerId, name: 'Amic', avatar: 'caganer' }
+          profile: { id: currentPeerId, name: 'Amic', avatar: 'gegant' }
         };
 
         conn.on('open', () => {
@@ -242,12 +268,12 @@ export class CollaNetwork {
     });
   }
 
-  joinPeerRoom(roomCode, profile) {
+  joinPeerRoom(roomCode, profile, { isTv = false } = {}) {
     this.reset();
     this.mode = 'peerjs';
-    this.role = 'guest';
+    this.role = isTv ? 'tv' : 'guest';
     this.roomCode = String(roomCode || '').trim().toUpperCase();
-    this.profile = { ...profile, id: this.localId };
+    this.profile = { ...(profile || { name: 'TV', avatar: 'diable' }), id: this.localId };
     const hostPeerId = roomCodeToPeerId(this.roomCode);
 
     return new Promise((resolve, reject) => {
@@ -266,7 +292,11 @@ export class CollaNetwork {
       this.peer = peer;
 
       peer.on('open', () => {
-        const conn = peer.connect(hostPeerId, { reliable: true, serialization: 'json' });
+        const conn = peer.connect(hostPeerId, {
+          reliable: true,
+          serialization: 'json',
+          metadata: isTv ? { isTv: true } : {}
+        });
         this.guestDataConn = conn;
 
         conn.on('open', () => {
@@ -275,7 +305,11 @@ export class CollaNetwork {
             clearTimeout(timeout);
             resolve({ roomCode: this.roomCode });
           }
-          this.sendToHost({ kind: 'HELLO', profile: this.profile });
+          if (isTv) {
+            this.sendToHost({ kind: 'TV_HELLO' });
+          } else {
+            this.sendToHost({ kind: 'HELLO', profile: this.profile });
+          }
           this.emit('onGuestConnected', { roomCode: this.roomCode, hostName: this.roomCode });
         });
 
@@ -308,6 +342,14 @@ export class CollaNetwork {
         }
       });
     });
+  }
+
+  broadcastToTvs(msg) {
+    for (const tv of this.tvPeers.values()) {
+      if (tv.conn?.open) {
+        try { tv.conn.send(msg); } catch {}
+      }
+    }
   }
 
   // =========================================================================

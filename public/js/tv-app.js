@@ -1,0 +1,891 @@
+import { renderQrToCanvas } from '../vendor/qr-lib.js';
+import { sound } from './audio.js';
+import { AVATARS, t } from './content.js';
+import {
+  addPlayer,
+  applyPlayerAction,
+  buildPlayerView,
+  buildTvView,
+  createInitialState,
+  redeemDevilPact,
+  removeOrMarkOffline,
+  replacePlayerId,
+  runBotStep,
+  startGame,
+  startNextRound,
+  tickHostTimers
+} from './game-engine.js';
+import { CollaNetwork } from './p2p.js';
+import { buildRoomUrl, extractRoomId } from './sdp-codec.js';
+import { getSpriteSvg } from './sprites.js';
+import { FestaStage } from './stage-canvas.js';
+
+const MODE_NAMES_CA = {
+  caganer: 'CAGANER',
+  tio: 'TIÓ',
+  coartada: 'COARTADA',
+  rauxa: 'RAUXA'
+};
+
+const MODE_LABELS = [
+  { id: 'caganer', icon: 'caganer', label: 'Caganer' },
+  { id: 'tio', icon: 'tio', label: 'Caga Tió' },
+  { id: 'coartada', icon: 'coartada', label: 'Coartada' },
+  { id: 'rauxa', icon: 'rauxa', label: 'Rauxa' }
+];
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+class LaCollaTvApp {
+  constructor() {
+    this.mode = 'boot'; // 'boot' | 'jackbox_host' | 'spectator'
+    this.hostState = null; // Used in Jackbox TV-Host mode
+    this.view = null;
+    this.lastFxSeq = 0;
+    this.lastRenderedQrRoom = '';
+    this.statusMessage = 'Preparant Pantalla TV…';
+    this.bc = null;
+
+    this.root = document.getElementById('tv-root');
+    this.hudRoom = document.getElementById('tv-hud-room');
+    this.hudTier = document.getElementById('tv-hud-tier');
+    this.hudLives = document.getElementById('tv-hud-lives');
+    this.hudHeat = document.getElementById('tv-hud-heat');
+    this.toastEl = document.getElementById('tv-toast');
+    this.connectDialog = document.getElementById('tv-connect-dialog');
+    this.roomInput = document.getElementById('tv-room-input');
+
+    this.stage = null;
+    this.stageCanvasEl = null;
+
+    this.net = new CollaNetwork({
+      onPeerConnected: ({ peerId, profile }) => this.onJackboxPeerConnected(peerId, profile),
+      onPeerRenamed: ({ oldId, peerId, profile }) => this.onJackboxPeerRenamed(oldId, peerId, profile),
+      onPeerDisconnected: ({ peerId, profile }) => this.onJackboxPeerDisconnected(peerId, profile),
+      onGuestConnected: ({ roomCode }) => this.showToast(`Connectat a la sala ${roomCode}!`),
+      onHostDisconnected: () => {
+        if (this.mode === 'spectator') {
+          this.statusMessage = 'Connexió perduda amb el Cap de Colla. Reconnectant o tria una sala nova.';
+          this.showToast('S’ha desconnectat del Cap de Colla.');
+        }
+      },
+      onMessage: ({ from, msg }) => this.onNetMessage(from, msg)
+    });
+
+    this.hostLoopId = 0;
+    this.botLoopId = 0;
+    this.timerUiId = 0;
+    this.toastTimer = 0;
+
+    this.initChrome();
+    this.initPresentationReceiver();
+    this.bootFromHash();
+    window.addEventListener('hashchange', () => this.bootFromHash());
+    this.timerUiId = setInterval(() => this.updateLiveTimers(), 200);
+  }
+
+  initChrome() {
+    document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
+    this.updateSoundButton();
+
+    document.getElementById('btn-tv-sound').addEventListener('click', () => {
+      sound.setMuted(!sound.muted);
+      if (!sound.muted) sound.playTap();
+      this.updateSoundButton();
+    });
+
+    document.getElementById('btn-tv-fullscreen').addEventListener('click', () => {
+      sound.playTap();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    document.getElementById('btn-tv-join-code').addEventListener('click', () => {
+      sound.playTap();
+      this.roomInput.value = this.view?.roomCode || '';
+      this.connectDialog.showModal();
+      setTimeout(() => this.roomInput.focus(), 60);
+    });
+
+    document.getElementById('btn-tv-connect-submit').addEventListener('click', () => {
+      const code = extractRoomId(this.roomInput.value);
+      if (!code) {
+        this.showToast('Escriu un codi de sala vàlid!');
+        return;
+      }
+      this.connectDialog.close();
+      this.connectAsSpectator(code);
+    });
+
+    document.getElementById('btn-tv-host-new').addEventListener('click', () => {
+      this.connectDialog.close();
+      try {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {}
+      this.startJackboxTvHost();
+    });
+
+    this.roomInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        document.getElementById('btn-tv-connect-submit').click();
+      }
+    });
+  }
+
+  updateSoundButton() {
+    document.getElementById('btn-tv-sound').innerHTML = getSpriteSvg(
+      sound.muted ? 'sound_off' : 'sound_on',
+      { size: 18 }
+    );
+  }
+
+  showToast(msg, ms = 2800) {
+    this.toastEl.textContent = msg;
+    this.toastEl.classList.add('visible');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.toastEl.classList.remove('visible'), ms);
+  }
+
+  // W3C Presentation Receiver API (Chromecast / Google TV / secondary HDMI direct push!)
+  initPresentationReceiver() {
+    const receiver = navigator.presentation?.receiver;
+    if (!receiver) return;
+    receiver.connectionList.then((list) => {
+      const wire = (conn) => {
+        conn.addEventListener('message', (ev) => {
+          try {
+            const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+            if (msg?.kind === 'TV_VIEW' && msg.view) {
+              this.mode = 'spectator';
+              this.applyIncomingView(msg.view);
+            }
+          } catch {}
+        });
+      };
+      list.connections.forEach(wire);
+      list.addEventListener('connectionavailable', (ev) => wire(ev.connection));
+    }).catch(() => {});
+  }
+
+  bootFromHash() {
+    const hash = window.location.hash || '';
+    const roomId = extractRoomId(hash);
+    if (roomId) {
+      this.connectAsSpectator(roomId);
+    } else {
+      this.startJackboxTvHost();
+    }
+  }
+
+  closeBroadcastListener() {
+    if (this.bc) {
+      try { this.bc.close(); } catch {}
+      this.bc = null;
+    }
+  }
+
+  // =========================================================================
+  // MODE A: SPECTATOR TV (Attached to an existing Phone Host via #r=ROOM)
+  // =========================================================================
+
+  async connectAsSpectator(roomCode) {
+    this.stopHostLoops();
+    this.closeBroadcastListener();
+    this.hostState = null;
+    this.mode = 'spectator';
+    this.view = null;
+    this.statusMessage = `Connectant a la sala ${roomCode}…`;
+    this.render();
+
+    // Same-browser BroadcastChannel fallback (works even 100% offline when casting a tab!)
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.bc = new BroadcastChannel(`la-colla-tv-${roomCode}`);
+      this.bc.onmessage = (ev) => {
+        if (ev.data?.kind === 'TV_VIEW' && ev.data.view) {
+          this.applyIncomingView(ev.data.view);
+        }
+      };
+      this.bc.postMessage({ kind: 'TV_HELLO' });
+    }
+
+    try {
+      await this.net.joinPeerRoom(roomCode, { name: 'TV', avatar: 'diable' }, { isTv: true });
+    } catch (err) {
+      // If BroadcastChannel already delivered a view locally, stay happy!
+      if (!this.view) {
+        this.statusMessage = err.message || `No s’ha pogut connectar a ${roomCode}.`;
+        this.render();
+      }
+    }
+  }
+
+  // =========================================================================
+  // MODE B: JACKBOX DIRECT TV HOST (Open tv.html on TV -> Giant QR for family!)
+  // =========================================================================
+
+  async startJackboxTvHost() {
+    this.stopHostLoops();
+    this.closeBroadcastListener();
+    this.mode = 'jackbox_host';
+    this.view = null;
+    this.statusMessage = 'Obrint sala de menjador (Mode Jackbox)…';
+    this.render();
+
+    try {
+      const { roomCode } = await this.net.startPeerHost({ name: 'TV', avatar: 'diable' });
+      this.hostState = createInitialState({
+        roomCode,
+        hostPlayer: null,
+        lang: 'ca',
+        spice: 'correfoc',
+        totalRounds: 5,
+        playStyle: 'tv'
+      });
+      this.startHostLoops();
+      this.syncJackboxViews();
+    } catch (err) {
+      this.statusMessage = err.message || 'No s’ha pogut obrir la sala TV. Comprova el Wi-Fi o connecta’t a una sala existent.';
+      this.render();
+    }
+  }
+
+  startHostLoops() {
+    this.stopHostLoops();
+    this.hostLoopId = setInterval(() => {
+      if (!this.hostState) return;
+      if (tickHostTimers(this.hostState, Date.now())) {
+        this.syncJackboxViews();
+      }
+    }, 350);
+
+    this.botLoopId = setInterval(() => {
+      if (!this.hostState) return;
+      if (runBotStep(this.hostState)) {
+        this.syncJackboxViews();
+      }
+    }, 1500);
+  }
+
+  stopHostLoops() {
+    clearInterval(this.hostLoopId);
+    clearInterval(this.botLoopId);
+    this.hostLoopId = 0;
+    this.botLoopId = 0;
+  }
+
+  syncJackboxViews() {
+    if (!this.hostState) return;
+    const tvView = buildTvView(this.hostState);
+    this.applyIncomingView(tvView);
+    for (const p of this.hostState.players) {
+      if (p.isBot) continue;
+      const pv = buildPlayerView(this.hostState, p.id);
+      this.net.sendToPeer(p.id, { kind: 'STATE_VIEW', view: pv });
+    }
+  }
+
+  onJackboxPeerConnected(peerId, profile) {
+    if (!this.hostState) return;
+    addPlayer(this.hostState, { ...profile, id: peerId });
+    sound.playQrLock();
+    this.stage?.burst('fireworks');
+    this.showToast(`${profile.name || 'Nou jugador'} s’ha unit a La Colla!`);
+    this.syncJackboxViews();
+  }
+
+  onJackboxPeerRenamed(oldId, peerId, profile) {
+    if (!this.hostState) return;
+    replacePlayerId(this.hostState, oldId, { ...profile, id: peerId });
+    this.syncJackboxViews();
+  }
+
+  onJackboxPeerDisconnected(peerId, profile) {
+    if (!this.hostState) return;
+    removeOrMarkOffline(this.hostState, peerId);
+    this.showToast(`${profile?.name || 'Un amic'} ha sortit.`);
+    this.syncJackboxViews();
+  }
+
+  onNetMessage(from, msg) {
+    if (!msg) return;
+    if (this.mode === 'spectator') {
+      if (msg.kind === 'TV_VIEW' && msg.view) {
+        this.applyIncomingView(msg.view);
+      }
+      return;
+    }
+
+    if (this.mode === 'jackbox_host' && this.hostState) {
+      if (msg.kind === 'HELLO' && msg.profile) {
+        replacePlayerId(this.hostState, from, { ...msg.profile, id: from });
+        this.syncJackboxViews();
+      } else if (msg.kind === 'ACTION' && msg.action) {
+        applyPlayerAction(this.hostState, from, msg.action);
+        this.syncJackboxViews();
+      } else if (msg.kind === 'HOST_CMD' && msg.cmd) {
+        const sender = this.hostState.players.find((p) => p.id === from);
+        if (!sender?.isHost) return;
+        const cmd = msg.cmd;
+        if (cmd.type === 'SET_MODES' && Array.isArray(cmd.allowedModes) && cmd.allowedModes.length > 0) {
+          this.hostState.allowedModes = cmd.allowedModes;
+          this.syncJackboxViews();
+        } else if (cmd.type === 'START_GAME') {
+          sound.playGrallaFanfare();
+          startGame(this.hostState, {
+            spice: cmd.spice || this.hostState.spice,
+            lang: 'ca',
+            totalRounds: cmd.totalRounds || 5,
+            allowedModes: cmd.allowedModes || this.hostState.allowedModes
+          });
+          this.syncJackboxViews();
+        } else if (cmd.type === 'NEXT_ROUND') {
+          sound.playTap();
+          startNextRound(this.hostState);
+          this.syncJackboxViews();
+        } else if (cmd.type === 'REDEEM_PACT') {
+          redeemDevilPact(this.hostState);
+          this.syncJackboxViews();
+        }
+      }
+    }
+  }
+
+  applyIncomingView(view) {
+    this.view = view;
+    if (view.fxEvent && view.fxEvent.seq > this.lastFxSeq) {
+      this.lastFxSeq = view.fxEvent.seq;
+      const ft = view.fxEvent.type;
+      if (ft === 'fireworks') {
+        this.stage?.burst('fireworks');
+        sound.playGrallaFanfare();
+      } else if (ft === 'sparks') {
+        this.stage?.burst('sparks');
+        sound.playSparkBurst();
+      } else if (ft === 'wobble') {
+        this.stage?.burst('wobble');
+        sound.playWobble();
+      } else if (ft === 'tio_hit') {
+        this.stage?.burst('sparks');
+        sound.playTioKnock();
+      } else if (ft === 'pinya_alert') {
+        sound.playPinyaDrum();
+      }
+    }
+    this.stage?.setState({ castellTier: view.castellTier, escandol: view.escandol });
+    this.render();
+  }
+
+  // =========================================================================
+  // RENDERING 16:9 LIVING-ROOM BOARD
+  // =========================================================================
+
+  updateHud() {
+    const v = this.view;
+    this.hudRoom.innerHTML = `SALA <strong>${escapeHtml(v?.roomCode || '—')}</strong>`;
+    this.hudTier.innerHTML = `CASTELL <strong>${v ? v.castellTier : 1}/10</strong>`;
+    this.hudHeat.innerHTML = `ESCÀNDOL <strong>${v ? v.escandol : 15}%</strong>`;
+
+    const lives = v ? v.barretines : 3;
+    let caps = '';
+    for (let i = 0; i < 3; i++) {
+      caps += `<span class="life-cap ${i >= lives ? 'lost' : ''}">${getSpriteSvg('barretina', { size: 22 })}</span>`;
+    }
+    this.hudLives.innerHTML = `<span class="lives-row">${caps}</span>`;
+  }
+
+  updateLiveTimers() {
+    const r = this.view?.round;
+    if (!r) return;
+    if (r.mode === 'coartada' && r.subPhase === 'prep') {
+      const rem = Math.max(0, r.prepEndsAt - Date.now());
+      const fill = document.getElementById('tv-prep-fill');
+      const sec = document.getElementById('tv-prep-sec');
+      if (fill) fill.style.width = `${Math.min(100, (rem / 26000) * 100)}%`;
+      if (sec) sec.textContent = `${Math.ceil(rem / 1000)}s`;
+    }
+    if (r.mode === 'tio' && r.subPhase === 'blitz') {
+      const rem = Math.max(0, r.endsAt - Date.now());
+      const fill = document.getElementById('tv-tio-fill');
+      const sec = document.getElementById('tv-tio-sec');
+      if (fill) fill.style.width = `${Math.min(100, (rem / 36000) * 100)}%`;
+      if (sec) sec.textContent = `${Math.ceil(rem / 1000)}s`;
+    }
+  }
+
+  ensureStageMounted() {
+    const canvas = document.getElementById('tv-festa-canvas');
+    if (!canvas) return;
+    if (this.stageCanvasEl !== canvas) {
+      if (this.stage) this.stage.stop();
+      this.stageCanvasEl = canvas;
+      this.stage = new FestaStage(canvas);
+      if (this.view) {
+        this.stage.setState({ castellTier: this.view.castellTier, escandol: this.view.escandol });
+      }
+      requestAnimationFrame(() => this.stage?.resize());
+    } else if (this.stage && this.view) {
+      this.stage.setState({ castellTier: this.view.castellTier, escandol: this.view.escandol });
+    }
+  }
+
+  renderPorroGaugeSvg({ target = null, needle = null, pins = [] }) {
+    const cx = 130;
+    const cy = 128;
+    const r = 98;
+    const valToRad = (v) => Math.PI - (Math.max(0, Math.min(100, v)) / 100) * Math.PI;
+    const polar = (v, rad = r) => {
+      const a = valToRad(v);
+      return [cx + Math.cos(a) * rad, cy - Math.sin(a) * rad];
+    };
+    const arcPath = (v1, v2, rad = r) => {
+      const a1 = Math.max(0, Math.min(100, v1));
+      const a2 = Math.max(0, Math.min(100, v2));
+      if (a2 <= a1) return '';
+      const [x1, y1] = polar(a1, rad);
+      const [x2, y2] = polar(a2, rad);
+      const large = (a2 - a1) > 50 ? 1 : 0;
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${rad} ${rad} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    };
+
+    const ticks = [];
+    for (let v = 0; v <= 100; v += 10) {
+      const [x1, y1] = polar(v, r - 16);
+      const [x2, y2] = polar(v, r - 9);
+      ticks.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#16121A" stroke-opacity="0.55" stroke-width="${v % 50 === 0 ? 2.5 : 1.5}" stroke-linecap="round"/>`);
+    }
+
+    let targetZones = '';
+    if (target !== null) {
+      const closePath = arcPath(target - 22, target + 22, r);
+      const bullPath = arcPath(target - 10, target + 10, r);
+      const [tx, ty] = polar(target, r + 15);
+      targetZones = `
+        <path d="${closePath}" fill="none" stroke="rgba(245,183,0,0.45)" stroke-width="24" stroke-linecap="butt"/>
+        <path d="${bullPath}" fill="none" stroke="#F5B700" stroke-width="26" stroke-linecap="butt"/>
+        <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="5.5" fill="#F5B700" stroke="#16121A" stroke-width="2.2"/>
+      `;
+    }
+
+    const pinSvg = (pins || []).map((pin) => {
+      const [px, py] = polar(pin.value, r + 15);
+      return `
+        <g>
+          <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="7" fill="${pin.color || '#1957A6'}" stroke="#16121A" stroke-width="2.2"/>
+          <title>${escapeHtml(pin.name)}: ${pin.value}</title>
+        </g>
+      `;
+    }).join('');
+
+    let needleSvg = '';
+    if (needle !== null) {
+      const deg = -90 + (Math.max(0, Math.min(100, needle)) / 100) * 180;
+      needleSvg = `
+        <g transform="rotate(${deg.toFixed(1)} ${cx} ${cy})">
+          <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r + 14}" stroke="#16121A" stroke-width="4.5" stroke-linecap="round"/>
+          <polygon points="${cx},${cy - r + 3} ${cx - 6},${cy - r + 19} ${cx + 6},${cy - r + 19}" fill="#E03A2B" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+        </g>
+      `;
+    }
+
+    return `
+      <div class="tv-gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 260 154" aria-hidden="true">
+          <defs>
+            <linearGradient id="tvPorroGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#1957A6"/>
+              <stop offset="50%" stop-color="#F5B700"/>
+              <stop offset="100%" stop-color="#E03A2B"/>
+            </linearGradient>
+          </defs>
+          <path d="${arcPath(0, 100, r)}" fill="none" stroke="#16121A" stroke-width="23" stroke-linecap="round"/>
+          <path d="${arcPath(0, 100, r)}" fill="none" stroke="url(#tvPorroGrad)" stroke-width="17" stroke-linecap="round"/>
+          ${targetZones}
+          ${ticks.join('')}
+          ${pinSvg}
+          ${needleSvg}
+          <circle cx="${cx}" cy="${cy}" r="11" fill="#FFFBF2" stroke="#16121A" stroke-width="3"/>
+          <circle cx="${cx}" cy="${cy}" r="4" fill="#E03A2B"/>
+          <text x="32" y="151" text-anchor="middle" font-size="11" font-weight="800" fill="#1957A6">0</text>
+          <text x="228" y="151" text-anchor="middle" font-size="11" font-weight="800" fill="#E03A2B">100</text>
+        </svg>
+      </div>
+    `;
+  }
+
+  render() {
+    this.updateHud();
+    const v = this.view;
+
+    if (!v) {
+      this.root.innerHTML = `
+        <section class="tv-board" style="grid-column:1 / -1;align-items:center;justify-content:center;text-align:center;">
+          <div class="tv-kicker">${getSpriteSvg('senyera', { size: 24 })} LA COLLA • PANTALLA TV</div>
+          <h2 class="tv-title">${escapeHtml(this.statusMessage)}</h2>
+          <div class="btn-stack" style="max-width:420px;width:100%;">
+            <button type="button" class="btn btn-cobalt" id="btn-tv-boot-code">Entrar codi de sala</button>
+            <button type="button" class="btn btn-primary" id="btn-tv-boot-retry">Tornar a intentar</button>
+          </div>
+        </section>
+      `;
+      this.root.querySelector('#btn-tv-boot-code')?.addEventListener('click', () => {
+        document.getElementById('btn-tv-join-code').click();
+      });
+      this.root.querySelector('#btn-tv-boot-retry')?.addEventListener('click', () => this.bootFromHash());
+      return;
+    }
+
+    if (v.phase === 'lobby') {
+      this.renderLobby(v);
+      return;
+    }
+
+    this.renderActiveStageAndBoard(v);
+  }
+
+  renderLobby(v) {
+    const roomUrl = buildRoomUrl(v.roomCode);
+    const activeModes = Array.isArray(v.allowedModes) && v.allowedModes.length > 0
+      ? v.allowedModes
+      : MODE_LABELS.map((m) => m.id);
+
+    const playersHtml = v.players.length > 0
+      ? v.players.map((p) => `
+          <div class="tv-player-card ${p.isHost ? 'is-cap' : ''}">
+            <div class="tv-player-avatar">${getSpriteSvg(p.avatar, { size: 30 })}</div>
+            <div style="min-width:0;">
+              <div class="tv-player-name">${escapeHtml(p.name)}</div>
+              <div class="tv-player-role">${p.isHost ? 'CAP DE COLLA' : (p.isBot ? 'BOT' : 'LLEST ✓')}</div>
+            </div>
+          </div>
+        `).join('')
+      : `<div class="clue-card" style="font-size:1.15rem;padding:18px;text-align:center;">
+           Encara no hi ha ningú! Escanegeu el codi QR amb els mòbils per entrar a La Colla.
+         </div>`;
+
+    const modesHtml = MODE_LABELS
+      .filter((m) => activeModes.includes(m.id))
+      .map((m) => `<span class="tv-mode-badge">${getSpriteSvg(m.icon, { size: 20 })} ${m.label}</span>`)
+      .join('');
+
+    this.root.innerHTML = `
+      <div class="tv-col">
+        <section class="tv-ticket">
+          <div class="tv-ticket-top">
+            <span class="tv-room-code-big">${escapeHtml(v.roomCode)}</span>
+            <div class="tv-qr-wrap"><canvas id="tv-lobby-qr"></canvas></div>
+          </div>
+          <div class="ticket-tear" aria-hidden="true">
+            <span class="ticket-notch-l"></span>
+            <span class="ticket-notch-r"></span>
+          </div>
+          <div class="tv-ticket-bottom">
+            <span class="field-label">UNIU-VOS DES DEL SOFÀ</span>
+            <span class="tv-url-hint">${escapeHtml(roomUrl.replace(/^https?:\/\//, ''))}</span>
+          </div>
+        </section>
+      </div>
+
+      <div class="tv-col">
+        <section class="tv-board">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="tv-kicker">${getSpriteSvg('senyera', { size: 22 })} LA COLLA (${v.players.length}/6)</div>
+            <h2 class="tv-title">Prepareu els mòbils per a la Festa Major!</h2>
+            <p class="tv-subtitle">
+              ${v.players.length === 0
+                ? 'El primer mòbil que entri serà el Cap de Colla i podrà engegar la partida.'
+                : 'Quan hi sigueu tots, el Cap de Colla prem «Encén el Correfoc!» al seu mòbil.'}
+            </p>
+          </div>
+
+          <div class="tv-players-grid">${playersHtml}</div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <span class="field-label">PROVES ACTIVES</span>
+            <div class="tv-modes-row">${modesHtml}</div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    const qrCanvas = document.getElementById('tv-lobby-qr');
+    if (qrCanvas) {
+      renderQrToCanvas(qrCanvas, roomUrl, {
+        width: 268,
+        errorCorrectionLevel: 'M',
+        dark: '#16121A',
+        light: '#FFFFFF'
+      }).catch(() => {});
+    }
+  }
+
+  renderActiveStageAndBoard(v) {
+    // Determine ready players for visual indicators on the roster strip
+    const readySet = new Set();
+    if (v.phase === 'playing' && v.round) {
+      const r = v.round;
+      if (r.mode === 'caganer' && r.subPhase === 'guess') {
+        Object.entries(r.guesses || {}).forEach(([pid, g]) => { if (g.locked) readySet.add(pid); });
+      } else if (r.mode === 'coartada' && r.subPhase === 'interrogate') {
+        (r.answeredIds || []).forEach((pid) => readySet.add(pid));
+      } else if (r.mode === 'rauxa' && r.subPhase === 'predict') {
+        (r.predictedIds || []).forEach((pid) => readySet.add(pid));
+      } else if (r.mode === 'tio' && r.pinyaEvent?.active) {
+        Object.keys(r.pinyaEvent.holders || {}).forEach((pid) => readySet.add(pid));
+      }
+    }
+
+    const rosterStripHtml = v.players.map((p) => `
+      <div class="player-chip ${readySet.has(p.id) ? 'is-ready' : ''}">
+        <span class="status-dot ${p.connected ? '' : 'warn'}"></span>
+        ${getSpriteSvg(p.avatar, { size: 20 })}
+        <span>${escapeHtml(p.name)}</span>
+        ${readySet.has(p.id) ? '<span class="tag">✓</span>' : ''}
+      </div>
+    `).join('');
+
+    const boardHtml = this.buildBoardHtml(v);
+
+    // Preserve the live Castell <canvas> element so animations never reset between updates!
+    let leftCol = this.root.querySelector('#tv-left-stage-col');
+    let rightCol = this.root.querySelector('#tv-right-board-col');
+
+    if (!leftCol || !rightCol) {
+      this.root.innerHTML = `
+        <div class="tv-col" id="tv-left-stage-col">
+          <div class="tv-stage-panel">
+            <canvas id="tv-festa-canvas" width="520" height="420"></canvas>
+            <div class="tv-stage-badge">
+              <span class="tv-round-pill" id="tv-round-pill">RONDA ${v.roundIndex}/${v.totalRounds}</span>
+              <span class="tv-round-pill" style="background:var(--card);">${v.players.length} JUG.</span>
+            </div>
+          </div>
+          <div class="tv-roster-strip" id="tv-roster-strip">${rosterStripHtml}</div>
+        </div>
+        <div class="tv-col" id="tv-right-board-col">${boardHtml}</div>
+      `;
+    } else {
+      const rp = leftCol.querySelector('#tv-round-pill');
+      if (rp) rp.textContent = v.phase === 'game_over' ? 'FINAL' : `RONDA ${v.roundIndex}/${v.totalRounds}`;
+      const rs = leftCol.querySelector('#tv-roster-strip');
+      if (rs) rs.innerHTML = rosterStripHtml;
+      rightCol.innerHTML = boardHtml;
+    }
+
+    this.ensureStageMounted();
+  }
+
+  buildBoardHtml(v) {
+    if (v.phase === 'round_result' && v.lastResult) {
+      const res = v.lastResult;
+      const deltaLabel = `${res.deltaTier >= 0 ? `+${res.deltaTier}` : res.deltaTier} ${Math.abs(res.deltaTier) === 1 ? 'PIS' : 'PISOS'}`;
+      let extra = '';
+      if (res.mode === 'caganer' && res.revealData) {
+        extra = `
+          ${this.renderPorroGaugeSvg({ target: res.revealData.target, needle: res.revealData.average })}
+          <div class="gauge-readout" style="font-size:1.45rem;">OBJECTIU ${res.revealData.target} • COLLA ${res.revealData.average}</div>
+        `;
+      } else if (res.mode === 'rauxa' && res.revealData) {
+        const chosenOpt = res.revealData.dilemma.options[res.revealData.hotSeatChoice];
+        extra = `<div class="tv-clue-banner">${escapeHtml(res.revealData.hotSeatName)}: «${escapeHtml(t(chosenOpt, 'ca'))}»</div>`;
+      }
+      return `
+        <section class="tv-board">
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <span class="result-badge ${res.success ? 'win' : 'fail'}" style="font-size:0.95rem;padding:6px 16px;">
+              ${res.success ? 'CASTELL AMUNT!' : 'EL CASTELL TREMOLA!'} • ${deltaLabel}
+            </span>
+            <h2 class="tv-title">${escapeHtml(t(res.headline, 'ca'))}</h2>
+            <p class="tv-subtitle">${escapeHtml(t(res.detail, 'ca'))}</p>
+          </div>
+          ${extra}
+          ${res.pact && !v.pactUsedThisRound ? `
+            <div class="pact-box" style="padding:16px 20px;">
+              <div class="tv-kicker">${getSpriteSvg('diable', { size: 22 })} PACTE DEL DIABLE — REPTE EN VEU ALTA</div>
+              <p class="tv-subtitle" style="color:var(--ink);">${escapeHtml(t(res.pact, 'ca'))}</p>
+            </div>
+          ` : (v.pactUsedThisRound ? `<div class="intel-slip" style="font-size:1.15rem;">Pacte del Diable complert! +1 Barretina recuperada!</div>` : '')}
+        </section>
+      `;
+    }
+
+    if (v.phase === 'game_over') {
+      const rank = v.rank;
+      const histHtml = v.history.map((h) => `
+        <span class="player-chip" style="border-color:${h.success ? 'var(--pine)' : 'var(--vermilion)'};font-size:1rem;">
+          R${h.round} ${escapeHtml(MODE_NAMES_CA[h.mode] || h.mode.toUpperCase())} ${h.success ? '✓' : '✕'}
+        </span>
+      `).join('');
+      return `
+        <section class="tv-board tv-board-accent">
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div class="tv-kicker">${getSpriteSvg('senyera', { size: 24 })} FINAL DE FESTA MAJOR</div>
+            <h2 class="tv-title">${escapeHtml(t(rank.title, 'ca'))}</h2>
+            <p class="tv-subtitle">${escapeHtml(t(rank.blurb, 'ca'))}</p>
+          </div>
+          <div class="tv-stats-row">
+            <div class="tv-stat-box">
+              <span class="field-label">CASTELL FINAL</span>
+              <strong style="color:var(--vermilion);">${v.castellTier} / 10</strong>
+            </div>
+            <div class="tv-stat-box">
+              <span class="field-label">ESCÀNDOL TOTAL</span>
+              <strong style="color:var(--cobalt);">${v.escandol}%</strong>
+            </div>
+          </div>
+          <div class="roster-list">${histHtml}</div>
+        </section>
+      `;
+    }
+
+    const r = v.round;
+    if (!r) return `<section class="tv-board"><h2 class="tv-title">Preparant ronda…</h2></section>`;
+
+    // ---- MODE 1: EL CAGANER AMAGAT (zero secretTarget!) ----
+    if (r.mode === 'caganer') {
+      const clueGiver = v.players.find((p) => p.id === r.clueGiverId);
+      const leftTxt = t(r.spectrum.left, 'ca');
+      const rightTxt = t(r.spectrum.right, 'ca');
+      const pins = Object.entries(r.guesses || {}).map(([pid, g]) => {
+        const p = v.players.find((pl) => pl.id === pid);
+        const av = AVATARS.find((a) => a.id === p?.avatar);
+        return { name: p?.name || '?', value: g.value, color: av?.color || '#1957A6' };
+      });
+      return `
+        <section class="tv-board">
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div class="tv-kicker">${getSpriteSvg('caganer', { size: 24 })} EL CAGANER AMAGAT</div>
+            ${r.subPhase === 'clue'
+              ? `<h2 class="tv-title">${escapeHtml(clueGiver?.name || 'El Caganer')} està pensant una pista…</h2>`
+              : `<div class="tv-clue-banner">«${escapeHtml(r.clueText)}»</div>`
+            }
+          </div>
+          ${this.renderPorroGaugeSvg({ target: null, needle: null, pins: r.subPhase === 'guess' ? pins : [] })}
+          <div class="tv-spectrum-bar">
+            <span class="spectrum-left">0 • ${escapeHtml(leftTxt)}</span>
+            <span class="spectrum-right">${escapeHtml(rightTxt)} • 100</span>
+          </div>
+        </section>
+      `;
+    }
+
+    // ---- MODE 2: COARTADA DE FESTA MAJOR (zero private clues!) ----
+    if (r.mode === 'coartada') {
+      if (r.subPhase === 'prep') {
+        const rem = Math.max(0, Math.ceil((r.prepEndsAt - Date.now()) / 1000));
+        return `
+          <section class="tv-board tv-board-noir">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div class="tv-kicker">${getSpriteSvg('coartada', { size: 24 })} COARTADA DE FESTA MAJOR</div>
+              <span class="tv-timer-big" id="tv-prep-sec">${rem}s</span>
+            </div>
+            <div class="timer-bar-bg" style="height:14px;"><div id="tv-prep-fill" class="timer-bar-fill" style="width:100%;"></div></div>
+            <div class="tv-newspaper">
+              <div class="newspaper-masthead" style="font-size:0.82rem;">
+                <span>EL DIARI DEL CAOS • EDICIÓ ESPECIAL</span>
+                <span class="noir-stamp" style="font-size:0.74rem;">CONFIDENCIAL</span>
+              </div>
+              <h2>${escapeHtml(t(r.kase.headline, 'ca'))}</h2>
+              <p class="tv-subtitle">${escapeHtml(t(r.kase.brief, 'ca'))}</p>
+            </div>
+            <p class="tv-subtitle" style="text-align:center;color:var(--ink);">
+              Cada mòbil té pistes diferents! Parleu en veu alta i quadreu UNA sola història!
+            </p>
+          </section>
+        `;
+      }
+      const qObj = r.kase.currentQuestion;
+      const letters = ['A', 'B', 'C', 'D'];
+      const optsHtml = qObj.options.map((opt, idx) => `
+        <div class="tv-option-card">
+          <span class="opt-letter">${letters[idx]}</span>
+          <span>${escapeHtml(t(opt, 'ca'))}</span>
+        </div>
+      `).join('');
+      return `
+        <section class="tv-board">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="tv-kicker">${getSpriteSvg('coartada', { size: 24 })} INTERROGATORI ${r.qIndex + 1}/${r.kase.questionCount}</div>
+            <span class="tv-round-pill">${(r.answeredIds || []).length}/${v.players.length} HAN RESPOST</span>
+          </div>
+          <h2 class="tv-title">${escapeHtml(t(qObj.q, 'ca'))}</h2>
+          <div class="tv-options-grid">${optsHtml}</div>
+        </section>
+      `;
+    }
+
+    // ---- MODE 3: CAGA TIÓ! BLITZ ----
+    if (r.mode === 'tio') {
+      const rem = Math.max(0, Math.ceil((r.endsAt - Date.now()) / 1000));
+      const pipsHtml = Array.from({ length: r.targetScore }, (_, i) =>
+        `<span class="tv-tio-pip ${i < r.completed ? 'filled' : ''}"></span>`
+      ).join('');
+      const pinyaActive = Boolean(r.pinyaEvent?.active);
+      const pinyaCount = pinyaActive ? Object.keys(r.pinyaEvent.holders || {}).length : 0;
+      return `
+        <section class="tv-board">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="tv-kicker">${getSpriteSvg('tio', { size: 26 })} CAGA TIÓ! BLITZ (${r.completed}/${r.targetScore})</div>
+            <span class="tv-timer-big" id="tv-tio-sec">${rem}s</span>
+          </div>
+          <div class="tv-tio-pips" aria-hidden="true">${pipsHtml}</div>
+          <div class="timer-bar-bg" style="height:14px;"><div id="tv-tio-fill" class="timer-bar-fill" style="width:${Math.min(100, (rem / 36) * 100)}%;"></div></div>
+          ${pinyaActive ? `
+            <div class="tv-pinya-alert">
+              <h2>AGUANTEU LA PINYA TOTS ALHORA!!</h2>
+              <div style="font-size:1.3rem;font-weight:800;">${pinyaCount} / ${v.players.length} AGUANTANT</div>
+            </div>
+          ` : `
+            <div class="tv-clue-banner" style="padding:24px;">
+              Crideu les ordres dels mòbils ben fort i feu cagar el Tió!
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    // ---- MODE 4: VERITAT O RAUXA (zero hotSeatChoice!) ----
+    if (r.mode === 'rauxa') {
+      const hotPlayer = v.players.find((p) => p.id === r.hotSeatId);
+      const hotAvatar = AVATARS.find((a) => a.id === hotPlayer?.avatar) || AVATARS[0];
+      const letters = ['A', 'B', 'C', 'D'];
+      const optsHtml = r.dilemma.options.map((opt, idx) => `
+        <div class="tv-option-card">
+          <span class="opt-letter">${letters[idx]}</span>
+          <span>${escapeHtml(t(opt, 'ca'))}</span>
+        </div>
+      `).join('');
+      const neededVotes = Math.max(0, v.players.length - 1);
+      return `
+        <section class="tv-board">
+          <div class="tv-hotseat-hero">
+            <div class="tv-hotseat-avatar">${getSpriteSvg(hotAvatar.id, { size: 44 })}</div>
+            <div>
+              <div class="tv-kicker">${getSpriteSvg('rauxa', { size: 22 })} AL FOC: ${escapeHtml((hotPlayer?.name || 'AMIC').toUpperCase())}</div>
+              <div class="tv-subtitle">
+                ${r.subPhase === 'hotseat'
+                  ? 'Està triant en secret què faria DE VERITAT…'
+                  : `Votació en marxa (${(r.predictedIds || []).length}/${neededVotes})!`}
+              </div>
+            </div>
+          </div>
+          <h2 class="tv-title">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
+          <div class="tv-options-grid">${optsHtml}</div>
+        </section>
+      `;
+    }
+
+    return `<section class="tv-board"><h2 class="tv-title">En joc!</h2></section>`;
+  }
+}
+
+window.laCollaTvApp = new LaCollaTvApp();

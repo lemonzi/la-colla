@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F3E9D4">
+  <meta name="description" content="La Colla — Pantalla TV 16:9 de Festa Major per jugar en família al menjador, 100% serverless.">
+  <title>LA COLLA — Pantalla TV</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Sans:wght@500;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./tv.css">
+</head>
+<body class="tv-body">
+  <div class="senyera-bar" aria-hidden="true"></div>
+
+  <div class="tv-shell">
+    <header class="tv-topbar">
+      <div class="brand-mark">
+        <div class="brand-badge" id="tv-brand-icon"></div>
+        <h1 class="brand-title">LA COLLA</h1>
+        <span class="tv-mode-tag">MODE TV</span>
+      </div>
+
+      <div class="tv-hud-bar" id="tv-hud-bar">
+        <div class="tv-hud-pill" id="tv-hud-room">SALA <strong>—</strong></div>
+        <div class="tv-hud-pill" id="tv-hud-tier">CASTELL <strong>1/10</strong></div>
+        <div class="tv-hud-pill" id="tv-hud-lives" aria-label="Barretines restants"></div>
+        <div class="tv-hud-pill" id="tv-hud-heat">ESCÀNDOL <strong>15%</strong></div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-pill" id="btn-tv-join-code">Entrar codi</button>
+        <button type="button" class="icon-pill icon-pill-sq" id="btn-tv-fullscreen" aria-label="Pantalla completa" title="Pantalla completa">⛶</button>
+        <button type="button" class="icon-pill icon-pill-sq" id="btn-tv-sound" aria-label="Activar o silenciar el so"></button>
+      </div>
+    </header>
+
+    <main class="tv-main" id="tv-root" aria-live="polite"></main>
+  </div>
+
+  <!-- Diàleg per enllaçar la TV a una sala existent o crear-ne una de nova -->
+  <dialog id="tv-connect-dialog" closedby="any" aria-labelledby="tv-connect-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="tv-connect-title">Connectar Pantalla TV</h1>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-pill icon-pill-sq" aria-label="Tancar">✕</button>
+        </form>
+      </div>
+      <p class="muted">Escriu el codi de sala del mòbil del Cap de Colla per fer de pantalla del menjador:</p>
+      <div class="field-group">
+        <label class="field-label" for="tv-room-input">Codi de sala</label>
+        <input id="tv-room-input" class="text-input" placeholder="Ex: PORRO42-A7K2" maxlength="24" autocomplete="off" />
+      </div>
+      <div class="btn-stack">
+        <button type="button" class="btn btn-cobalt" id="btn-tv-connect-submit">Connectar</button>
+        <button type="button" class="btn btn-primary" id="btn-tv-host-new">Nova sala TV</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="tv-toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/tv-app.js"></script>
+</body>
+</html>

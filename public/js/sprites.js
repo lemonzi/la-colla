@@ -120,6 +120,11 @@ const PATHS = {
   senyera: `
     <rect x="3" y="5" width="18" height="14" rx="2" fill="#F5B700" stroke="#16121A" stroke-width="1.7"/>
     <path d="M3.8 8.1 H20.2 M3.8 10.7 H20.2 M3.8 13.3 H20.2 M3.8 15.9 H20.2" stroke="#E03A2B" stroke-width="1.6"/>
+  `,
+  tv: `
+    <rect x="2.5" y="4.5" width="19" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M8 20.5 H16 M12 17.5 V20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <path d="M5.5 14.5 A3 3 0 0 1 8.5 17.5 M5.5 11.5 A6 6 0 0 1 11.5 17.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
   `
 };
 

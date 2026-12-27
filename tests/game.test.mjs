@@ -4,8 +4,10 @@ import {
   addPlayer,
   applyPlayerAction,
   buildPlayerView,
+  buildTvView,
   createInitialState,
   redeemDevilPact,
+  removeOrMarkOffline,
   replacePlayerId,
   startGame,
   startNextRound
@@ -13,6 +15,7 @@ import {
 import {
   buildInviteUrl,
   buildRoomUrl,
+  buildTvUrl,
   describeQrCompactness,
   extractRoomId,
   packSignal,
@@ -227,7 +230,7 @@ test('Mode 4 (Veritat o Rauxa) + Pacte del Diable redemption restores Barretina'
 test('Multi-select allowedModes cycles strictly through chosen party modes', () => {
   const state = createInitialState({
     roomCode: 'MIX-42',
-    hostPlayer: { id: 'p1', name: 'Quim', avatar: 'caganer' },
+    hostPlayer: { id: 'p1', name: 'Quim', avatar: 'gegant' },
     playStyle: 'solo'
   });
   startGame(state, { allowedModes: ['caganer', 'rauxa'], totalRounds: 4 });
@@ -236,4 +239,66 @@ test('Multi-select allowedModes cycles strictly through chosen party modes', () 
   assert.equal(state.round.mode, 'rauxa');
   startNextRound(state);
   assert.equal(state.round.mode, 'caganer');
+});
+
+test('Mode TV buildTvView never leaks secret targets, private clues, phone boards, or hot-seat choices', () => {
+  assert.equal(
+    buildTvUrl('PORRO42-A7K2', 'https://lemonzi.github.io/la-colla/'),
+    'https://lemonzi.github.io/la-colla/tv.html#r=PORRO42-A7K2'
+  );
+  assert.equal(
+    buildRoomUrl('PORRO42-A7K2', 'https://lemonzi.github.io/la-colla/tv.html'),
+    'https://lemonzi.github.io/la-colla/#r=PORRO42-A7K2'
+  );
+
+  const state = createInitialState({
+    roomCode: 'TV-10',
+    hostPlayer: { id: 'p1', name: 'Laia', avatar: 'diable' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Marc', avatar: 'gegant' });
+
+  // Caganer: secretTarget must NEVER appear on TV!
+  startGame(state, { forceMode: 'caganer' }, () => 0.3);
+  const tvCag = buildTvView(state);
+  assert.equal(tvCag.isTv, true);
+  assert.equal('secretTarget' in tvCag.round, false);
+
+  // Coartada: myClues / secretClues must NEVER appear on TV!
+  startNextRound(state, 'coartada', () => 0.3);
+  const tvCoa = buildTvView(state);
+  assert.equal('myClues' in tvCoa.round, false);
+  assert.equal('secretClues' in tvCoa.round, false);
+
+  // Tió: individual phone boards/orders must NEVER appear on TV!
+  startNextRound(state, 'tio', () => 0.3);
+  const tvTio = buildTvView(state);
+  assert.equal('myBoard' in tvTio.round, false);
+  assert.equal('myOrder' in tvTio.round, false);
+
+  // Rauxa: hotSeatChoice must NEVER appear on TV during play!
+  startNextRound(state, 'rauxa', () => 0.3);
+  applyPlayerAction(state, state.round.hotSeatId, { type: 'RAUXA_HOTSEAT', optionIndex: 2 });
+  const tvRauxa = buildTvView(state);
+  assert.equal('hotSeatChoice' in tvRauxa.round, false);
+  assert.equal('myChoice' in tvRauxa.round, false);
+});
+
+test('Jackbox TV-Host mode starts with 0 players and promotes first phone to Cap de Colla controller', () => {
+  const state = createInitialState({
+    roomCode: 'SOFA-99',
+    hostPlayer: null,
+    playStyle: 'tv'
+  });
+  assert.equal(state.players.length, 0);
+
+  addPlayer(state, { id: 'p1', name: 'Berta', avatar: 'graller' });
+  addPlayer(state, { id: 'p2', name: 'Pol', avatar: 'drac' });
+  assert.equal(buildPlayerView(state, 'p1').isController, true);
+  assert.equal(buildPlayerView(state, 'p2').isController, false);
+
+  // If Cap de Colla leaves in lobby, second player automatically takes over
+  removeOrMarkOffline(state, 'p1');
+  assert.equal(state.players.length, 1);
+  assert.equal(buildPlayerView(state, 'p2').isController, true);
 });

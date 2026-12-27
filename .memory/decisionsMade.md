@@ -24,3 +24,7 @@
 ## 2026-12-27 — Native PWA Installability & Persona/Minigame Separation
 - **Decision**: Ship dedicated supersampled raster PNG icons (`192×192`, `512×512` separated into `purpose: "any"` and `purpose: "maskable"`, plus `180×180` `apple-touch-icon.png`), wire `beforeinstallprompt` + iOS install modal, and separate playable personas (`Gegant`, `Graller`) from minigame names/icons (*Caganer*, *Caga Tió*, *Coartada*, *Rauxa*) with automatic `localStorage` migration.
 - **Why**: Chrome/Android WebAPK installability requires explicit raster 192/512 PNG icons with separate `any` and `maskable` purposes (SVG-only fails install criteria), and sharing names between playable characters and minigames creates thematic confusion.
+
+## 2026-12-27 — 100% Serverless 16:9 Living-Room Mode TV (`tv.html`)
+- **Decision**: Build a dedicated 16:9 TV board (`public/tv.html` + `tv.css` + `js/tv-app.js`) backed by a strict zero-spoiler `buildTvView(state)` projection and three serverless sync transports: W3C Presentation API (`PresentationRequest` for Chromecast/HDMI projection without a paid Cast App ID), `BroadcastChannel` (local Cast-tab sync), and PeerJS WebRTC (`metadata: { isTv: true }` for spectator TVs + Jackbox TV-Host mode where the first phone becomes `isController`).
+- **Why**: Lets families play together on the living-room TV with zero backend and zero Cast Developer Console fees, while guaranteeing secret targets, private Coartada clues, Tió boards, and Hot-Seat choices never leak onto the shared screen.

@@ -70,7 +70,7 @@ class LaCollaApp {
     this.selectedAvatar = this.saved.avatar || 'diable';
     this.playerName = this.saved.name || 'Jordi';
     this.totalRounds = 5;
-    this.forceMode = '';
+    this.selectedModes = ['caganer', 'tio', 'coartada', 'rauxa'];
 
     this.screen = 'home'; // 'home' | 'lobby' | 'game'
     this.hostState = null;
@@ -925,10 +925,20 @@ class LaCollaApp {
       `;
     }).join('');
 
-    const modeOptions = [
-      { id: '', label: 'Totes les proves (5 rondes)' },
-      ...Object.values(MODE_META).map((m) => ({ id: m.id, label: t(m.title, 'ca') }))
-    ].map((opt) => `<option value="${opt.id}" ${this.forceMode === opt.id ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('');
+    const modeChips = [
+      { id: 'caganer', icon: 'caganer', label: 'Caganer' },
+      { id: 'tio', icon: 'tio', label: 'Caga Tió' },
+      { id: 'coartada', icon: 'drac', label: 'Coartada' },
+      { id: 'rauxa', icon: 'porro', label: 'Rauxa' }
+    ].map((m) => {
+      const on = this.selectedModes.includes(m.id);
+      return `
+        <button type="button" class="mode-pill" data-mode-toggle="${m.id}" aria-pressed="${on ? 'true' : 'false'}">
+          <span class="mode-pill-left">${getSpriteSvg(m.icon, { size: 15 })} ${m.label}</span>
+          <span class="mode-check" aria-hidden="true">✓</span>
+        </button>
+      `;
+    }).join('');
 
     const roomUrl = buildRoomUrl(v.roomCode);
 
@@ -963,7 +973,7 @@ class LaCollaApp {
             </button>
           ` : ''}
 
-          <select id="select-mode" class="text-input" aria-label="Modalitat" style="min-height:40px;padding:7px 11px;font-size:0.88rem;">${modeOptions}</select>
+          <div class="mode-pills-grid" role="group" aria-label="Proves actives">${modeChips}</div>
 
           <button type="button" class="btn btn-primary btn-full" id="btn-start-match">
             ${getSpriteSvg('flame', { size: 19 })} Encén el Correfoc!
@@ -1005,15 +1015,30 @@ class LaCollaApp {
         sound.playTap();
         this.openHostInviteQrModal();
       });
-      const sel = this.root.querySelector('#select-mode');
-      sel?.addEventListener('change', () => { this.forceMode = sel.value; });
+      this.root.querySelectorAll('[data-mode-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.modeToggle;
+          const active = this.selectedModes.includes(id);
+          if (active && this.selectedModes.length <= 1) {
+            this.showToast('Deixa com a mínim 1 prova activa!');
+            return;
+          }
+          sound.playTap();
+          if (active) {
+            this.selectedModes = this.selectedModes.filter((m) => m !== id);
+          } else {
+            this.selectedModes = [...this.selectedModes, id];
+          }
+          this.renderLobby();
+        });
+      });
       this.root.querySelector('#btn-start-match').addEventListener('click', () => {
         sound.playGrallaFanfare();
         startGame(this.hostState, {
           spice: this.spice,
           lang: 'ca',
           totalRounds: this.totalRounds,
-          forceMode: this.forceMode || null
+          allowedModes: this.selectedModes
         });
         this.syncAllViews();
       });
@@ -1530,7 +1555,7 @@ class LaCollaApp {
 
     this.root.querySelector('#btn-next-round')?.addEventListener('click', () => {
       sound.playTap();
-      startNextRound(this.hostState, this.forceMode || null);
+      startNextRound(this.hostState);
       this.syncAllViews();
     });
   }
@@ -1577,7 +1602,7 @@ class LaCollaApp {
 
     this.root.querySelector('#btn-play-again')?.addEventListener('click', () => {
       sound.playGrallaFanfare();
-      startGame(this.hostState, { spice: this.spice, lang: 'ca', totalRounds: this.totalRounds, forceMode: this.forceMode || null });
+      startGame(this.hostState, { spice: this.spice, lang: 'ca', totalRounds: this.totalRounds, allowedModes: this.selectedModes });
       this.syncAllViews();
     });
 

@@ -67,6 +67,7 @@ export function createInitialState({
     barretines: 3, // 0..3
     escandol: 15, // 0..100
     roundIndex: 0,
+    allowedModes: [...MODE_ORDER],
     usedIds: [],
     round: null,
     lastResult: null,
@@ -132,6 +133,14 @@ export function startGame(state, options = {}, rng = Math.random) {
   if (options.spice) state.spice = options.spice;
   if (options.totalRounds) state.totalRounds = options.totalRounds;
   if (options.lang) state.lang = options.lang;
+  if (Array.isArray(options.allowedModes) && options.allowedModes.length > 0) {
+    const valid = options.allowedModes.filter((m) => MODE_ORDER.includes(m));
+    state.allowedModes = valid.length > 0 ? valid : [...MODE_ORDER];
+  } else if (options.forceMode && MODE_ORDER.includes(options.forceMode)) {
+    state.allowedModes = [options.forceMode];
+  } else {
+    state.allowedModes = [...MODE_ORDER];
+  }
 
   // Ensure at least 2 players (auto-add witty bots if host launches solo!)
   if (state.players.length < 2) {
@@ -160,7 +169,10 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     return state;
   }
 
-  const mode = forceMode || MODE_ORDER[state.roundIndex % MODE_ORDER.length];
+  const poolModes = Array.isArray(state.allowedModes) && state.allowedModes.length > 0
+    ? state.allowedModes
+    : MODE_ORDER;
+  const mode = forceMode || poolModes[state.roundIndex % poolModes.length];
   state.roundIndex += 1;
   state.phase = 'playing';
   state.lastResult = null;

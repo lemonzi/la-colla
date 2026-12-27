@@ -223,3 +223,17 @@ test('Mode 4 (Veritat o Rauxa) + Pacte del Diable redemption restores Barretina'
   assert.equal(state.phase, 'playing');
   assert.equal(state.roundIndex, 2);
 });
+
+test('Multi-select allowedModes cycles strictly through chosen party modes', () => {
+  const state = createInitialState({
+    roomCode: 'MIX-42',
+    hostPlayer: { id: 'p1', name: 'Quim', avatar: 'caganer' },
+    playStyle: 'solo'
+  });
+  startGame(state, { allowedModes: ['caganer', 'rauxa'], totalRounds: 4 });
+  assert.equal(state.round.mode, 'caganer');
+  startNextRound(state);
+  assert.equal(state.round.mode, 'rauxa');
+  startNextRound(state);
+  assert.equal(state.round.mode, 'caganer');
+});

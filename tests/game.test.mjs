@@ -13,6 +13,12 @@ import {
   startNextRound
 } from '../public/js/game-engine.js';
 import {
+  MqttPacketParser,
+  encodeMqttConnect,
+  encodeMqttPublish,
+  encodeMqttSubscribe
+} from '../public/js/mqtt-relay.js';
+import {
   buildInviteUrl,
   buildRoomUrl,
   buildTvUrl,
@@ -317,4 +323,40 @@ test('Jackbox TV-Host mode starts with 0 players and promotes first phone to Cap
   removeOrMarkOffline(state, 'p1');
   assert.equal(state.players.length, 1);
   assert.equal(buildPlayerView(state, 'p2').isController, true);
+});
+
+test('MQTT 3.1.1 packet encoder & streaming parser handle large fragmented Catalan UTF-8 JSON payloads', () => {
+  const conn = encodeMqttConnect('lc_test_01', 25);
+  assert.equal(conn[0], 0x10);
+  const sub = encodeMqttSubscribe(1, ['lacolla/v1/foc42/to-host']);
+  assert.equal(sub[0], 0x82);
+
+  // Build a realistic >2 KB Catalan STATE_VIEW JSON with accents and special punctuation
+  const bigPayload = JSON.stringify({
+    kind: 'STATE_VIEW',
+    view: {
+      roomCode: 'PORRO42-A7K2',
+      clue: 'Demanar quètxup pels calçots a la plaça de Gràcia — l·l, à, è, é, í, ò, ó, ú, ç!',
+      pad: 'Festa Major de Barcelona! '.repeat(90)
+    }
+  });
+  const pub1 = encodeMqttPublish('lacolla/v1/porro42-a7k2/to/p_1234', bigPayload);
+  const pub2 = encodeMqttPublish('lacolla/v1/porro42-a7k2/tv', JSON.stringify({ ok: true }));
+
+  // Coalesce both packets and slice into arbitrary tiny chunks to simulate fragmented WS frames
+  const combined = new Uint8Array(pub1.length + pub2.length);
+  combined.set(pub1, 0);
+  combined.set(pub2, pub1.length);
+
+  const parser = new MqttPacketParser();
+  const decoded = [];
+  for (let i = 0; i < combined.length; i += 37) {
+    decoded.push(...parser.push(combined.subarray(i, Math.min(combined.length, i + 37))));
+  }
+
+  assert.equal(decoded.length, 2);
+  assert.equal(decoded[0].topic, 'lacolla/v1/porro42-a7k2/to/p_1234');
+  assert.deepEqual(JSON.parse(decoded[0].payload), JSON.parse(bigPayload));
+  assert.equal(decoded[1].topic, 'lacolla/v1/porro42-a7k2/tv');
+  assert.deepEqual(JSON.parse(decoded[1].payload), { ok: true });
 });

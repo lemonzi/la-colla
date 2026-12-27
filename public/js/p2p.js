@@ -1,4 +1,5 @@
 import { Peer } from '../vendor/qr-lib.js';
+import { MqttBrokerConn, PUBLIC_MQTT_BROKERS } from './mqtt-relay.js';
 import { packSignal, unpackSignal } from './sdp-codec.js';
 
 const ICE_CONFIG = {
@@ -30,8 +31,12 @@ export function randomId(prefix = 'p') {
   return `${prefix}_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
+function roomCodeToSlug(roomCode) {
+  return String(roomCode || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+}
+
 function roomCodeToPeerId(roomCode) {
-  return `${PEER_PREFIX}${String(roomCode || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
+  return `${PEER_PREFIX}${roomCodeToSlug(roomCode)}`;
 }
 
 /**
@@ -77,7 +82,7 @@ function waitForIceGathering(pc, graceAfterSrflxMs = 450, hardMaxMs = 3200) {
 
 /**
  * Unified P2P transport supporting:
- *  - 'peerjs': 1-SCAN Instant QR WebRTC P2P (all friends scan ONE tiny 48-char QR URL!)
+ *  - 'peerjs': Hybrid 1-SCAN Instant QR (Direct WebRTC via PeerJS + automatic NAT-proof MQTT-WSS relay!)
  *  - 'webrtc': 100% Offline 2-way QR WebRTC DataChannel (fixed STUN wait, IPv6 raddr, zero duplicate peers)
  *  - 'broadcast': Zero-camera BroadcastChannel sync between tabs on the same browser
  *  - 'solo': Local single-device play with Catalan bots
@@ -86,19 +91,26 @@ export class CollaNetwork {
   constructor(callbacks = {}) {
     this.callbacks = callbacks;
     this.mode = 'solo'; // 'solo' | 'peerjs' | 'webrtc' | 'broadcast'
-    this.role = 'host'; // 'host' | 'guest'
+    this.role = 'host'; // 'host' | 'guest' | 'tv'
     this.localId = randomId('p');
     this.roomCode = generateRoomCode();
     this.profile = { id: this.localId, name: 'Jordi', avatar: 'diable' };
 
-    // PeerJS 1-scan P2P state
+    // Hybrid PeerJS + MQTT-WSS state
     this.peer = null;
     this.guestDataConn = null;
+    this.mqttConns = [];
+    this.activeGuestBrokerIdx = 0;
+    this.helloRetryTimer = 0;
+    this.backupBrokerTimer = 0;
+    this.msgSeq = 0;
+    this.seenMids = new Set();
+    this.onVisibilityBound = null;
 
     // Offline 2-way WebRTC host/guest state
     this.pendingSlots = new Map();
-    this.peers = new Map(); // peerId -> { pc, dc, conn, profile, connected }
-    this.tvPeers = new Map(); // tvPeerId -> { conn, connected }
+    this.peers = new Map(); // peerId -> { pc, dc, conn, brokerIdx, profile, connected }
+    this.tvPeers = new Map(); // tvPeerId -> { conn, brokerIdx, connected }
     this.hostConn = null; // { pc, dc }
 
     // BroadcastChannel demo transport
@@ -109,7 +121,43 @@ export class CollaNetwork {
     this.callbacks[name]?.(detail);
   }
 
+  nextMid() {
+    this.msgSeq += 1;
+    return `${this.localId}_${this.msgSeq}`;
+  }
+
+  isDuplicateMid(mid) {
+    if (!mid) return false;
+    if (this.seenMids.has(mid)) return true;
+    this.seenMids.add(mid);
+    if (this.seenMids.size > 160) {
+      const first = this.seenMids.values().next().value;
+      this.seenMids.delete(first);
+    }
+    return false;
+  }
+
+  hasOpenMqtt() {
+    return this.mqttConns.some((c) => c && c.connected);
+  }
+
   reset() {
+    clearInterval(this.helloRetryTimer);
+    clearTimeout(this.backupBrokerTimer);
+    this.helloRetryTimer = 0;
+    this.backupBrokerTimer = 0;
+
+    if (this.onVisibilityBound && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityBound);
+      this.onVisibilityBound = null;
+    }
+
+    for (const c of this.mqttConns) {
+      try { c?.close(); } catch {}
+    }
+    this.mqttConns = [];
+    this.seenMids.clear();
+
     for (const slot of this.pendingSlots.values()) {
       try { slot.dc?.close(); } catch {}
       try { slot.pc?.close(); } catch {}
@@ -160,7 +208,7 @@ export class CollaNetwork {
   }
 
   // =========================================================================
-  // 1-SCAN INSTANT QR P2P (PeerJS EU signaling -> Direct WebRTC DataChannel!)
+  // 1-SCAN INSTANT QR HYBRID (Direct WebRTC PeerJS + NAT-proof MQTT-WSS Relay)
   // =========================================================================
 
   startPeerHost(profile, { roomCode = null } = {}) {
@@ -169,102 +217,198 @@ export class CollaNetwork {
     this.role = 'host';
     this.roomCode = roomCode ? String(roomCode).trim().toUpperCase() : generateRoomCode();
     this.profile = { ...(profile || { name: 'TV', avatar: 'diable' }), id: this.localId };
+    const slug = roomCodeToSlug(this.roomCode);
     const peerId = roomCodeToPeerId(this.roomCode);
+    const toHostTopic = `lacolla/v1/${slug}/to-host`;
 
     return new Promise((resolve, reject) => {
       let settled = false;
-      const timeout = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('No s’ha pogut contactar el senyalitzador ràpid. Prova el Mode Sense Internet (QR doble).'));
-        }
-      }, 6500);
-
-      const peer = new Peer(peerId, {
-        debug: 0,
-        config: ICE_CONFIG
-      });
-      this.peer = peer;
-
-      peer.on('open', () => {
+      const succeed = () => {
         if (!settled) {
           settled = true;
           clearTimeout(timeout);
           resolve({ roomCode: this.roomCode, localId: this.localId });
         }
-      });
+      };
 
-      peer.on('connection', (conn) => {
-        const isTv = Boolean(conn.metadata?.isTv);
-        let currentPeerId = conn.peer || randomId(isTv ? 'tv' : 'peer');
-
-        if (isTv) {
-          const tvEntry = { conn, connected: false };
-          conn.on('open', () => {
-            tvEntry.connected = true;
-            this.tvPeers.set(currentPeerId, tvEntry);
-            this.emit('onTvConnected', { peerId: currentPeerId });
-          });
-          conn.on('data', (data) => {
-            const msg = typeof data === 'string' ? safeJsonParse(data) : data;
-            if (msg) this.emit('onMessage', { from: currentPeerId, msg });
-          });
-          conn.on('close', () => {
-            this.tvPeers.delete(currentPeerId);
-            this.emit('onTvDisconnected', { peerId: currentPeerId });
-          });
-          return;
-        }
-
-        const entry = {
-          conn,
-          pc: null,
-          dc: null,
-          connected: false,
-          profile: { id: currentPeerId, name: 'Amic', avatar: 'gegant' }
-        };
-
-        conn.on('open', () => {
-          entry.connected = true;
-          this.peers.set(currentPeerId, entry);
-          this.emit('onPeerConnected', { peerId: currentPeerId, profile: entry.profile });
-        });
-
-        conn.on('data', (data) => {
-          const msg = typeof data === 'string' ? safeJsonParse(data) : data;
-          if (!msg) return;
-          if (msg.kind === 'HELLO' && msg.profile) {
-            const oldId = currentPeerId;
-            const realId = msg.profile.id || oldId;
-            entry.profile = { ...msg.profile, id: realId };
-            if (realId !== oldId) {
-              this.peers.delete(oldId);
-              this.peers.set(realId, entry);
-              currentPeerId = realId;
-            }
-            this.emit('onPeerRenamed', { oldId, peerId: realId, profile: entry.profile });
-          }
-          this.emit('onMessage', { from: currentPeerId, msg });
-        });
-
-        conn.on('close', () => {
-          if (this.peers.has(currentPeerId)) {
-            const lost = this.peers.get(currentPeerId);
-            this.peers.delete(currentPeerId);
-            this.emit('onPeerDisconnected', { peerId: currentPeerId, profile: lost.profile });
-          }
-        });
-      });
-
-      peer.on('error', (err) => {
+      const timeout = setTimeout(() => {
         if (!settled) {
           settled = true;
-          clearTimeout(timeout);
-          reject(new Error(`Error de connexió ràpida (${err?.type || 'xarxa'}). Prova el Mode Sense Internet.`));
-        } else {
-          this.emit('onIceStatus', { state: 'error', message: err?.message || 'Error de senyalització' });
+          reject(new Error('No s’ha pogut obrir la sala ràpida (sense internet?). Prova el Mode QR offline.'));
         }
+      }, 8000);
+
+      // 1) NAT-proof Serverless MQTT-WSS brokers (primary + failover simultaneously on Host!)
+      PUBLIC_MQTT_BROKERS.forEach((brokerUrl, brokerIdx) => {
+        const mc = new MqttBrokerConn(brokerUrl, {
+          topics: [toHostTopic],
+          onOpen: () => succeed(),
+          onMessage: (_topic, payload) => {
+            const env = safeJsonParse(payload);
+            if (!env || !env.from || !env.msg) return;
+            if (this.isDuplicateMid(env._mid)) return;
+
+            const senderId = String(env.from);
+            const msg = env.msg;
+            if (env.isTv || msg.kind === 'TV_HELLO') {
+              const isNew = !this.tvPeers.has(senderId);
+              const existingTv = this.tvPeers.get(senderId) || { conn: null, connected: true, brokerIdx };
+              existingTv.brokerIdx = brokerIdx;
+              existingTv.connected = true;
+              this.tvPeers.set(senderId, existingTv);
+              if (isNew) {
+                this.emit('onTvConnected', { peerId: senderId });
+              }
+              this.emit('onMessage', { from: senderId, msg });
+              return;
+            }
+
+            let entry = this.peers.get(senderId);
+            if (!entry) {
+              entry = {
+                conn: null,
+                pc: null,
+                dc: null,
+                brokerIdx,
+                connected: true,
+                profile: msg.profile ? { ...msg.profile, id: senderId } : { id: senderId, name: 'Amic', avatar: 'gegant' }
+              };
+              this.peers.set(senderId, entry);
+              this.emit('onPeerConnected', { peerId: senderId, profile: entry.profile });
+            } else {
+              entry.brokerIdx = brokerIdx;
+              entry.connected = true;
+              if (msg.kind === 'HELLO' && msg.profile) {
+                entry.profile = { ...msg.profile, id: senderId };
+                this.emit('onPeerRenamed', { oldId: senderId, peerId: senderId, profile: entry.profile });
+              }
+            }
+            this.emit('onMessage', { from: senderId, msg });
+          }
+        });
+        this.mqttConns[brokerIdx] = mc;
+        mc.connect();
       });
+
+      // 2) Direct WebRTC DataChannel via PeerJS (with auto-reconnect on idle mobile sleep!)
+      try {
+        const peer = new Peer(peerId, {
+          debug: 0,
+          config: ICE_CONFIG
+        });
+        this.peer = peer;
+
+        peer.on('open', () => succeed());
+
+        peer.on('disconnected', () => {
+          if (this.peer === peer && !peer.destroyed) {
+            setTimeout(() => {
+              if (this.peer === peer && !peer.destroyed) {
+                try { peer.reconnect(); } catch {}
+              }
+            }, 1200);
+          }
+        });
+
+        peer.on('connection', (conn) => {
+          const isTv = Boolean(conn.metadata?.isTv);
+          let currentPeerId = conn.metadata?.clientId || conn.peer || randomId(isTv ? 'tv' : 'peer');
+
+          if (isTv) {
+            const isNew = !this.tvPeers.has(currentPeerId);
+            const tvEntry = this.tvPeers.get(currentPeerId) || { conn, brokerIdx: null, connected: false };
+            tvEntry.conn = conn;
+            conn.on('open', () => {
+              tvEntry.connected = true;
+              this.tvPeers.set(currentPeerId, tvEntry);
+              if (isNew) this.emit('onTvConnected', { peerId: currentPeerId });
+            });
+            conn.on('data', (data) => {
+              const raw = typeof data === 'string' ? safeJsonParse(data) : data;
+              if (!raw) return;
+              if (this.isDuplicateMid(raw._mid)) return;
+              const msg = raw.msg || raw;
+              this.emit('onMessage', { from: currentPeerId, msg });
+            });
+            conn.on('close', () => {
+              const cur = this.tvPeers.get(currentPeerId);
+              if (cur && cur.brokerIdx == null) {
+                this.tvPeers.delete(currentPeerId);
+                this.emit('onTvDisconnected', { peerId: currentPeerId });
+              } else if (cur) {
+                cur.conn = null;
+              }
+            });
+            return;
+          }
+
+          const existingPeer = this.peers.get(currentPeerId);
+          const entry = existingPeer || {
+            conn,
+            pc: null,
+            dc: null,
+            brokerIdx: null,
+            connected: false,
+            profile: conn.metadata?.profile
+              ? { ...conn.metadata.profile, id: currentPeerId }
+              : { id: currentPeerId, name: 'Amic', avatar: 'gegant' }
+          };
+          entry.conn = conn;
+
+          conn.on('open', () => {
+            const wasConnected = Boolean(existingPeer?.connected);
+            entry.connected = true;
+            this.peers.set(currentPeerId, entry);
+            if (!wasConnected) {
+              this.emit('onPeerConnected', { peerId: currentPeerId, profile: entry.profile });
+            }
+          });
+
+          conn.on('data', (data) => {
+            const raw = typeof data === 'string' ? safeJsonParse(data) : data;
+            if (!raw) return;
+            if (this.isDuplicateMid(raw._mid)) return;
+            const msg = raw.msg || raw;
+            if (msg.kind === 'HELLO' && msg.profile) {
+              const oldId = currentPeerId;
+              const realId = msg.profile.id || oldId;
+              const existingReal = this.peers.get(realId);
+              if (existingReal && realId !== oldId) {
+                existingReal.conn = conn;
+                existingReal.connected = true;
+                existingReal.profile = { ...msg.profile, id: realId };
+                this.peers.delete(oldId);
+                currentPeerId = realId;
+                this.emit('onPeerRenamed', { oldId, peerId: realId, profile: existingReal.profile });
+                this.emit('onMessage', { from: realId, msg });
+                return;
+              }
+              entry.profile = { ...msg.profile, id: realId };
+              if (realId !== oldId) {
+                this.peers.delete(oldId);
+                this.peers.set(realId, entry);
+                currentPeerId = realId;
+              }
+              this.emit('onPeerRenamed', { oldId, peerId: realId, profile: entry.profile });
+            }
+            this.emit('onMessage', { from: currentPeerId, msg });
+          });
+
+          conn.on('close', () => {
+            const lost = this.peers.get(currentPeerId);
+            if (lost && lost.brokerIdx == null) {
+              this.peers.delete(currentPeerId);
+              this.emit('onPeerDisconnected', { peerId: currentPeerId, profile: lost.profile });
+            } else if (lost) {
+              lost.conn = null;
+            }
+          });
+        });
+
+        peer.on('error', () => {
+          // Silent — MQTT-WSS relay keeps the room alive even if 0.peerjs.com hiccups!
+        });
+      } catch {}
     });
   }
 
@@ -274,80 +418,172 @@ export class CollaNetwork {
     this.role = isTv ? 'tv' : 'guest';
     this.roomCode = String(roomCode || '').trim().toUpperCase();
     this.profile = { ...(profile || { name: 'TV', avatar: 'diable' }), id: this.localId };
+    const slug = roomCodeToSlug(this.roomCode);
     const hostPeerId = roomCodeToPeerId(this.roomCode);
+    const toHostTopic = `lacolla/v1/${slug}/to-host`;
+    const inboxTopic = isTv ? `lacolla/v1/${slug}/tv` : `lacolla/v1/${slug}/to/${this.localId}`;
 
     return new Promise((resolve, reject) => {
       let settled = false;
-      const timeout = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('Temps esgotat connectant a la sala. Assegura’t que el Cap de Colla té la sala oberta!'));
-        }
-      }, 9500);
+      let hostReplied = false;
 
-      const peer = new Peer(undefined, {
-        debug: 0,
-        config: ICE_CONFIG
-      });
-      this.peer = peer;
-
-      peer.on('open', () => {
-        const conn = peer.connect(hostPeerId, {
-          reliable: true,
-          serialization: 'json',
-          metadata: isTv ? { isTv: true } : {}
-        });
-        this.guestDataConn = conn;
-
-        conn.on('open', () => {
-          if (!settled) {
-            settled = true;
-            clearTimeout(timeout);
-            resolve({ roomCode: this.roomCode });
-          }
-          if (isTv) {
-            this.sendToHost({ kind: 'TV_HELLO' });
-          } else {
-            this.sendToHost({ kind: 'HELLO', profile: this.profile });
-          }
-          this.emit('onGuestConnected', { roomCode: this.roomCode, hostName: this.roomCode });
-        });
-
-        conn.on('data', (data) => {
-          const msg = typeof data === 'string' ? safeJsonParse(data) : data;
-          if (msg) this.emit('onMessage', { from: 'host', msg });
-        });
-
-        conn.on('close', () => {
-          this.emit('onHostDisconnected', {});
-        });
-
-        conn.on('error', (err) => {
-          if (!settled) {
-            settled = true;
-            clearTimeout(timeout);
-            reject(new Error(`No s’ha pogut enllaçar amb la sala (${err?.type || 'xarxa'}).`));
-          }
-        });
-      });
-
-      peer.on('error', (err) => {
+      const markConnected = () => {
+        hostReplied = true;
+        clearInterval(this.helloRetryTimer);
+        clearTimeout(this.backupBrokerTimer);
+        this.helloRetryTimer = 0;
+        this.backupBrokerTimer = 0;
         if (!settled) {
           settled = true;
           clearTimeout(timeout);
-          const msg = err?.type === 'peer-unavailable'
-            ? `No s’ha trobat la sala ${this.roomCode}. Demana al Cap de Colla que creï una sala nova!`
-            : `No s’ha pogut connectar (${err?.type || 'xarxa'}).`;
-          reject(new Error(msg));
+          resolve({ roomCode: this.roomCode });
+          this.emit('onGuestConnected', { roomCode: this.roomCode, hostName: this.roomCode });
         }
-      });
+      };
+
+      const sendMqttHello = (brokerIdx) => {
+        const mc = this.mqttConns[brokerIdx];
+        if (!mc || !mc.connected) return;
+        const msg = isTv ? { kind: 'TV_HELLO' } : { kind: 'HELLO', profile: this.profile };
+        mc.publish(toHostTopic, {
+          from: this.localId,
+          isTv,
+          _mid: this.nextMid(),
+          msg
+        });
+      };
+
+      const timeout = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          clearInterval(this.helloRetryTimer);
+          clearTimeout(this.backupBrokerTimer);
+          this.helloRetryTimer = 0;
+          this.backupBrokerTimer = 0;
+          reject(new Error(`Temps esgotat connectant a la sala ${this.roomCode}. Comprova que el Cap de Colla té la sala oberta!`));
+        }
+      }, 14000);
+
+      const startBroker = (brokerIdx) => {
+        if (this.mqttConns[brokerIdx]) return;
+        const mc = new MqttBrokerConn(PUBLIC_MQTT_BROKERS[brokerIdx], {
+          topics: [inboxTopic],
+          onOpen: () => {
+            sendMqttHello(brokerIdx);
+          },
+          onMessage: (_topic, payload) => {
+            const env = safeJsonParse(payload);
+            if (!env || !env.msg) return;
+            if (this.isDuplicateMid(env._mid)) return;
+            this.activeGuestBrokerIdx = brokerIdx;
+            markConnected();
+            this.emit('onMessage', { from: 'host', msg: env.msg });
+          }
+        });
+        this.mqttConns[brokerIdx] = mc;
+        mc.connect();
+      };
+
+      // 1) Start primary MQTT-WSS broker immediately (bypasses 4G/5G CGNAT & router NAT!)
+      startBroker(0);
+
+      // Retry HELLO every 1.4s until Host answers with STATE_VIEW / TV_VIEW
+      this.helloRetryTimer = setInterval(() => {
+        if (hostReplied) {
+          clearInterval(this.helloRetryTimer);
+          this.helloRetryTimer = 0;
+          return;
+        }
+        this.mqttConns.forEach((mc, idx) => {
+          if (mc?.connected) sendMqttHello(idx);
+        });
+      }, 1400);
+
+      // If primary broker hasn't received a reply in 2.4s, also open backup broker!
+      this.backupBrokerTimer = setTimeout(() => {
+        if (!hostReplied && PUBLIC_MQTT_BROKERS.length > 1) {
+          startBroker(1);
+        }
+      }, 2400);
+
+      // Auto-resync if mobile phone wakes up from sleep
+      if (typeof document !== 'undefined') {
+        this.onVisibilityBound = () => {
+          if (document.visibilityState === 'visible') {
+            this.mqttConns.forEach((mc, idx) => {
+              if (mc?.connected) sendMqttHello(idx);
+            });
+          }
+        };
+        document.addEventListener('visibilitychange', this.onVisibilityBound);
+      }
+
+      // 2) Try direct WebRTC DataChannel via PeerJS in parallel (silent upgrade when NAT allows!)
+      try {
+        const peer = new Peer(undefined, {
+          debug: 0,
+          config: ICE_CONFIG
+        });
+        this.peer = peer;
+
+        peer.on('open', () => {
+          const conn = peer.connect(hostPeerId, {
+            reliable: true,
+            serialization: 'json',
+            metadata: { isTv, clientId: this.localId, profile: isTv ? null : this.profile }
+          });
+          this.guestDataConn = conn;
+
+          conn.on('open', () => {
+            markConnected();
+            const msg = isTv ? { kind: 'TV_HELLO' } : { kind: 'HELLO', profile: this.profile };
+            try { conn.send({ _mid: this.nextMid(), msg }); } catch {}
+          });
+
+          conn.on('data', (data) => {
+            const raw = typeof data === 'string' ? safeJsonParse(data) : data;
+            if (!raw) return;
+            if (this.isDuplicateMid(raw._mid)) return;
+            const msg = raw.msg || raw;
+            markConnected();
+            this.emit('onMessage', { from: 'host', msg });
+          });
+
+          conn.on('close', () => {
+            this.guestDataConn = null;
+            if (!this.hasOpenMqtt()) {
+              this.emit('onHostDisconnected', {});
+            }
+          });
+        });
+
+        peer.on('error', () => {
+          // Silent — MQTT-WSS handles NAT/CGNAT transparently!
+        });
+      } catch {}
     });
   }
 
   broadcastToTvs(msg) {
+    const mid = this.nextMid();
+    const slug = roomCodeToSlug(this.roomCode);
+    const tvTopic = `lacolla/v1/${slug}/tv`;
+    const mqttBrokersUsed = new Set();
+
     for (const tv of this.tvPeers.values()) {
       if (tv.conn?.open) {
-        try { tv.conn.send(msg); } catch {}
+        try { tv.conn.send({ _mid: mid, msg }); } catch {}
+      }
+      if (tv.brokerIdx != null) {
+        mqttBrokersUsed.add(tv.brokerIdx);
+      }
+    }
+
+    // Publish to every broker where a TV connected
+    for (const bIdx of mqttBrokersUsed) {
+      const mc = this.mqttConns[bIdx];
+      if (mc?.connected) {
+        mc.publish(tvTopic, { from: 'host', _mid: mid, msg });
       }
     }
   }
@@ -584,7 +820,7 @@ export class CollaNetwork {
   }
 
   // =========================================================================
-  // UNIFIED SEND HELPERS
+  // UNIFIED SEND HELPERS (Direct WebRTC first -> seamless MQTT-WSS fallback!)
   // =========================================================================
 
   sendToPeer(peerId, msg) {
@@ -594,12 +830,19 @@ export class CollaNetwork {
     }
     const peer = this.peers.get(peerId);
     if (!peer) return;
+    const mid = this.nextMid();
     if (peer.conn && peer.conn.open) {
-      peer.conn.send(msg);
-      return;
+      try { peer.conn.send({ _mid: mid, msg }); return; } catch {}
     }
     if (peer.dc && peer.dc.readyState === 'open') {
       peer.dc.send(JSON.stringify(msg));
+      return;
+    }
+    const mc = (peer.brokerIdx != null ? this.mqttConns[peer.brokerIdx] : null)
+      || this.mqttConns.find((c) => c?.connected);
+    if (mc?.connected) {
+      const slug = roomCodeToSlug(this.roomCode);
+      mc.publish(`lacolla/v1/${slug}/to/${peerId}`, { from: 'host', _mid: mid, msg });
     }
   }
 
@@ -608,13 +851,8 @@ export class CollaNetwork {
       this.bc.postMessage({ senderId: this.localId, senderRole: 'host', to: 'all', msg });
       return;
     }
-    const wire = JSON.stringify(msg);
-    for (const peer of this.peers.values()) {
-      if (peer.conn && peer.conn.open) {
-        peer.conn.send(msg);
-      } else if (peer.dc && peer.dc.readyState === 'open') {
-        peer.dc.send(wire);
-      }
+    for (const peerId of this.peers.keys()) {
+      this.sendToPeer(peerId, msg);
     }
   }
 
@@ -627,12 +865,23 @@ export class CollaNetwork {
       this.bc.postMessage({ senderId: this.localId, senderRole: 'guest', to: 'host', msg });
       return;
     }
+    const mid = this.nextMid();
     if (this.guestDataConn && this.guestDataConn.open) {
-      this.guestDataConn.send(msg);
-      return;
+      try { this.guestDataConn.send({ _mid: mid, msg }); return; } catch {}
     }
     if (this.hostConn?.dc && this.hostConn.dc.readyState === 'open') {
       this.hostConn.dc.send(JSON.stringify(msg));
+      return;
+    }
+    const mc = this.mqttConns[this.activeGuestBrokerIdx] || this.mqttConns.find((c) => c?.connected);
+    if (mc) {
+      const slug = roomCodeToSlug(this.roomCode);
+      mc.publish(`lacolla/v1/${slug}/to-host`, {
+        from: this.localId,
+        isTv: this.role === 'tv',
+        _mid: mid,
+        msg
+      });
     }
   }
 
@@ -640,7 +889,8 @@ export class CollaNetwork {
     this.profile = { ...this.profile, ...profile, id: this.localId };
     if (this.role === 'guest') {
       const open = (this.guestDataConn && this.guestDataConn.open) ||
-        (this.hostConn?.dc && this.hostConn.dc.readyState === 'open');
+        (this.hostConn?.dc && this.hostConn.dc.readyState === 'open') ||
+        this.hasOpenMqtt();
       if (open) {
         this.sendToHost({ kind: 'HELLO', profile: this.profile });
       }

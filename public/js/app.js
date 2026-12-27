@@ -303,7 +303,9 @@ class LaCollaApp {
 
   registerServiceWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {});
     }
   }
 
@@ -1084,6 +1086,7 @@ class LaCollaApp {
         ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
           <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
         ` : ''}
+        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v15</span>
       </div>
     `;
 

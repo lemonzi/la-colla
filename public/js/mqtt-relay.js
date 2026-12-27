@@ -194,13 +194,17 @@ export class MqttBrokerConn {
         for (const pkt of packets) {
           if (pkt.type === 'connack' && pkt.returnCode === 0) {
             this.connected = true;
+            this.startKeepAlive();
             if (this.topics.length > 0) {
               try {
                 ws.send(encodeMqttSubscribe(this.packetId++, this.topics));
               } catch {}
+            } else {
+              this.flushOutbox();
+              this.onOpen?.(this);
             }
+          } else if (pkt.type === 'suback') {
             this.flushOutbox();
-            this.startKeepAlive();
             this.onOpen?.(this);
           } else if (pkt.type === 'publish') {
             this.onMessage?.(pkt.topic, pkt.payload, this);

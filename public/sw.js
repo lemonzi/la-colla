@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-colla-v14';
+const CACHE_NAME = 'la-colla-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -29,7 +29,15 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        ASSETS.map((url) =>
+          fetch(new Request(url, { cache: 'no-cache' }))
+            .then((resp) => (resp && resp.ok ? cache.put(url, resp) : null))
+            .catch(() => null)
+        )
+      )
+    ).then(() => self.skipWaiting())
   );
 });
 
@@ -69,9 +77,9 @@ self.addEventListener('fetch', (event) => {
     ? (reqUrl.pathname.endsWith('/tv.html') ? './tv.html' : './tv/index.html')
     : './index.html';
 
-  // Network-first for HTML/JS/CSS/manifest so updates land on first reload, with full offline fallback
+  // Network-first with HTTP cache revalidation (bypasses GitHub Pages 10-min max-age=600!)
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((resp) => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();

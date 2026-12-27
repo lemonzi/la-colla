@@ -30,8 +30,8 @@ const iconDataUri = `data:image/svg+xml;base64,${Buffer.from(iconSvg).toString('
 const standaloneHtml = htmlSrc
   .replace('<link rel="manifest" href="./manifest.json">', '')
   .replace('<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">', `<link rel="icon" type="image/svg+xml" href="${iconDataUri}">`)
-  .replace('<link rel="stylesheet" href="./styles.css">', `<style>\n${cssCode}\n</style>`)
-  .replace('<script type="module" src="./js/app.js"></script>', `<script>\n${jsCode}\n</script>`);
+  .replace(/<link rel="stylesheet" href="\.\/styles\.css(?:\?[^"]*)?">/, `<style>\n${cssCode}\n</style>`)
+  .replace(/<script type="module" src="\.\/js\/app\.js(?:\?[^"]*)?"><\/script>/, `<script>\n${jsCode}\n</script>`);
 
 const outPath = path.join(distDir, 'la-colla.html');
 await fs.writeFile(outPath, standaloneHtml, 'utf8');

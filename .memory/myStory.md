@@ -23,5 +23,7 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
 
 - Replaced the clunky `.howto-strip` / `JUGA` callout box across all 4 game modes with a clean, borderless centered editorial subtitle (`p.game-lead` with `text-wrap: balance` and a delicate dashed hairline divider) in `v17`.
 
+- Redesigned the `"Com s’hi juga"` rules modal (`v18`) from a cramped bullet list into an illustrated Festa Major Risograph pamphlet (pinned saffron header banner, 3 icon objective pillars, 2-step QR cards, 4 illustrated mode mini-cards with vinyl medallions & tags, thin scrollbar, pinned `"Som-hi!"` footer) and renamed the Home spice selector to `"Nivell de rauxa"` with a live tagline.
+
 ### Current State
-- Live over HTTPS at `https://lemonzi.github.io/la-colla/` (mobile PWA) and `https://lemonzi.github.io/la-colla/tv` (16:9 Living-Room TV Mode), 100% Catalan, `sw.js` `la-colla-v17`, 13/13 unit tests passing, 455 KB standalone bundle built.
+- Live over HTTPS at `https://lemonzi.github.io/la-colla/` (mobile PWA) and `https://lemonzi.github.io/la-colla/tv` (16:9 Living-Room TV Mode), 100% Catalan, `sw.js` `la-colla-v18`, 13/13 unit tests passing, 463 KB standalone bundle built, and live `390×844` visual QA verified.

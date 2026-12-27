@@ -1891,6 +1891,291 @@ dialog::backdrop {
   word-break: break-all;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.field-hint {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--vermilion);
+  text-align: right;
+}
+
+/* ==========================================================================
+   ILLUSTRATED RULES GUIDE MODAL ("Com s'hi juga")
+   ========================================================================== */
+
+dialog.rules-dialog:modal {
+  overflow: hidden;
+  padding: 0;
+}
+
+.rules-dialog-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: 88dvh;
+}
+
+.rules-banner {
+  background: var(--saffron);
+  color: var(--ink);
+  border-bottom: var(--border-w) solid var(--ink);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.rules-banner-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.rules-banner-sub {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: rgba(22, 18, 26, 0.76);
+  margin-top: 2px;
+}
+
+.rules-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 18, 26, 0.28) transparent;
+  padding: 15px 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rules-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rules-sec-head::after {
+  content: '';
+  flex: 1;
+  border-top: 1.5px dashed rgba(22, 18, 26, 0.22);
+}
+
+.rules-sec-title {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--vermilion);
+}
+
+.rules-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.rules-pillar {
+  background: var(--card-warm);
+  border: 1.8px solid var(--ink);
+  border-radius: 12px;
+  padding: 9px 6px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.rules-pillar-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1.6px solid var(--ink);
+  color: var(--vermilion);
+  display: grid;
+  place-items: center;
+  margin-bottom: 3px;
+}
+
+.rules-pillar strong {
+  font-family: var(--font-display);
+  font-size: 0.77rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.rules-pillar span:last-child {
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  line-height: 1.15;
+}
+
+.rules-intro {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.42;
+  color: var(--ink-soft);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.rules-intro strong {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.rules-steps-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.rules-step-card {
+  background: var(--card-warm);
+  border: 1.8px solid var(--ink);
+  border-radius: 12px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rules-step-num {
+  width: fit-content;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--saffron);
+}
+
+.rules-step-card strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.rules-step-card p {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.rules-modes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rules-mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: #FFFFFF;
+  border: 1.8px solid var(--ink);
+  box-shadow: 2px 2px 0 rgba(22, 18, 26, 0.14);
+}
+
+.rules-mode-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1.8px solid var(--ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.rules-mode-ico--caganer { background: var(--saffron-soft); }
+.rules-mode-ico--tio { background: #FFE2DC; }
+.rules-mode-ico--coartada { background: #E3EEFF; }
+.rules-mode-ico--rauxa { background: #F5E1EE; }
+
+.rules-mode-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.rules-mode-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.rules-mode-top strong {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.rules-mode-tag {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--card-warm);
+  border: 1.4px solid rgba(22, 18, 26, 0.28);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.rules-mode-copy p {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.36;
+  color: var(--ink-soft);
+}
+
+.rules-mode-copy p strong {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.rules-footer {
+  padding: 11px 15px 14px;
+  background: var(--card);
+  border-top: 1.8px dashed rgba(22, 18, 26, 0.22);
+  flex-shrink: 0;
+}
+
 .rules-list {
   margin: 0;
   padding-left: 18px;

@@ -946,31 +946,104 @@ class LaCollaApp {
   }
 
   openRulesDialog() {
+    const iconSlot = document.getElementById('rules-banner-icon');
+    if (iconSlot) iconSlot.innerHTML = getSpriteSvg('senyera', { size: 22 });
+
     this.rulesDialogBody.innerHTML = `
-      <div class="field-group">
-        <div class="section-kicker">${getSpriteSvg('flame', { size: 15 })} OBJECTIU</div>
-        <ul class="rules-list">
-          <li>Tots jugueu <strong>al mateix equip</strong> (2–6 amics).</li>
-          <li>Supereu les proves per fer pujar el <strong>Castell (fins a 10/10)</strong> abans de perdre les <strong>3 Barretines</strong>.</li>
-        </ul>
+      <div class="rules-section">
+        <div class="rules-pillars">
+          <div class="rules-pillar">
+            <span class="rules-pillar-ico">${getSpriteSvg('flame', { size: 18 })}</span>
+            <strong>Castell 10/10</strong>
+            <span>Pugeu pisos junts</span>
+          </div>
+          <div class="rules-pillar">
+            <span class="rules-pillar-ico">${getSpriteSvg('barretina', { size: 18 })}</span>
+            <strong>3 Barretines</strong>
+            <span>Vides de la colla</span>
+          </div>
+          <div class="rules-pillar">
+            <span class="rules-pillar-ico">${getSpriteSvg('qr', { size: 18 })}</span>
+            <strong>1 sol QR</strong>
+            <span>Sense comptes</span>
+          </div>
+        </div>
+        <p class="rules-intro">
+          Tots jugueu <strong>al mateix equip</strong>. Supereu les proves per coronar el Castell abans de perdre les 3 Barretines!
+        </p>
       </div>
 
-      <div class="field-group">
-        <div class="section-kicker">${getSpriteSvg('qr', { size: 15 })} CONNEXIÓ EN 1 SOL QR</div>
-        <ul class="rules-list">
-          <li><strong>1.</strong> Algú prem <strong>Crear Sala</strong> i ensenya el QR.</li>
-          <li><strong>2.</strong> La resta apunta amb la <strong>càmera del mòbil</strong> i obre l’enllaç. Ja sou dins!</li>
-        </ul>
+      <div class="rules-section">
+        <div class="rules-sec-head">
+          <span class="rules-sec-title">Com connectar-se</span>
+        </div>
+        <div class="rules-steps-grid">
+          <div class="rules-step-card">
+            <span class="rules-step-num">01</span>
+            <div>
+              <strong>Crea la sala</strong>
+              <p>Algú prem <em>Crear Sala</em> (o obre la TV) i ensenya el QR.</p>
+            </div>
+          </div>
+          <div class="rules-step-card">
+            <span class="rules-step-num">02</span>
+            <div>
+              <strong>Escaneja i juga</strong>
+              <p>La resta apunta amb la càmera del mòbil i entra a l’instant.</p>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div class="field-group">
-        <div class="section-kicker">${getSpriteSvg('spark', { size: 15 })} LES 4 PROVES</div>
-        <ul class="rules-list">
-          <li><strong>Caganer:</strong> Pista secreta (0–100) i la colla clava l’agulla al dial.</li>
-          <li><strong>Caga Tió:</strong> Crideu ordres creuades i premeu <strong>PINYA!</strong> alhora.</li>
-          <li><strong>Coartada:</strong> Pistes secretes diferents → teniu 65s per quadrar una història i coincidir a l’interrogatori.</li>
-          <li><strong>Rauxa:</strong> Endevineu què faria l’amic al <em>Foc</em>.</li>
-        </ul>
+      <div class="rules-section">
+        <div class="rules-sec-head">
+          <span class="rules-sec-title">Les 4 proves</span>
+        </div>
+        <div class="rules-modes-list">
+          <div class="rules-mode-card">
+            <span class="rules-mode-ico rules-mode-ico--caganer">${getSpriteSvg('caganer', { size: 21 })}</span>
+            <div class="rules-mode-copy">
+              <div class="rules-mode-top">
+                <strong>El Caganer</strong>
+                <span class="rules-mode-tag">0–100</span>
+              </div>
+              <p>Un jugador veu la diana secreta i dona una pista; la colla clava l’agulla al dial.</p>
+            </div>
+          </div>
+
+          <div class="rules-mode-card">
+            <span class="rules-mode-ico rules-mode-ico--tio">${getSpriteSvg('tio', { size: 21 })}</span>
+            <div class="rules-mode-copy">
+              <div class="rules-mode-top">
+                <strong>Caga Tió! Blitz</strong>
+                <span class="rules-mode-tag">42s</span>
+              </div>
+              <p>Crideu ordres creuades pels mòbils dels altres i aguanteu la <strong>PINYA!</strong> alhora.</p>
+            </div>
+          </div>
+
+          <div class="rules-mode-card">
+            <span class="rules-mode-ico rules-mode-ico--coartada">${getSpriteSvg('coartada', { size: 21 })}</span>
+            <div class="rules-mode-copy">
+              <div class="rules-mode-top">
+                <strong>Coartada</strong>
+                <span class="rules-mode-tag">65s</span>
+              </div>
+              <p>Pistes secretes diferents a cada mòbil: quadreu UNA història i coincidiu a l’interrogatori.</p>
+            </div>
+          </div>
+
+          <div class="rules-mode-card">
+            <span class="rules-mode-ico rules-mode-ico--rauxa">${getSpriteSvg('rauxa', { size: 21 })}</span>
+            <div class="rules-mode-copy">
+              <div class="rules-mode-top">
+                <strong>Veritat o Rauxa</strong>
+                <span class="rules-mode-tag">AL FOC</span>
+              </div>
+              <p>Un amic tria en secret què faria de veritat i la colla intenta endevinar-ho.</p>
+            </div>
+          </div>
+        </div>
       </div>
     `;
     this.rulesDialog.showModal();
@@ -1156,6 +1229,8 @@ class LaCollaApp {
       </button>
     `).join('');
 
+    const currentSpiceObj = SPICE_LEVELS.find((s) => s.id === this.spice) || SPICE_LEVELS[1];
+
     this.root.innerHTML = `
       <section class="panel">
         <div class="field-group">
@@ -1169,7 +1244,10 @@ class LaCollaApp {
         </div>
 
         <div class="field-group">
-          <span class="field-label">Rauxa</span>
+          <div class="field-label-row">
+            <span class="field-label">Nivell de rauxa</span>
+            <span class="field-hint" id="spice-tagline">${escapeHtml(t(currentSpiceObj.tagline, 'ca'))}</span>
+          </div>
           <div class="spice-grid">${spiceHtml}</div>
         </div>
 
@@ -1190,7 +1268,7 @@ class LaCollaApp {
         ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
           <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
         ` : ''}
-        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v17</span>
+        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v18</span>
       </div>
     `;
 
@@ -1210,12 +1288,15 @@ class LaCollaApp {
     });
 
     const spiceBtns = this.root.querySelectorAll('[data-spice]');
+    const spiceTaglineEl = this.root.querySelector('#spice-tagline');
     spiceBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         sound.playTap();
         this.spice = btn.dataset.spice;
         this.persistProfile();
         spiceBtns.forEach((b) => b.classList.toggle('selected', b === btn));
+        const spObj = SPICE_LEVELS.find((s) => s.id === this.spice);
+        if (spiceTaglineEl && spObj) spiceTaglineEl.textContent = t(spObj.tagline, 'ca');
       });
     });
 

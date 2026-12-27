@@ -17,7 +17,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./styles.css?v=17">
+  <link rel="stylesheet" href="./styles.css?v=18">
 </head>
 <body>
   <div class="senyera-bar" aria-hidden="true"></div>
@@ -95,16 +95,22 @@
   </dialog>
 
   <!-- Diàleg modal natiu: Normes del joc i connexió QR -->
-  <dialog id="rules-dialog" closedby="any" aria-labelledby="rules-dialog-title">
-    <div class="dialog-inner">
-      <div class="dialog-header">
-        <h1 id="rules-dialog-title">Com s’hi juga</h1>
+  <dialog id="rules-dialog" class="rules-dialog" closedby="any" aria-labelledby="rules-dialog-title">
+    <div class="rules-dialog-shell">
+      <div class="rules-banner">
+        <div class="card-banner-left">
+          <span class="card-medallion" id="rules-banner-icon"></span>
+          <div>
+            <h1 id="rules-dialog-title" class="rules-banner-title">Com s’hi juga</h1>
+            <div class="rules-banner-sub">Festa Major · 2–6 amics</div>
+          </div>
+        </div>
         <form method="dialog">
           <button type="submit" value="close" class="icon-pill icon-pill-sq" aria-label="Tancar">✕</button>
         </form>
       </div>
-      <div id="rules-dialog-body"></div>
-      <form method="dialog">
+      <div id="rules-dialog-body" class="rules-scroll"></div>
+      <form method="dialog" class="rules-footer">
         <button type="submit" value="ok" class="btn btn-primary btn-full" autofocus>Som-hi!</button>
       </form>
     </div>
@@ -117,6 +123,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=17"></script>
+  <script type="module" src="./js/app.js?v=18"></script>
 </body>
 </html>

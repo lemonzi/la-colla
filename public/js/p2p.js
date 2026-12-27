@@ -145,7 +145,7 @@ export class CollaNetwork {
     const mqttUp = this.mqttConns.filter((c) => c?.connected).length;
     const peerUp = Boolean(this.peer?.open);
     const dcUp = Boolean(this.guestDataConn?.open);
-    return `v17 · relay:${mqttUp}/${this.mqttConns.length} · p2p:${dcUp ? 'dc' : (peerUp ? 'sig' : 'no')}`;
+    return `v18 · relay:${mqttUp}/${this.mqttConns.length} · p2p:${dcUp ? 'dc' : (peerUp ? 'sig' : 'no')}`;
   }
 
   reset() {

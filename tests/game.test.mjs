@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CAGANER_SPECTRUMS,
+  COARTADA_CASES,
+  RAUXA_DILEMMAS,
+  TIO_CONTROLS
+} from '../public/js/content.js';
+import {
+  COARTADA_PREP_MS,
+  TIO_BLITZ_MS,
   addPlayer,
   applyPlayerAction,
   buildPlayerView,
+  buildRoundQueue,
   buildTvView,
   createInitialState,
-  redeemDevilPact,
   removeOrMarkOffline,
   replacePlayerId,
   startGame,
-  startNextRound
+  startNextRound,
+  tickHostTimers
 } from '../public/js/game-engine.js';
 import {
   MqttPacketParser,
@@ -97,7 +106,7 @@ test('replacePlayerId re-keys provisional peers without creating ghost duplicate
     hostPlayer: { id: 'host1', name: 'Jordi', avatar: 'diable' },
     playStyle: 'p2p'
   });
-  addPlayer(state, { id: 'peer_tmp', name: 'Amic', avatar: 'caganer' });
+  addPlayer(state, { id: 'peer_tmp', name: 'Amic', avatar: 'gegant' });
   assert.equal(state.players.length, 2);
 
   replacePlayerId(state, 'peer_tmp', { id: 'p_real', name: 'Mireia', avatar: 'iaia' });
@@ -111,14 +120,28 @@ test('sdp-codec rejects invalid QR payloads cleanly', () => {
   assert.throws(() => unpackSignal(''), /està buit/);
 });
 
-test('Mode 1 (El Caganer Amagat) enforces secrecy and awards bullseye tiers', () => {
+test('Mode 1 (El Caganer Amagat) randomizes Round 1 clue-giver, enforces secrecy, and awards bullseye tiers', () => {
+  const picked = new Set();
+  for (const seed of [0.05, 0.45, 0.92]) {
+    const st = createInitialState({
+      roomCode: 'RND-1',
+      hostPlayer: { id: 'p1', name: 'Jordi', avatar: 'diable' },
+      playStyle: 'p2p'
+    });
+    addPlayer(st, { id: 'p2', name: 'Laia', avatar: 'gegant' });
+    addPlayer(st, { id: 'p3', name: 'Marc', avatar: 'graller' });
+    startGame(st, { forceMode: 'caganer' }, () => seed);
+    picked.add(st.round.clueGiverId);
+  }
+  assert.ok(picked.size >= 2, `Expected random Round 1 clue-givers across seeds, got ${[...picked]}`);
+
   const state = createInitialState({
     roomCode: 'FOC-11',
     hostPlayer: { id: 'p1', name: 'Jordi', avatar: 'diable' },
     playStyle: 'p2p'
   });
-  addPlayer(state, { id: 'p2', name: 'Laia', avatar: 'caganer' });
-  addPlayer(state, { id: 'p3', name: 'Marc', avatar: 'tio' });
+  addPlayer(state, { id: 'p2', name: 'Laia', avatar: 'gegant' });
+  addPlayer(state, { id: 'p3', name: 'Marc', avatar: 'graller' });
 
   startGame(state, { forceMode: 'caganer' }, () => 0.5);
   assert.equal(state.round.mode, 'caganer');
@@ -132,7 +155,7 @@ test('Mode 1 (El Caganer Amagat) enforces secrecy and awards bullseye tiers', ()
   assert.equal(otherView.round.secretTarget, null, 'Secret target must never leak to guessers');
 
   const target = giverView.round.secretTarget;
-  applyPlayerAction(state, giverId, { type: 'CAGANER_CLUE', clue: 'Putting ketchup on calçots' });
+  applyPlayerAction(state, giverId, { type: 'CAGANER_CLUE', clue: 'Posar quètxup als calçots' });
   assert.equal(state.round.subPhase, 'guess');
 
   for (const p of state.players) {
@@ -146,7 +169,7 @@ test('Mode 1 (El Caganer Amagat) enforces secrecy and awards bullseye tiers', ()
   assert.equal(state.castellTier, 3);
 });
 
-test('Mode 2 (Coartada de Festa Major) passes on synchronized crew consensus', () => {
+test('Mode 2 (Coartada de Festa Major) pauses in briefing until started, gives 65s prep, and passes on consensus', () => {
   const state = createInitialState({
     roomCode: 'DRAC-22',
     hostPlayer: { id: 'p1', name: 'Jordi', avatar: 'diable' },
@@ -154,6 +177,15 @@ test('Mode 2 (Coartada de Festa Major) passes on synchronized crew consensus', (
   });
   addPlayer(state, { id: 'p2', name: 'Clara', avatar: 'iaia' });
   startGame(state, { forceMode: 'coartada' }, () => 0.1);
+
+  assert.equal(state.round.subPhase, 'briefing');
+  assert.equal(state.round.prepEndsAt, null);
+  assert.equal(tickHostTimers(state, Date.now() + 999999), false, 'Timer must stay paused during briefing');
+  assert.equal(buildPlayerView(state, 'p1').round.myClues.length, 0, 'Clues stay hidden during briefing');
+
+  applyPlayerAction(state, 'p1', { type: 'ROUND_START_TIMER' });
+  assert.equal(state.round.subPhase, 'prep');
+  assert.ok(state.round.prepEndsAt >= Date.now() + COARTADA_PREP_MS - 1000);
 
   const v1 = buildPlayerView(state, 'p1');
   const v2 = buildPlayerView(state, 'p2');
@@ -173,10 +205,10 @@ test('Mode 2 (Coartada de Festa Major) passes on synchronized crew consensus', (
   assert.equal(state.lastResult.deltaTier, 2);
 });
 
-test('Mode 3 (Caga Tió! Blitz) completes cross-phone orders and synchronized Pinya holds', () => {
+test('Mode 3 (Caga Tió! Blitz) pauses in briefing until started, then completes cross-phone orders & Pinya holds', () => {
   const state = createInitialState({
     roomCode: 'TIO-77',
-    hostPlayer: { id: 'p1', name: 'Pol', avatar: 'tio' },
+    hostPlayer: { id: 'p1', name: 'Pol', avatar: 'graller' },
     playStyle: 'p2p'
   });
   addPlayer(state, { id: 'p2', name: 'Berta', avatar: 'porro' });
@@ -184,7 +216,14 @@ test('Mode 3 (Caga Tió! Blitz) completes cross-phone orders and synchronized Pi
 
   const r = state.round;
   assert.equal(r.mode, 'tio');
-  // Execute the order shown on p1's phone (which targets p2's board!)
+  assert.equal(r.subPhase, 'briefing');
+  assert.equal(r.endsAt, null);
+  assert.equal(tickHostTimers(state, Date.now() + 999999), false, 'Blitz timer must stay paused during briefing');
+
+  applyPlayerAction(state, 'p1', { type: 'ROUND_START_TIMER' });
+  assert.equal(r.subPhase, 'blitz');
+  assert.ok(r.endsAt >= Date.now() + TIO_BLITZ_MS - 1000);
+
   const ord1 = r.orders.p1;
   assert.equal(ord1.targetOwnerId, 'p2');
   applyPlayerAction(state, 'p2', {
@@ -194,7 +233,6 @@ test('Mode 3 (Caga Tió! Blitz) completes cross-phone orders and synchronized Pi
   });
   assert.equal(r.completed, 1);
 
-  // Trigger a Pinya sync event and hold on both phones
   r.pinyaEvent = { active: true, expiresAt: Date.now() + 5000, holders: {} };
   applyPlayerAction(state, 'p1', { type: 'TIO_PINYA_HOLD', holding: true });
   assert.equal(r.pinyaEvent.active, true);
@@ -203,48 +241,56 @@ test('Mode 3 (Caga Tió! Blitz) completes cross-phone orders and synchronized Pi
   assert.equal(r.completed, 3);
 });
 
-test('Mode 4 (Veritat o Rauxa) + Pacte del Diable redemption restores Barretina', () => {
+test('Mode 4 (Veritat o Rauxa) resolves cleanly without Pacte del Diable', () => {
   const state = createInitialState({
     roomCode: 'RAUXA-99',
     hostPlayer: { id: 'p1', name: 'Arnau', avatar: 'drac' },
     playStyle: 'p2p'
   });
   addPlayer(state, { id: 'p2', name: 'Mireia', avatar: 'calcot' });
-  startGame(state, { forceMode: 'rauxa' }, () => 0.4);
+  startGame(state, { forceMode: 'rauxa', totalRounds: 2 }, () => 0.4);
 
   const hotId = state.round.hotSeatId;
   const guesserId = state.players.find((p) => p.id !== hotId).id;
 
   applyPlayerAction(state, hotId, { type: 'RAUXA_HOTSEAT', optionIndex: 2 });
-  // Intentionally miss to trigger Pacte del Diable!
   applyPlayerAction(state, guesserId, { type: 'RAUXA_PREDICT', optionIndex: 0 });
 
   assert.equal(state.phase, 'round_result');
   assert.equal(state.lastResult.success, false);
   assert.equal(state.barretines, 2);
-  assert.ok(state.lastResult.pact);
-
-  redeemDevilPact(state);
-  assert.equal(state.barretines, 3);
-  assert.equal(state.pactUsedThisRound, true);
+  assert.equal(state.lastResult.pact, undefined, 'Pacte del Diable should be removed');
 
   startNextRound(state);
   assert.equal(state.phase, 'playing');
   assert.equal(state.roundIndex, 2);
 });
 
-test('Multi-select allowedModes cycles strictly through chosen party modes', () => {
+test('Default match has 4 unique rounds and configurable caganerRounds repeats Caganer first', () => {
+  assert.deepEqual(buildRoundQueue(['caganer', 'tio', 'coartada', 'rauxa'], 1), ['caganer', 'tio', 'coartada', 'rauxa']);
+  assert.deepEqual(buildRoundQueue(['caganer', 'tio', 'coartada', 'rauxa'], 3), ['caganer', 'caganer', 'caganer', 'tio', 'coartada', 'rauxa']);
+
   const state = createInitialState({
     roomCode: 'MIX-42',
     hostPlayer: { id: 'p1', name: 'Quim', avatar: 'gegant' },
     playStyle: 'solo'
   });
-  startGame(state, { allowedModes: ['caganer', 'rauxa'], totalRounds: 4 });
+  startGame(state, { allowedModes: ['caganer', 'rauxa'], caganerRounds: 2 });
+  assert.equal(state.totalRounds, 3);
+  assert.equal(state.round.mode, 'caganer');
+  startNextRound(state);
   assert.equal(state.round.mode, 'caganer');
   startNextRound(state);
   assert.equal(state.round.mode, 'rauxa');
   startNextRound(state);
-  assert.equal(state.round.mode, 'caganer');
+  assert.equal(state.phase, 'game_over');
+});
+
+test('Expanded Catalan content database contains rich randomized prompts', () => {
+  assert.ok(CAGANER_SPECTRUMS.length >= 20);
+  assert.ok(COARTADA_CASES.length >= 8);
+  assert.ok(TIO_CONTROLS.length >= 20);
+  assert.ok(RAUXA_DILEMMAS.length >= 16);
 });
 
 test('Mode TV buildTvView never leaks secret targets, private clues, phone boards, or hot-seat choices', () => {
@@ -281,7 +327,7 @@ test('Mode TV buildTvView never leaks secret targets, private clues, phone board
   addPlayer(state, { id: 'p2', name: 'Marc', avatar: 'gegant' });
 
   // Caganer: secretTarget must NEVER appear on TV!
-  startGame(state, { forceMode: 'caganer' }, () => 0.3);
+  startGame(state, { forceMode: 'caganer', totalRounds: 4 }, () => 0.3);
   const tvCag = buildTvView(state);
   assert.equal(tvCag.isTv, true);
   assert.equal('secretTarget' in tvCag.round, false);

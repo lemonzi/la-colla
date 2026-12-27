@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LA COLLA — Barcelona Festa Major Risograph Poster Design System
+   LA COLLA — Barcelona Festa Major Risograph Poster Design System (v16)
    Warm cotton paper stock + jet-black print ink + vivid Catalan riso inks
    ========================================================================== */
 
@@ -29,6 +29,8 @@
   --font-display: 'Bricolage Grotesque', 'Arial Black', 'Trebuchet MS', system-ui, sans-serif;
   --font-body: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'Space Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --spring-ease: linear(0, 0.34 16%, 0.82 36%, 1.06 58%, 0.99 82%, 1);
 }
 
 *, *::before, *::after {
@@ -46,10 +48,11 @@ html, body {
   min-height: 100dvh;
   background-color: var(--paper-bg);
   background-image:
-    radial-gradient(rgba(22, 18, 26, 0.045) 1px, transparent 0),
-    radial-gradient(circle at 85% 8%, rgba(245, 183, 0, 0.22), transparent 36%),
-    radial-gradient(circle at 12% 92%, rgba(224, 58, 43, 0.12), transparent 38%);
-  background-size: 14px 14px, 100% 100%, 100% 100%;
+    radial-gradient(rgba(22, 18, 26, 0.05) 1px, transparent 0),
+    radial-gradient(circle at 86% 6%, rgba(245, 183, 0, 0.26), transparent 36%),
+    radial-gradient(circle at 10% 94%, rgba(224, 58, 43, 0.14), transparent 40%),
+    radial-gradient(circle at 50% 45%, rgba(255, 251, 242, 0.32), transparent 62%);
+  background-size: 13px 13px, 100% 100%, 100% 100%, 100% 100%;
   color: var(--ink);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
@@ -112,7 +115,7 @@ html, body {
   border-radius: 12px;
   background: var(--vermilion);
   border: var(--border-w) solid var(--ink);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-sm), inset 0 2px 0 rgba(255, 255, 255, 0.22);
   display: grid;
   place-items: center;
   color: var(--card);
@@ -122,7 +125,7 @@ html, body {
 .brand-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.55rem;
+  font-size: 1.58rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -153,7 +156,7 @@ html, body {
   justify-content: center;
   gap: 5px;
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+  transition: transform 0.1s ease-out, box-shadow 0.1s ease-out, background-color 0.12s ease;
 }
 
 .icon-pill-sq {
@@ -180,60 +183,56 @@ select:focus-visible {
 }
 
 /* ==========================================================================
-   LIVE FESTA STAGE (Shown ONLY during active gameplay!)
+   LIVE FESTA STAGE — Docked Clean HUD + Unobstructed Barcelona Panorama
    ========================================================================== */
 
 .stage-card {
-  position: relative;
   border-radius: var(--radius);
   overflow: hidden;
   border: var(--border-w) solid var(--ink);
   box-shadow: var(--shadow-md);
-  background: #1C1A30;
+  background: #121E3D;
+  display: flex;
+  flex-direction: column;
 }
 
 .stage-card[hidden] {
   display: none;
 }
 
-#festa-canvas {
-  display: block;
-  width: 100%;
-  height: 128px;
-}
-
-.stage-hud {
-  position: absolute;
-  inset: 8px 8px auto 8px;
+.stage-hud-bar {
+  background: var(--card);
+  border-bottom: 2.5px solid var(--ink);
+  padding: 6px 11px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  pointer-events: none;
+  justify-content: space-between;
   gap: 6px;
 }
 
-.hud-pill {
-  background: var(--card);
-  color: var(--ink);
-  border: 2px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-  border-radius: 999px;
-  padding: 2px 9px;
-  font-size: 0.68rem;
+.hud-stat {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hud-stat strong {
+  color: var(--vermilion);
+  font-weight: 800;
+  font-size: 0.82rem;
+}
+
+.hud-lives-wrap {
+  background: var(--card-warm);
+  border: 1.8px solid var(--ink);
+  border-radius: 999px;
+  padding: 2px 8px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-}
-
-.hud-pill strong {
-  color: var(--vermilion);
-  font-weight: 900;
-}
-
-.hud-lives-pill {
-  padding: 2px 8px;
 }
 
 .lives-row {
@@ -247,25 +246,39 @@ select:focus-visible {
 }
 
 .life-cap.lost {
-  opacity: 0.22;
+  opacity: 0.2;
   filter: grayscale(1);
+}
+
+.stage-canvas-wrap {
+  position: relative;
+  width: 100%;
+  background: #121E3D;
+}
+
+#festa-canvas {
+  display: block;
+  width: 100%;
+  height: 114px;
 }
 
 .stage-footer-bar {
   position: absolute;
-  inset: auto 10px 5px 10px;
+  inset: auto 9px 2px 9px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   pointer-events: none;
-  font-size: 0.68rem;
-  font-weight: 800;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   color: var(--card);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 1px 2px rgba(22, 18, 26, 0.9);
 }
 
 /* ==========================================================================
-   POSTER CARDS & TICKET PASS (Single crisp layer — NO nested boxes!)
+   POSTER CARDS, FRAMED MODE BANNERS & TICKET PASS
    ========================================================================== */
 
 .panel {
@@ -279,12 +292,129 @@ select:focus-visible {
   gap: 13px;
 }
 
-.panel-accent {
-  background: var(--saffron-soft);
+.panel-framed {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
 }
 
-.panel-noir {
-  background: #FBF4DF;
+.panel-body {
+  padding: 14px 15px 16px;
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card-banner {
+  padding: 11px 14px;
+  border-bottom: var(--border-w) solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card-banner--caganer {
+  background: var(--saffron);
+  color: var(--ink);
+}
+
+.card-banner--coartada {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.card-banner--tio {
+  background: var(--vermilion);
+  color: #FFFFFF;
+}
+
+.card-banner--rauxa {
+  background: var(--plum);
+  color: #FFFFFF;
+}
+
+.card-banner--win {
+  background: var(--pine);
+  color: #FFFFFF;
+}
+
+.card-banner--fail {
+  background: var(--vermilion);
+  color: #FFFFFF;
+}
+
+.card-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.card-medallion {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--ink);
+}
+
+.card-medallion--lg {
+  width: 46px;
+  height: 46px;
+}
+
+.card-banner-title {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.card-banner-sub {
+  font-size: 0.74rem;
+  font-weight: 700;
+  opacity: 0.85;
+  margin-top: 1px;
+}
+
+.card-pill {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-pill--ink {
+  background: var(--ink);
+  color: var(--saffron);
+}
+
+.card-pill--saffron {
+  background: var(--saffron);
+  color: var(--ink);
+}
+
+.card-pill--timer {
+  background: var(--saffron);
+  color: var(--ink);
+  font-size: 0.86rem;
+  padding: 4px 11px;
 }
 
 /* Perforated Festa Major Ticket Card for Lobby */
@@ -313,13 +443,13 @@ select:focus-visible {
   height: 20px;
   display: flex;
   align-items: center;
-  background: var(--card);
+  background: linear-gradient(to bottom, var(--card) 50%, var(--card-warm) 50%);
 }
 
 .ticket-tear::before {
   content: '';
   width: 100%;
-  border-top: 2px dashed rgba(22, 18, 26, 0.28);
+  border-top: 2px dashed rgba(22, 18, 26, 0.3);
 }
 
 .ticket-notch-l,
@@ -347,7 +477,7 @@ select:focus-visible {
 
 .section-kicker {
   font-family: var(--font-display);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -360,7 +490,7 @@ select:focus-visible {
 h2.panel-heading {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.38rem;
+  font-size: 1.32rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.18;
@@ -369,7 +499,7 @@ h2.panel-heading {
 
 p.muted {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   font-weight: 500;
   line-height: 1.45;
   color: var(--ink-soft);
@@ -386,7 +516,7 @@ p.muted {
 }
 
 .field-label {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.09em;
@@ -402,9 +532,20 @@ p.muted {
   background: #FFFFFF;
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 700;
   box-shadow: inset 2px 2px 0 rgba(22, 18, 26, 0.06);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.text-input::placeholder {
+  color: rgba(89, 79, 94, 0.58);
+  font-weight: 600;
+}
+
+.text-input:focus {
+  border-color: var(--cobalt);
+  box-shadow: 0 0 0 3px rgba(25, 87, 166, 0.16);
 }
 
 .avatar-grid {
@@ -420,24 +561,31 @@ p.muted {
   gap: 5px;
   padding: 8px 4px;
   border-radius: 14px;
-  border: 2px solid rgba(22, 18, 26, 0.16);
+  border: 2px solid rgba(22, 18, 26, 0.14);
   background: var(--card-warm);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: 0.72rem;
   font-weight: 800;
   cursor: pointer;
-  transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.1s ease;
+  transition: transform 0.14s ease-out, border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .avatar-btn {
+    transition-timing-function: var(--spring-ease);
+  }
 }
 
 .avatar-btn .sticker-circle {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   border: 2px solid var(--ink);
   background: var(--card);
+  transition: background-color 0.12s ease;
 }
 
 .avatar-btn.selected {
@@ -445,6 +593,10 @@ p.muted {
   background: var(--saffron-soft);
   box-shadow: var(--shadow-sm);
   transform: translate(-1px, -1px);
+}
+
+.avatar-btn.selected .sticker-circle {
+  background: color-mix(in srgb, var(--av-color, var(--saffron)) 22%, #FFFFFF);
 }
 
 .spice-grid {
@@ -468,7 +620,7 @@ p.muted {
   font-weight: 800;
   text-align: center;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .spice-btn:last-child {
@@ -495,7 +647,7 @@ p.muted {
   padding: 11px 15px;
   border-radius: 13px;
   border: var(--border-w) solid var(--ink);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-sm), inset 0 2px 0 rgba(255, 255, 255, 0.22);
   font-family: var(--font-display);
   font-size: 0.98rem;
   font-weight: 800;
@@ -505,7 +657,7 @@ p.muted {
   justify-content: center;
   gap: 8px;
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+  transition: transform 0.1s ease-out, box-shadow 0.1s ease-out, filter 0.12s ease;
   text-decoration: none;
 }
 
@@ -515,7 +667,7 @@ p.muted {
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -538,6 +690,7 @@ p.muted {
 .btn-ghost {
   background: var(--card);
   color: var(--ink);
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-full {
@@ -554,7 +707,7 @@ p.muted {
 }
 
 /* ==========================================================================
-   LOBBY TICKET QR, ROSTER & MULTI-SELECT MODE STAMPS
+   LOBBY TICKET QR, ROSTER, MODE STAMPS & CAGANER ROUNDS STEPPER
    ========================================================================== */
 
 .qr-stage-top {
@@ -581,6 +734,7 @@ p.muted {
   background: #FFFFFF;
   border-radius: 12px;
   border: 2px solid var(--ink);
+  box-shadow: var(--shadow-sm);
 }
 
 .qr-canvas-wrap canvas {
@@ -637,6 +791,7 @@ p.muted {
   background: var(--pine);
   border: 1.5px solid var(--ink);
   display: inline-block;
+  flex-shrink: 0;
 }
 
 .status-dot.warn {
@@ -664,7 +819,7 @@ p.muted {
   justify-content: space-between;
   gap: 6px;
   cursor: pointer;
-  transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+  transition: transform 0.08s ease, border-color 0.12s ease, background-color 0.12s ease;
 }
 
 .mode-pill .mode-pill-left {
@@ -698,6 +853,52 @@ p.muted {
   color: #FFFFFF;
 }
 
+.caganer-rounds-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1.8px solid rgba(22, 18, 26, 0.25);
+}
+
+.caganer-rounds-row[hidden] {
+  display: none;
+}
+
+.rounds-stepper {
+  display: inline-flex;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--card-warm);
+}
+
+.round-num-btn {
+  min-width: 34px;
+  height: 32px;
+  border: 0;
+  border-right: 1.8px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.round-num-btn:last-child {
+  border-right: 0;
+}
+
+.round-num-btn.selected {
+  background: var(--ink);
+  color: var(--saffron);
+}
+
 .lobby-foot-links {
   display: flex;
   justify-content: space-between;
@@ -723,42 +924,43 @@ p.muted {
 }
 
 /* ==========================================================================
-   IN-GAME INSTRUCTION STRIP & 4 GAME VISUAL IDENTITIES
+   IN-GAME EDITORIAL INSTRUCTION STRIP & PORRÓ PRECISION GAUGE
    ========================================================================== */
 
 .howto-strip {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 11px;
-  border-radius: 11px;
+  padding: 7px 10px;
+  border-radius: 9px;
   background: var(--card-warm);
-  border: 1.5px solid rgba(22, 18, 26, 0.22);
-  font-size: 0.81rem;
-  font-weight: 700;
-  line-height: 1.35;
+  border: 1.5px solid rgba(22, 18, 26, 0.14);
+  border-left: 4px solid var(--ink);
+  font-size: 0.79rem;
+  font-weight: 600;
+  line-height: 1.38;
   color: var(--ink);
 }
 
 .howto-strip .howto-badge {
   flex-shrink: 0;
-  font-family: var(--font-display);
-  font-size: 0.65rem;
-  font-weight: 800;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  padding: 2px 7px;
-  border-radius: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
   background: var(--ink);
   color: var(--saffron);
   margin-top: 1px;
 }
 
-/* Mode 1: Semicircular SVG Porró Gauge */
+/* Precision Wavelength-Style Porró Gauge */
 .gauge-wrap {
   position: relative;
   width: 100%;
-  max-width: 300px;
+  max-width: 312px;
   margin: 0 auto;
 }
 
@@ -769,33 +971,130 @@ p.muted {
   overflow: visible;
 }
 
-.gauge-readout {
-  text-align: center;
-  margin-top: -8px;
-  font-family: var(--font-display);
-  font-size: 1.35rem;
-  font-weight: 800;
-  color: var(--vermilion);
+.gauge-svg.gauge-interactive {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
-.spectrum-bar {
+.gauge-svg.gauge-interactive:active {
+  cursor: grabbing;
+}
+
+.gauge-readout-wrap {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 0.78rem;
+  justify-content: center;
+  margin-top: -4px;
+}
+
+.gauge-readout-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--card);
+  border: 2px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge-readout-pill strong {
+  color: var(--saffron);
+  font-size: 1.05rem;
+}
+
+.dial-stepper-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: -2px;
+}
+
+.dial-nudge-btn {
+  min-width: 40px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: var(--card-warm);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.1s ease;
+}
+
+.dial-nudge-btn:hover:not(:disabled) {
+  background: var(--saffron-soft);
+}
+
+.dial-nudge-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.dial-nudge-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Paired Two-Tone Spectrum Polarity Plates */
+.spectrum-plates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.spectrum-plate {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  border: 1.8px solid var(--ink);
+  font-size: 0.76rem;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.24;
 }
 
-.spectrum-left {
-  color: var(--cobalt);
-  max-width: 48%;
+.spectrum-plate--left {
+  background: #EEF5FF;
+  color: var(--cobalt-deep);
 }
 
-.spectrum-right {
-  color: var(--vermilion);
+.spectrum-plate--right {
+  background: #FFF0EC;
+  color: var(--vermilion-deep);
+  justify-content: flex-end;
   text-align: right;
-  max-width: 48%;
+}
+
+.spectrum-num {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1.5px solid var(--ink);
+}
+
+.spectrum-plate--left .spectrum-num {
+  background: var(--cobalt);
+  color: #FFFFFF;
+}
+
+.spectrum-plate--right .spectrum-num {
+  background: var(--vermilion);
+  color: #FFFFFF;
 }
 
 .clue-quote-box {
@@ -803,43 +1102,113 @@ p.muted {
   border: 2px solid var(--ink);
   box-shadow: var(--shadow-sm);
   border-radius: 13px;
-  padding: 10px 14px;
+  padding: 11px 14px;
   text-align: center;
   font-family: var(--font-display);
-  font-size: 1.24rem;
+  font-size: 1.22rem;
   font-weight: 800;
+  color: var(--ink);
+}
+
+/* Hidden-by-default Hint Toggle & Tactile Risograph Hint Tags */
+.hint-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hint-reveal-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.8px dashed rgba(22, 18, 26, 0.42);
+  background: var(--card-warm);
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: 0.77rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.hint-reveal-btn:hover {
+  background: var(--saffron-soft);
+  border-color: var(--ink);
   color: var(--ink);
 }
 
 .hint-chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
 }
 
+.hint-chips[hidden] {
+  display: none;
+}
+
 .hint-chip {
+  width: 100%;
+  text-align: left;
   background: var(--card-warm);
   color: var(--ink);
   border: 1.8px solid var(--ink);
-  border-radius: 999px;
-  padding: 6px 11px;
+  box-shadow: 2px 2px 0 rgba(22, 18, 26, 0.25);
+  border-radius: 11px;
+  padding: 8px 11px;
   font-family: var(--font-body);
-  font-size: 0.76rem;
+  font-size: 0.81rem;
   font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
+  transition: transform 0.08s ease, background-color 0.1s ease, box-shadow 0.08s ease;
+}
+
+.hint-chip .hint-plus {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1.6px solid var(--ink);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.hint-chip.picked {
+  background: var(--saffron-soft);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.hint-chip.picked .hint-plus {
+  background: var(--vermilion);
+  color: #FFFFFF;
 }
 
 .hint-chip:active {
-  background: var(--saffron);
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 var(--ink);
 }
 
-/* Accessible Range Slider (Modern Web Guidance compliant!) */
+/* Smooth Mobile-First Tactile Range Slider (Modern Web Guidance compliant!) */
+.porro-slider-wrap {
+  padding: 2px 4px;
+}
+
 input[type="range"].porro-slider {
-  --slider-track-size: 0.85rem;
-  --slider-thumb-size: 1.95rem;
+  --slider-track-size: 1rem;
+  --slider-thumb-size: 2.3rem;
   --slider-track-radius: 999px;
   --slider-thumb-radius: 50%;
-  --slider-track-color: #E5D9BF;
+  --slider-track-color: #E8DEC7;
   --slider-fill-color: #E03A2B;
   --slider-thumb-color: #F5B700;
   --slider-direction: to right;
@@ -849,13 +1218,21 @@ input[type="range"].porro-slider {
   --slider-progress: calc(progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%);
 
   appearance: none;
+  -webkit-appearance: none;
   inline-size: 100%;
-  block-size: 2.75rem;
+  block-size: 3.25rem;
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
+  touch-action: pan-x;
+}
+
+input[type="range"].porro-slider.porro-slider--compact {
+  --slider-track-size: 0.82rem;
+  --slider-thumb-size: 1.85rem;
+  block-size: 2.5rem;
 }
 
 @supports not (opacity: progress(1, 0, 100)) {
@@ -870,12 +1247,14 @@ input[type="range"].porro-slider {
 input[type="range"].porro-slider::-webkit-slider-runnable-track {
   block-size: var(--slider-track-size);
   border-radius: var(--slider-track-radius);
-  border: 2px solid var(--ink);
+  border: 2.2px solid var(--ink);
   background: linear-gradient(
     var(--slider-direction),
-    var(--slider-fill-color) var(--slider-progress),
-    var(--slider-track-color) var(--slider-progress)
+    var(--cobalt) 0%,
+    var(--saffron) 50%,
+    var(--vermilion) 100%
   );
+  box-shadow: inset 0 2px 3px rgba(22, 18, 26, 0.16);
 }
 
 input[type="range"].porro-slider::-webkit-slider-thumb {
@@ -883,32 +1262,32 @@ input[type="range"].porro-slider::-webkit-slider-thumb {
   appearance: none;
   inline-size: var(--slider-thumb-size);
   block-size: var(--slider-thumb-size);
-  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2 - 2px);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2 - 2.2px);
   border-radius: var(--slider-thumb-radius);
-  border: 2.5px solid var(--ink);
-  background: var(--slider-thumb-color);
-  box-shadow: 2px 2px 0 var(--ink);
+  border: 3px solid var(--ink);
+  background: radial-gradient(circle at 38% 35%, #FFFBF2 0%, var(--slider-thumb-color) 62%);
+  box-shadow: 0 3px 0 var(--ink);
 }
 
 input[type="range"].porro-slider::-moz-range-track {
   block-size: var(--slider-track-size);
   border-radius: var(--slider-track-radius);
-  border: 2px solid var(--ink);
-  background: var(--slider-track-color);
-}
-
-input[type="range"].porro-slider::-moz-range-progress {
-  block-size: var(--slider-track-size);
-  border-radius: var(--slider-track-radius);
-  background: var(--slider-fill-color);
+  border: 2.2px solid var(--ink);
+  background: linear-gradient(
+    var(--slider-direction),
+    var(--cobalt) 0%,
+    var(--saffron) 50%,
+    var(--vermilion) 100%
+  );
 }
 
 input[type="range"].porro-slider::-moz-range-thumb {
   inline-size: var(--slider-thumb-size);
   block-size: var(--slider-thumb-size);
   border-radius: var(--slider-thumb-radius);
-  border: 2.5px solid var(--ink);
-  background: var(--slider-thumb-color);
+  border: 3px solid var(--ink);
+  background: radial-gradient(circle at 38% 35%, #FFFBF2 0%, var(--slider-thumb-color) 62%);
+  box-shadow: 0 3px 0 var(--ink);
 }
 
 input[type="range"].porro-slider:focus-visible {
@@ -916,34 +1295,34 @@ input[type="range"].porro-slider:focus-visible {
   outline-offset: 4px;
 }
 
-/* Tactile risograph pill toggle switch (works across Chrome, Firefox & Safari) */
+/* Tactile risograph pill toggle switch */
 input[type="checkbox"][switch] {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
   margin: 0;
   cursor: pointer;
-  inline-size: 52px;
-  block-size: 28px;
+  inline-size: 54px;
+  block-size: 30px;
   border-radius: 999px;
   border: 2px solid var(--ink);
   background: var(--card);
   box-shadow: inset 1.5px 1.5px 0 rgba(22, 18, 26, 0.1);
   flex-shrink: 0;
-  transition: background 0.16s ease;
+  transition: background-color 0.16s ease;
 }
 
 input[type="checkbox"][switch]::after {
   content: '';
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 3px;
+  left: 3px;
   width: 20px;
   height: 20px;
   border-radius: 50%;
   background: var(--saffron);
   border: 2px solid var(--ink);
-  transition: transform 0.16s ease, background 0.16s ease;
+  transition: transform 0.16s ease, background-color 0.16s ease;
 }
 
 input[type="checkbox"][switch]:checked {
@@ -955,12 +1334,10 @@ input[type="checkbox"][switch]:checked::after {
   background: #FFFFFF;
 }
 
-input[type="checkbox"][switch]:focus-visible {
-  outline: 3px solid var(--cobalt);
-  outline-offset: 3px;
-}
+/* ==========================================================================
+   MODE 2: CATALAN PULP GAZETTE (COARTADA)
+   ========================================================================== */
 
-/* Mode 2: Catalan Pulp Tabloid Newspaper */
 .newspaper-banner {
   background: #FFFDF6;
   color: var(--ink);
@@ -1008,22 +1385,29 @@ input[type="checkbox"][switch]:focus-visible {
   position: relative;
   background: var(--saffron-soft);
   border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 rgba(22, 18, 26, 0.25);
   border-radius: 11px;
-  padding: 9px 12px 9px 14px;
-  font-size: 0.87rem;
+  padding: 9px 11px;
+  font-size: 0.86rem;
   font-weight: 700;
   color: var(--ink);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.35;
 }
 
-.intel-slip::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  border-radius: 8px 0 0 8px;
+.intel-tag {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
   background: var(--vermilion);
+  color: #FFFFFF;
+  border: 1.5px solid var(--ink);
+  margin-top: 1px;
 }
 
 .progress-dots {
@@ -1033,8 +1417,8 @@ input[type="checkbox"][switch]:focus-visible {
 }
 
 .progress-dot {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: var(--card-warm);
   border: 2px solid var(--ink);
@@ -1044,7 +1428,10 @@ input[type="checkbox"][switch]:focus-visible {
   background: var(--pine);
 }
 
-/* Mode 3: Caga Tió Arcade Soundboard */
+/* ==========================================================================
+   MODE 3: CAGA TIÓ ARCADE CONSOLE
+   ========================================================================== */
+
 .tio-progress-track {
   display: flex;
   gap: 4px;
@@ -1053,10 +1440,10 @@ input[type="checkbox"][switch]:focus-visible {
 
 .tio-pip {
   flex: 1;
-  height: 8px;
+  height: 9px;
   border-radius: 999px;
   background: var(--card-warm);
-  border: 1.5px solid var(--ink);
+  border: 1.6px solid var(--ink);
 }
 
 .tio-pip.filled {
@@ -1067,6 +1454,7 @@ input[type="checkbox"][switch]:focus-visible {
   background: var(--ink);
   color: var(--card);
   border: var(--border-w) solid var(--ink);
+  border-top: 4px solid var(--saffron);
   box-shadow: var(--shadow-sm);
   border-radius: 14px;
   padding: 12px 14px;
@@ -1085,9 +1473,10 @@ input[type="checkbox"][switch]:focus-visible {
 
 .order-command {
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: 1.24rem;
   font-weight: 800;
   color: #FFFFFF;
+  line-height: 1.15;
 }
 
 .bot-shout-strip {
@@ -1109,12 +1498,17 @@ input[type="checkbox"][switch]:focus-visible {
 .console-module {
   background: var(--card-warm);
   border: 2px solid var(--ink);
+  border-left: 6px solid var(--ink);
   border-radius: 13px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+
+.console-module--tap { border-left-color: var(--vermilion); }
+.console-module--toggle { border-left-color: var(--pine); }
+.console-module--slider { border-left-color: var(--cobalt); }
 
 .console-head {
   display: flex;
@@ -1124,6 +1518,17 @@ input[type="checkbox"][switch]:focus-visible {
   font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--ink);
+}
+
+.console-val-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--card);
+  border: 1.6px solid var(--ink);
+  border-radius: 7px;
+  padding: 2px 7px;
+  font-variant-numeric: tabular-nums;
 }
 
 .arcade-btn {
@@ -1140,7 +1545,7 @@ input[type="checkbox"][switch]:focus-visible {
   justify-content: center;
   gap: 8px;
   cursor: pointer;
-  box-shadow: 0 4px 0 var(--ink);
+  box-shadow: 0 4px 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, 0.25);
   transition: transform 0.07s ease, box-shadow 0.07s ease;
 }
 
@@ -1157,16 +1562,16 @@ input[type="checkbox"][switch]:focus-visible {
 
 .led-step {
   text-align: center;
-  padding: 6px 0;
+  padding: 7px 0;
   border-radius: 8px;
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 700;
   background: var(--card);
   color: var(--ink-soft);
   border: 1.8px solid rgba(22, 18, 26, 0.25);
   cursor: pointer;
-  transition: transform 0.08s ease, background 0.1s ease;
+  transition: transform 0.08s ease, background-color 0.1s ease;
 }
 
 .led-step.active {
@@ -1188,6 +1593,7 @@ input[type="checkbox"][switch]:focus-visible {
 
 .switch-led.on {
   background: var(--pine);
+  box-shadow: 0 0 6px rgba(25, 122, 84, 0.55);
 }
 
 .pinya-banner {
@@ -1202,7 +1608,7 @@ input[type="checkbox"][switch]:focus-visible {
 
 .timer-bar-bg {
   width: 100%;
-  height: 9px;
+  height: 10px;
   border-radius: 999px;
   background: var(--card-warm);
   border: 1.8px solid var(--ink);
@@ -1212,38 +1618,13 @@ input[type="checkbox"][switch]:focus-visible {
 .timer-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--vermilion);
-  transition: width 0.2s linear;
+  background: linear-gradient(90deg, var(--vermilion), var(--saffron));
+  transition: width 0.25s linear;
 }
 
-/* Mode 4: Veritat o Rauxa Hot-Seat Poster */
-.hotseat-hero {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--saffron-soft);
-  border: 2px solid var(--ink);
-}
-
-.hotseat-medallion {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  background: var(--card);
-  border: var(--border-w) solid var(--ink);
-  box-shadow: var(--shadow-sm);
-}
-
-.hotseat-sub {
-  font-size: 0.78rem;
-  color: var(--ink-soft);
-  font-weight: 700;
-}
+/* ==========================================================================
+   MODE 4: VERITAT O RAUXA & CHOICE CARDS
+   ========================================================================== */
 
 .dilemma-card {
   font-family: var(--font-display);
@@ -1255,7 +1636,6 @@ input[type="checkbox"][switch]:focus-visible {
   color: var(--ink);
 }
 
-/* Choice Option Cards */
 .option-grid {
   display: flex;
   flex-direction: column;
@@ -1279,7 +1659,7 @@ input[type="checkbox"][switch]:focus-visible {
   align-items: center;
   gap: 10px;
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
 }
 
 .option-btn .opt-letter {
@@ -1310,7 +1690,6 @@ input[type="checkbox"][switch]:focus-visible {
   color: #FFFFFF;
 }
 
-/* Result & Pacte del Diable */
 .result-badge {
   display: inline-flex;
   align-items: center;
@@ -1335,17 +1714,6 @@ input[type="checkbox"][switch]:focus-visible {
   color: #8C1910;
 }
 
-.pact-box {
-  background: #FFE5D9;
-  border: 2px solid var(--ink);
-  box-shadow: var(--shadow-sm);
-  border-radius: 14px;
-  padding: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
 .clue-card {
   background: var(--card-warm);
   border: 2px solid var(--ink);
@@ -1357,8 +1725,100 @@ input[type="checkbox"][switch]:focus-visible {
 }
 
 /* ==========================================================================
-   MODALS, SCANNER & TOAST (Modern Web Guidance compliant!)
+   PRE-TIMER BRIEFING POPUP & MODALS (Modern Web Guidance compliant!)
    ========================================================================== */
+
+.briefing-header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.briefing-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.briefing-clock {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--saffron);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.briefing-teaser {
+  background: var(--saffron-soft);
+  border: 2px solid var(--ink);
+  border-radius: 11px;
+  padding: 9px 11px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.briefing-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.briefing-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--card-warm);
+  border: 1.8px solid var(--ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.38;
+  color: var(--ink);
+}
+
+.briefing-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--saffron);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.briefing-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--saffron-soft);
+  border: 2px dashed var(--ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: center;
+}
 
 .scanner-box {
   position: relative;
@@ -1401,7 +1861,7 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: rgba(22, 18, 26, 0.58);
+  background: rgba(22, 18, 26, 0.62);
   backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;

@@ -355,7 +355,7 @@ body.tv-body {
 /* Giant Porró Gauge on TV */
 .tv-gauge-wrap {
   width: 100%;
-  max-width: 480px;
+  max-width: 490px;
   margin: 0 auto;
 }
 
@@ -372,13 +372,20 @@ body.tv-body {
   color: var(--ink);
 }
 
-.tv-spectrum-bar {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  font-family: var(--font-display);
-  font-size: clamp(1rem, 1.5vw, 1.28rem);
-  font-weight: 800;
+.tv-spectrum-plates {
+  gap: 14px;
+}
+
+.tv-spectrum-plates .spectrum-plate {
+  padding: 12px 16px;
+  border-width: 2.5px;
+  border-radius: 14px;
+  font-size: clamp(0.96rem, 1.4vw, 1.2rem);
+}
+
+.tv-spectrum-plates .spectrum-num {
+  font-size: 0.9rem;
+  padding: 3px 9px;
 }
 
 /* TV Newspaper & Options */

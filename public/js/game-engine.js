@@ -3,18 +3,25 @@ import {
   CAGANER_SPECTRUMS,
   COARTADA_CASES,
   COLLA_RANKS,
-  DEVIL_PACTS,
   MODE_META,
   RAUXA_DILEMMAS,
   TIO_CONTROLS,
-  filterBySpice
+  filterBySpice,
+  pickHeadline
 } from './content.js';
 
-const MODE_ORDER = ['caganer', 'tio', 'coartada', 'rauxa'];
+export const MODE_ORDER = ['caganer', 'tio', 'coartada', 'rauxa'];
+export const COARTADA_PREP_MS = 65000;
+export const TIO_BLITZ_MS = 42000;
 
 function pickRandom(list, usedSet, rng = Math.random) {
   const fresh = list.filter((item) => !usedSet.has(item.id));
-  const pool = fresh.length > 0 ? fresh : list;
+  let pool = fresh;
+  if (pool.length === 0) {
+    // Exhausted all items in this category: clear only this category's IDs and draw fresh
+    for (const item of list) usedSet.delete(item.id);
+    pool = list;
+  }
   const chosen = pool[Math.floor(rng() * pool.length)];
   if (chosen?.id) usedSet.add(chosen.id);
   return chosen;
@@ -29,12 +36,38 @@ function shuffle(arr, rng = Math.random) {
   return copy;
 }
 
+export function buildRoundQueue(allowedModes, caganerRounds = 1) {
+  const safeCount = Math.max(1, Math.min(4, Math.round(Number(caganerRounds) || 1)));
+  const ordered = MODE_ORDER.filter((m) => Array.isArray(allowedModes) && allowedModes.includes(m));
+  const active = ordered.length > 0 ? ordered : [...MODE_ORDER];
+  const queue = [];
+  if (active.includes('caganer')) {
+    for (let i = 0; i < safeCount; i++) queue.push('caganer');
+  }
+  for (const m of active) {
+    if (m !== 'caganer') queue.push(m);
+  }
+  return queue;
+}
+
+function pickNextActor(state, key, actorPool, rng = Math.random) {
+  const validIds = new Set(actorPool.map((p) => p.id));
+  let order = Array.isArray(state[key]) ? state[key].filter((id) => validIds.has(id)) : [];
+  if (order.length === 0) {
+    order = shuffle(actorPool.map((p) => p.id), rng);
+  }
+  const nextId = order.shift();
+  state[key] = order;
+  return actorPool.find((p) => p.id === nextId) || actorPool[0];
+}
+
 export function createInitialState({
   roomCode = 'FOC-42',
   hostPlayer = null,
   lang = 'ca',
   spice = 'correfoc',
-  totalRounds = 5,
+  caganerRounds = 1,
+  totalRounds = null,
   playStyle = 'p2p' // 'p2p' | 'solo' | 'tv'
 }) {
   const players = [];
@@ -56,24 +89,31 @@ export function createInitialState({
     }
   }
 
+  const allowedModes = [...MODE_ORDER];
+  const safeCag = Math.max(1, Math.min(4, Math.round(Number(caganerRounds) || 1)));
+  const roundQueue = buildRoundQueue(allowedModes, safeCag);
+
   return {
     roomCode,
     lang,
     spice,
     playStyle,
-    totalRounds,
+    caganerRounds: safeCag,
+    roundQueue,
+    totalRounds: totalRounds || roundQueue.length,
     phase: 'lobby', // 'lobby' | 'playing' | 'round_result' | 'game_over'
     players,
     castellTier: 1, // 0..10
     barretines: 3, // 0..3
     escandol: 15, // 0..100
     roundIndex: 0,
-    allowedModes: [...MODE_ORDER],
+    allowedModes,
     usedIds: [],
+    caganerOrder: [],
+    rauxaOrder: [],
     round: null,
     lastResult: null,
     history: [],
-    pactUsedThisRound: false,
     fxEvent: null // { type, seq, label }
   };
 }
@@ -140,14 +180,17 @@ export function removeOrMarkOffline(state, playerId) {
 
 export function startGame(state, options = {}, rng = Math.random) {
   if (options.spice) state.spice = options.spice;
-  if (options.totalRounds) state.totalRounds = options.totalRounds;
   if (options.lang) state.lang = options.lang;
+  if (options.caganerRounds !== undefined) {
+    state.caganerRounds = Math.max(1, Math.min(4, Math.round(Number(options.caganerRounds) || 1)));
+  }
+
   if (Array.isArray(options.allowedModes) && options.allowedModes.length > 0) {
     const valid = options.allowedModes.filter((m) => MODE_ORDER.includes(m));
     state.allowedModes = valid.length > 0 ? valid : [...MODE_ORDER];
   } else if (options.forceMode && MODE_ORDER.includes(options.forceMode)) {
     state.allowedModes = [options.forceMode];
-  } else {
+  } else if (!Array.isArray(state.allowedModes) || state.allowedModes.length === 0) {
     state.allowedModes = [...MODE_ORDER];
   }
 
@@ -159,14 +202,21 @@ export function startGame(state, options = {}, rng = Math.random) {
     }
   }
 
+  state.roundQueue = buildRoundQueue(state.allowedModes, state.caganerRounds);
+  state.totalRounds = options.totalRounds || state.roundQueue.length;
+
+  // Shuffle actor turn orders so Round 1 clue-giver & hot-seat are always random!
+  const humanPlayers = state.players.filter((p) => !p.isBot && p.connected);
+  const actorPool = humanPlayers.length > 0 ? humanPlayers : state.players;
+  state.caganerOrder = shuffle(actorPool.map((p) => p.id), rng);
+  state.rauxaOrder = shuffle(actorPool.map((p) => p.id), rng);
+
   state.castellTier = 1;
   state.barretines = 3;
   state.escandol = state.spice === 'raval' ? 35 : state.spice === 'correfoc' ? 20 : 10;
   state.roundIndex = 0;
-  state.usedIds = [];
   state.history = [];
   state.lastResult = null;
-  state.pactUsedThisRound = false;
 
   return startNextRound(state, options.forceMode || null, rng);
 }
@@ -178,23 +228,22 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     return state;
   }
 
-  const poolModes = Array.isArray(state.allowedModes) && state.allowedModes.length > 0
-    ? state.allowedModes
-    : MODE_ORDER;
-  const mode = forceMode || poolModes[state.roundIndex % poolModes.length];
+  const queue = Array.isArray(state.roundQueue) && state.roundQueue.length > 0
+    ? state.roundQueue
+    : buildRoundQueue(state.allowedModes, state.caganerRounds);
+  const mode = forceMode || queue[state.roundIndex % queue.length];
   state.roundIndex += 1;
   state.phase = 'playing';
   state.lastResult = null;
-  state.pactUsedThisRound = false;
 
-  const used = new Set(state.usedIds);
+  const used = new Set(state.usedIds || []);
   const humanPlayers = state.players.filter((p) => !p.isBot && p.connected);
   const actorPool = humanPlayers.length > 0 ? humanPlayers : state.players;
 
   if (mode === 'caganer') {
     const pool = filterBySpice(CAGANER_SPECTRUMS, state.spice);
     const spectrum = pickRandom(pool, used, rng);
-    const clueGiver = actorPool[(state.roundIndex - 1) % actorPool.length];
+    const clueGiver = pickNextActor(state, 'caganerOrder', actorPool, rng);
     const target = Math.floor(12 + rng() * 76); // 12..87
 
     const guesses = {};
@@ -222,14 +271,16 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
       secretClues[p.id] = c1 === c2 ? [c1] : [c1, c2];
     });
 
+    // Timed mode: ALWAYS begins in 'briefing' with timer paused until Cap de Colla starts!
     state.round = {
       mode: 'coartada',
-      subPhase: 'prep', // 'prep' | 'interrogate'
+      subPhase: 'briefing', // 'briefing' | 'prep' | 'interrogate'
       kase,
       secretClues,
-      prepEndsAt: Date.now() + 26000,
+      prepEndsAt: null,
+      prepDurationMs: COARTADA_PREP_MS,
       qIndex: 0,
-      answers: {}, // qIndex -> { [playerId]: optionIdx }
+      answers: {},
       qResults: []
     };
   } else if (mode === 'tio') {
@@ -253,17 +304,19 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     });
 
     const targetScore = Math.min(12, 4 + state.players.length * 2);
+    // Timed mode: ALWAYS begins in 'briefing' with timer paused until Cap de Colla starts!
     const round = {
       mode: 'tio',
-      subPhase: 'blitz',
+      subPhase: 'briefing', // 'briefing' | 'blitz'
       boards,
       controlValues,
       allControls: allControlIds,
-      orders: {}, // recipientPlayerId -> { id, controlInstanceId, targetOwnerId, control, targetValue, label }
+      orders: {},
       completed: 0,
       targetScore,
-      endsAt: Date.now() + 36000,
-      pinyaEvent: null, // { active, expiresAt, holders: { [pid]: true }, completedCount }
+      endsAt: null,
+      blitzDurationMs: TIO_BLITZ_MS,
+      pinyaEvent: null,
       pinyaDone: 0
     };
 
@@ -275,7 +328,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     // 'rauxa'
     const pool = filterBySpice(RAUXA_DILEMMAS, state.spice);
     const dilemma = pickRandom(pool, used, rng);
-    const hotSeat = actorPool[(state.roundIndex - 1) % actorPool.length];
+    const hotSeat = pickNextActor(state, 'rauxaOrder', actorPool, rng);
     state.round = {
       mode: 'rauxa',
       subPhase: 'hotseat', // 'hotseat' | 'predict'
@@ -324,12 +377,11 @@ function finishRound(state, { success, deltaTier, deltaHeat, headline, detail, r
   state.escandol = Math.max(0, Math.min(100, state.escandol + deltaHeat));
   if (!success) {
     state.barretines = Math.max(0, state.barretines - 1);
-    triggerFx(state, 'wobble', headline?.en || '');
+    triggerFx(state, 'wobble', headline?.ca || '');
   } else {
-    triggerFx(state, deltaTier >= 2 ? 'fireworks' : 'sparks', headline?.en || '');
+    triggerFx(state, deltaTier >= 2 ? 'fireworks' : 'sparks', headline?.ca || '');
   }
 
-  const pact = DEVIL_PACTS[Math.floor(Math.random() * DEVIL_PACTS.length)];
   state.lastResult = {
     mode: state.round?.mode,
     success,
@@ -337,8 +389,7 @@ function finishRound(state, { success, deltaTier, deltaHeat, headline, detail, r
     deltaHeat,
     headline,
     detail,
-    revealData,
-    pact: !success && state.barretines > 0 ? pact : null
+    revealData
   };
   state.history.push({
     round: state.roundIndex,
@@ -357,6 +408,20 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
   if (!state || state.phase !== 'playing' || !state.round) return state;
   const r = state.round;
 
+  // --- PRE-TIMER BRIEFING START (Coartada & Caga Tió!) ---
+  if (action.type === 'ROUND_START_TIMER' && r.subPhase === 'briefing') {
+    const now = Date.now();
+    if (r.mode === 'coartada') {
+      r.subPhase = 'prep';
+      r.prepEndsAt = now + (r.prepDurationMs || COARTADA_PREP_MS);
+    } else if (r.mode === 'tio') {
+      r.subPhase = 'blitz';
+      r.endsAt = now + (r.blitzDurationMs || TIO_BLITZ_MS);
+    }
+    triggerFx(state, 'sparks', 'SOM-HI!');
+    return state;
+  }
+
   // --- MODE 1: EL CAGANER AMAGAT ---
   if (r.mode === 'caganer') {
     if (action.type === 'CAGANER_CLUE' && r.subPhase === 'clue' && playerId === r.clueGiverId) {
@@ -368,21 +433,22 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
     }
     if (action.type === 'CAGANER_SLIDE' && r.subPhase === 'guess' && playerId !== r.clueGiverId) {
       if (!r.guesses[playerId]) r.guesses[playerId] = { value: 50, locked: false };
-      r.guesses[playerId].value = Math.max(0, Math.min(100, Math.round(Number(action.value) || 50)));
+      const rawVal = Number(action.value);
+      r.guesses[playerId].value = Math.max(0, Math.min(100, Number.isFinite(rawVal) ? Math.round(rawVal) : 50));
       if (action.lock) r.guesses[playerId].locked = true;
-      checkCaganerResolve(state);
+      checkCaganerResolve(state, rng);
       return state;
     }
     if (action.type === 'CAGANER_FORCE_LOCK' && r.subPhase === 'guess') {
       for (const g of Object.values(r.guesses)) g.locked = true;
-      checkCaganerResolve(state);
+      checkCaganerResolve(state, rng);
       return state;
     }
   }
 
   // --- MODE 2: COARTADA DE FESTA MAJOR ---
   if (r.mode === 'coartada') {
-    if (action.type === 'COARTADA_START_EXAM' && r.subPhase === 'prep') {
+    if (action.type === 'COARTADA_START_EXAM' && (r.subPhase === 'prep' || r.subPhase === 'briefing')) {
       r.subPhase = 'interrogate';
       r.qIndex = 0;
       return state;
@@ -394,7 +460,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       if (optIdx >= 0 && optIdx <= 3) {
         r.answers[qi][playerId] = optIdx;
       }
-      checkCoartadaQuestion(state);
+      checkCoartadaQuestion(state, rng);
       return state;
     }
   }
@@ -406,7 +472,6 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       if (!(instId in r.controlValues)) return state;
       r.controlValues[instId] = action.value;
 
-      // Check if any player's active order was satisfied!
       let matched = false;
       for (const [viewerId, order] of Object.entries(r.orders)) {
         if (!order || order.controlInstanceId !== instId) continue;
@@ -426,9 +491,8 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
           success: true,
           deltaTier: 2,
           deltaHeat: 12,
-          headline: { en: 'EL TIÓ POOPED GOLD TORRÓ!', ca: 'EL TIÓ HA CAGAT TORRÓ D’OR!' },
+          headline: pickHeadline('tio_win', rng),
           detail: {
-            en: `Your colla nailed ${r.completed} chaotic orders in sync! +2 Castell Tiers!`,
             ca: `La colla ha clavat ${r.completed} ordres caòtiques! +2 pisos al Castell!`
           },
           revealData: { completed: r.completed, targetScore: r.targetScore, pinyaDone: r.pinyaDone }
@@ -467,9 +531,8 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
             success: true,
             deltaTier: 2,
             deltaHeat: 15,
-            headline: { en: 'PINYA LEGENDÀRIA! TIÓ CLEARED!', ca: 'PINYA LEGENDÀRIA! TIÓ SUPERAT!' },
+            headline: pickHeadline('tio_pinya_win', rng),
             detail: {
-              en: 'Synchronized Pinya hold sent sparks across Barcelona! +2 Castell Tiers!',
               ca: 'La Pinya sincronitzada ha encès Barcelona! +2 pisos al Castell!'
             },
             revealData: { completed: r.completed, targetScore: r.targetScore, pinyaDone: r.pinyaDone }
@@ -486,11 +549,8 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
         success: ok,
         deltaTier: ok ? 1 : -1,
         deltaHeat: ok ? 10 : 18,
-        headline: ok
-          ? { en: 'SURVIVED THE TIÓ CHAOS!', ca: 'HEU SOBREVISCUT AL CAOS DEL TIÓ!' }
-          : { en: 'THE TIÓ POOPED COAL!', ca: 'EL TIÓ HA CAGAT CARBÓ!' },
+        headline: pickHeadline(ok ? 'tio_survive' : 'tio_fail', rng),
         detail: {
-          en: `Completed ${r.completed} / ${r.targetScore} orders before the bell.`,
           ca: `Heu completat ${r.completed} / ${r.targetScore} ordres abans del temps.`
         },
         revealData: { completed: r.completed, targetScore: r.targetScore, pinyaDone: r.pinyaDone }
@@ -513,7 +573,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       const idx = Number(action.optionIndex);
       if (idx >= 0 && idx <= 3) {
         r.predictions[playerId] = idx;
-        checkRauxaResolve(state);
+        checkRauxaResolve(state, rng);
       }
       return state;
     }
@@ -522,18 +582,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
   return state;
 }
 
-export function redeemDevilPact(state) {
-  if (state.phase !== 'round_result' || !state.lastResult?.pact || state.pactUsedThisRound) {
-    return state;
-  }
-  state.pactUsedThisRound = true;
-  state.barretines = Math.min(3, state.barretines + 1);
-  state.escandol = Math.min(100, state.escandol + 14);
-  triggerFx(state, 'fireworks', 'PACTE DEL DIABLE!');
-  return state;
-}
-
-function checkCaganerResolve(state) {
+function checkCaganerResolve(state, rng = Math.random) {
   const r = state.round;
   const guessers = state.players.filter((p) => p.id !== r.clueGiverId && p.connected);
   const allLocked = guessers.every((p) => r.guesses[p.id]?.locked);
@@ -549,9 +598,8 @@ function checkCaganerResolve(state) {
       success: true,
       deltaTier: 2,
       deltaHeat: 10,
-      headline: { en: 'BULLSEYE CAGANER! TELEPATHIC COLLA!', ca: 'DIANA DE CAGANER! TELEPATIA PURA!' },
+      headline: pickHeadline('caganer_bullseye', rng),
       detail: {
-        en: `Target was ${r.secretTarget}, crew averaged ${avg} (only ${diff} off!). +2 Castell Tiers!`,
         ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (només ${diff} de marge!). +2 pisos!`
       },
       revealData: { target: r.secretTarget, average: avg, diff, guesses: r.guesses }
@@ -561,9 +609,8 @@ function checkCaganerResolve(state) {
       success: true,
       deltaTier: 1,
       deltaHeat: 6,
-      headline: { en: 'SOLID SENY! CLOSE ENOUGH!', ca: 'BON SENY! PROU A PROP!' },
+      headline: pickHeadline('caganer_close', rng),
       detail: {
-        en: `Target was ${r.secretTarget}, crew averaged ${avg} (${diff} away). +1 Castell Tier!`,
         ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (a ${diff} punts). +1 pis!`
       },
       revealData: { target: r.secretTarget, average: avg, diff, guesses: r.guesses }
@@ -573,9 +620,8 @@ function checkCaganerResolve(state) {
       success: false,
       deltaTier: -1,
       deltaHeat: 15,
-      headline: { en: 'TOTAL MISREAD! THE CASTELL WOBBLES!', ca: 'DESCONCERT TOTAL! EL CASTELL TREMOLA!' },
+      headline: pickHeadline('caganer_miss', rng),
       detail: {
-        en: `Target was ${r.secretTarget}, crew averaged ${avg} (${diff} off!). Lost 1 Barretina.`,
         ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (${diff} de diferència!). Perdeu 1 Barretina.`
       },
       revealData: { target: r.secretTarget, average: avg, diff, guesses: r.guesses }
@@ -583,14 +629,13 @@ function checkCaganerResolve(state) {
   }
 }
 
-function checkCoartadaQuestion(state) {
+function checkCoartadaQuestion(state, rng = Math.random) {
   const r = state.round;
   const active = state.players.filter((p) => p.connected);
   const qi = r.qIndex;
   const ans = r.answers[qi] || {};
   if (active.some((p) => ans[p.id] === undefined)) return;
 
-  // Tally votes for consensus!
   const counts = {};
   for (const p of active) {
     const choice = ans[p.id];
@@ -612,11 +657,8 @@ function checkCoartadaQuestion(state) {
       success: true,
       deltaTier: wins === 3 ? 2 : 1,
       deltaHeat: 14,
-      headline: wins === 3
-        ? { en: 'AIRTIGHT ALIBI! CASE DISMISSED!', ca: 'COARTADA IMPECABLE! CAS ARXIVAT!' }
-        : { en: 'BARELY CONVINCED THE INSPECTOR!', ca: 'L’INSPECTOR S’HO HA EMPASSAT PELS PÈLS!' },
+      headline: pickHeadline(wins === 3 ? 'coartada_perfect' : 'coartada_pass', rng),
       detail: {
-        en: `Your colla stayed synchronized on ${wins} of ${r.qResults.length} questions!`,
         ca: `La colla ha coincidit en ${wins} de ${r.qResults.length} preguntes!`
       },
       revealData: { wins, total: r.qResults.length, qResults: r.qResults, kase: r.kase }
@@ -626,9 +668,8 @@ function checkCoartadaQuestion(state) {
       success: false,
       deltaTier: -1,
       deltaHeat: 22,
-      headline: { en: 'ALIBI SHATTERED! CONTRADICTIONS EVERYWHERE!', ca: 'COARTADA ENSAFONADA! US HEU DELATAT!' },
+      headline: pickHeadline('coartada_fail', rng),
       detail: {
-        en: `Only ${wins} of ${r.qResults.length} answers matched. Escàndol spikes!`,
         ca: `Només heu coincidit en ${wins} de ${r.qResults.length} preguntes. Escàndol pels núvols!`
       },
       revealData: { wins, total: r.qResults.length, qResults: r.qResults, kase: r.kase }
@@ -636,7 +677,7 @@ function checkCoartadaQuestion(state) {
   }
 }
 
-function checkRauxaResolve(state) {
+function checkRauxaResolve(state, rng = Math.random) {
   const r = state.round;
   const predictors = state.players.filter((p) => p.id !== r.hotSeatId && p.connected);
   if (predictors.some((p) => r.predictions[p.id] === undefined)) return;
@@ -650,11 +691,8 @@ function checkRauxaResolve(state) {
       success: true,
       deltaTier: ratio === 1 ? 2 : 1,
       deltaHeat: 10,
-      headline: ratio === 1
-        ? { en: 'YOU KNOW YOUR COLLA SCARY WELL!', ca: 'CONEIXEU LA COLLA QUE FA POR!' }
-        : { en: 'GOOD READ ON THE HOT SEAT!', ca: 'BONA LECTURA DEL PERSONATGE!' },
+      headline: pickHeadline(ratio === 1 ? 'rauxa_perfect' : 'rauxa_pass', rng),
       detail: {
-        en: `${matches} of ${predictors.length} friends predicted ${hotPlayer?.name || 'Hot Seat'}’s real move!`,
         ca: `${matches} de ${predictors.length} amics han encertat la jugada de ${hotPlayer?.name || 'la víctima'}!`
       },
       revealData: {
@@ -672,9 +710,8 @@ function checkRauxaResolve(state) {
       success: false,
       deltaTier: -1,
       deltaHeat: 16,
-      headline: { en: 'EXPOSED! YOU BARELY KNOW EACH OTHER!', ca: 'DESCOBERTS! NO US CONEIXEU GENS!' },
+      headline: pickHeadline('rauxa_fail', rng),
       detail: {
-        en: `Only ${matches} of ${predictors.length} guessed ${hotPlayer?.name}’s chaotic choice!`,
         ca: `Només ${matches} de ${predictors.length} han endevinat què faria ${hotPlayer?.name}!`
       },
       revealData: {
@@ -692,32 +729,34 @@ function checkRauxaResolve(state) {
 
 /**
  * Trigger periodic Caga Tió Pinya sync event or auto-advance timers on host tick.
+ * Never ticks while in pre-timer 'briefing'!
  */
 export function tickHostTimers(state, now = Date.now(), rng = Math.random) {
   if (state.phase !== 'playing' || !state.round) return false;
   const r = state.round;
+  if (r.subPhase === 'briefing') return false;
   let changed = false;
 
-  if (r.mode === 'coartada' && r.subPhase === 'prep' && now >= r.prepEndsAt) {
+  if (r.mode === 'coartada' && r.subPhase === 'prep' && r.prepEndsAt && now >= r.prepEndsAt) {
     r.subPhase = 'interrogate';
     r.qIndex = 0;
     changed = true;
   }
 
-  if (r.mode === 'tio' && r.subPhase === 'blitz') {
+  if (r.mode === 'tio' && r.subPhase === 'blitz' && r.endsAt) {
     if (now >= r.endsAt) {
       applyPlayerAction(state, 'host', { type: 'TIO_TIMEOUT' }, rng);
       return true;
     }
     const remaining = r.endsAt - now;
-    if (!r.pinyaEvent && r.pinyaDone === 0 && remaining < 21000 && remaining > 12000) {
-      r.pinyaEvent = { active: true, expiresAt: now + 6500, holders: {} };
+    if (!r.pinyaEvent && r.pinyaDone === 0 && remaining < 24000 && remaining > 12000) {
+      r.pinyaEvent = { active: true, expiresAt: now + 7000, holders: {} };
       triggerFx(state, 'pinya_alert', 'PINYA!');
       changed = true;
     } else if (r.pinyaEvent?.active && now >= r.pinyaEvent.expiresAt) {
       r.pinyaEvent.active = false;
       state.escandol = Math.min(100, state.escandol + 8);
-      triggerFx(state, 'wobble', 'PINYA MISSED!');
+      triggerFx(state, 'wobble', 'PINYA PERDUDA!');
       changed = true;
     }
   }
@@ -726,19 +765,20 @@ export function tickHostTimers(state, now = Date.now(), rng = Math.random) {
 }
 
 /**
- * Automated witty Bot Colla actions for Solo / Instant Play mode so 1 player gets the full multiplayer feel!
+ * Automated witty Bot Colla actions for Solo / Instant Play mode.
  */
 export function runBotStep(state, rng = Math.random) {
   if (state.phase !== 'playing' || !state.round) return false;
   const bots = state.players.filter((p) => p.isBot);
   if (bots.length === 0) return false;
   const r = state.round;
+  if (r.subPhase === 'briefing') return false;
   let changed = false;
 
   if (r.mode === 'caganer') {
     if (r.subPhase === 'clue' && bots.some((b) => b.id === r.clueGiverId)) {
-      const hints = r.spectrum.hints[state.lang] || r.spectrum.hints.en;
-      const clue = hints[Math.floor(rng() * hints.length)];
+      const hints = r.spectrum.hints.ca || [];
+      const clue = hints[Math.floor(rng() * hints.length)] || 'Festa Major a tope';
       applyPlayerAction(state, r.clueGiverId, { type: 'CAGANER_CLUE', clue }, rng);
       return true;
     }
@@ -758,7 +798,6 @@ export function runBotStep(state, rng = Math.random) {
     const humanAns = state.players.find((p) => !p.isBot && ans[p.id] !== undefined);
     const waitingBot = bots.find((b) => ans[b.id] === undefined);
     if (waitingBot && humanAns) {
-      // Bots mostly sync with the human's verbal story (75% match) for fun cooperative momentum!
       const chosen = rng() < 0.78 ? ans[humanAns.id] : Math.floor(rng() * 4);
       applyPlayerAction(state, waitingBot.id, { type: 'COARTADA_ANSWER', optionIndex: chosen }, rng);
       return true;
@@ -773,7 +812,6 @@ export function runBotStep(state, rng = Math.random) {
         return true;
       }
     }
-    // Occasionally bots execute orders meant for THEIR boards!
     const botOrders = Object.values(r.orders).filter((o) =>
       o && bots.some((b) => b.id === o.targetOwnerId)
     );
@@ -810,7 +848,7 @@ export function runBotStep(state, rng = Math.random) {
 }
 
 /**
- * Build a privacy-preserving per-player view so secret targets/clues never leak to other phones over P2P.
+ * Build a privacy-preserving per-player view so secret targets/clues never leak over P2P.
  */
 export function buildPlayerView(state, viewerId) {
   const viewer = state.players.find((p) => p.id === viewerId);
@@ -819,6 +857,7 @@ export function buildPlayerView(state, viewerId) {
     lang: state.lang,
     spice: state.spice,
     playStyle: state.playStyle,
+    caganerRounds: state.caganerRounds || 1,
     totalRounds: state.totalRounds,
     phase: state.phase,
     players: state.players,
@@ -829,7 +868,6 @@ export function buildPlayerView(state, viewerId) {
     roundIndex: state.roundIndex,
     lastResult: state.lastResult,
     history: state.history,
-    pactUsedThisRound: state.pactUsedThisRound,
     fxEvent: state.fxEvent,
     viewerId,
     isController: Boolean(viewer?.isHost),
@@ -864,8 +902,9 @@ export function buildPlayerView(state, viewerId) {
         questionCount: r.kase.questions.length,
         currentQuestion: r.kase.questions[r.qIndex]
       },
-      myClues: r.secretClues[viewerId] || [],
+      myClues: r.subPhase === 'briefing' ? [] : (r.secretClues[viewerId] || []),
       prepEndsAt: r.prepEndsAt,
+      prepDurationMs: r.prepDurationMs || COARTADA_PREP_MS,
       qIndex: r.qIndex,
       myAnswer: r.answers[r.qIndex]?.[viewerId] ?? null,
       answeredIds: Object.keys(r.answers[r.qIndex] || {}),
@@ -891,6 +930,7 @@ export function buildPlayerView(state, viewerId) {
       completed: r.completed,
       targetScore: r.targetScore,
       endsAt: r.endsAt,
+      blitzDurationMs: r.blitzDurationMs || TIO_BLITZ_MS,
       pinyaEvent: r.pinyaEvent
     };
   } else if (r.mode === 'rauxa') {
@@ -911,7 +951,6 @@ export function buildPlayerView(state, viewerId) {
 
 /**
  * Build a zero-spoiler public spectator view for the living-room TV screen.
- * Never exposes secret targets, private Coartada clues, individual phone boards, or hidden Hot-Seat choices.
  */
 export function buildTvView(state) {
   const base = {
@@ -920,6 +959,7 @@ export function buildTvView(state) {
     lang: state.lang,
     spice: state.spice,
     playStyle: state.playStyle,
+    caganerRounds: state.caganerRounds || 1,
     totalRounds: state.totalRounds,
     phase: state.phase,
     players: state.players,
@@ -930,7 +970,6 @@ export function buildTvView(state) {
     roundIndex: state.roundIndex,
     lastResult: state.lastResult,
     history: state.history,
-    pactUsedThisRound: state.pactUsedThisRound,
     fxEvent: state.fxEvent,
     rank: getCollaRank(state.castellTier),
     round: null
@@ -962,6 +1001,7 @@ export function buildTvView(state) {
         currentQuestion: r.kase.questions[r.qIndex]
       },
       prepEndsAt: r.prepEndsAt,
+      prepDurationMs: r.prepDurationMs || COARTADA_PREP_MS,
       qIndex: r.qIndex,
       answeredIds: Object.keys(r.answers[r.qIndex] || {}),
       qResults: r.qResults
@@ -974,6 +1014,7 @@ export function buildTvView(state) {
       completed: r.completed,
       targetScore: r.targetScore,
       endsAt: r.endsAt,
+      blitzDurationMs: r.blitzDurationMs || TIO_BLITZ_MS,
       pinyaEvent: r.pinyaEvent
     };
   } else if (r.mode === 'rauxa') {

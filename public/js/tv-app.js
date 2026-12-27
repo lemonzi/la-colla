@@ -1,13 +1,13 @@
 import { renderQrToCanvas } from '../vendor/qr-lib.js';
 import { sound } from './audio.js';
-import { AVATARS, t } from './content.js';
+import { AVATARS, MODE_META, t } from './content.js';
 import {
   addPlayer,
   applyPlayerAction,
   buildPlayerView,
+  buildRoundQueue,
   buildTvView,
   createInitialState,
-  redeemDevilPact,
   removeOrMarkOffline,
   replacePlayerId,
   runBotStep,
@@ -248,7 +248,7 @@ class LaCollaTvApp {
         hostPlayer: null,
         lang: 'ca',
         spice: 'correfoc',
-        totalRounds: 5,
+        caganerRounds: 1,
         playStyle: 'tv'
       });
       this.startHostLoops();
@@ -336,24 +336,28 @@ class LaCollaTvApp {
         const sender = this.hostState.players.find((p) => p.id === from);
         if (!sender?.isHost) return;
         const cmd = msg.cmd;
-        if (cmd.type === 'SET_MODES' && Array.isArray(cmd.allowedModes) && cmd.allowedModes.length > 0) {
-          this.hostState.allowedModes = cmd.allowedModes;
+        if (cmd.type === 'SET_MODES') {
+          if (Array.isArray(cmd.allowedModes) && cmd.allowedModes.length > 0) {
+            this.hostState.allowedModes = cmd.allowedModes;
+          }
+          if (cmd.caganerRounds !== undefined) {
+            this.hostState.caganerRounds = Math.max(1, Math.min(4, Number(cmd.caganerRounds) || 1));
+          }
+          this.hostState.roundQueue = buildRoundQueue(this.hostState.allowedModes, this.hostState.caganerRounds);
+          this.hostState.totalRounds = this.hostState.roundQueue.length;
           this.syncJackboxViews();
         } else if (cmd.type === 'START_GAME') {
           sound.playGrallaFanfare();
           startGame(this.hostState, {
             spice: cmd.spice || this.hostState.spice,
             lang: 'ca',
-            totalRounds: cmd.totalRounds || 5,
+            caganerRounds: cmd.caganerRounds ?? this.hostState.caganerRounds,
             allowedModes: cmd.allowedModes || this.hostState.allowedModes
           });
           this.syncJackboxViews();
         } else if (cmd.type === 'NEXT_ROUND') {
           sound.playTap();
           startNextRound(this.hostState);
-          this.syncJackboxViews();
-        } else if (cmd.type === 'REDEEM_PACT') {
-          redeemDevilPact(this.hostState);
           this.syncJackboxViews();
         }
       }
@@ -405,19 +409,21 @@ class LaCollaTvApp {
 
   updateLiveTimers() {
     const r = this.view?.round;
-    if (!r) return;
-    if (r.mode === 'coartada' && r.subPhase === 'prep') {
+    if (!r || r.subPhase === 'briefing') return;
+    if (r.mode === 'coartada' && r.subPhase === 'prep' && r.prepEndsAt) {
+      const total = r.prepDurationMs || 65000;
       const rem = Math.max(0, r.prepEndsAt - Date.now());
       const fill = document.getElementById('tv-prep-fill');
       const sec = document.getElementById('tv-prep-sec');
-      if (fill) fill.style.width = `${Math.min(100, (rem / 26000) * 100)}%`;
+      if (fill) fill.style.width = `${Math.min(100, (rem / total) * 100)}%`;
       if (sec) sec.textContent = `${Math.ceil(rem / 1000)}s`;
     }
-    if (r.mode === 'tio' && r.subPhase === 'blitz') {
+    if (r.mode === 'tio' && r.subPhase === 'blitz' && r.endsAt) {
+      const total = r.blitzDurationMs || 42000;
       const rem = Math.max(0, r.endsAt - Date.now());
       const fill = document.getElementById('tv-tio-fill');
       const sec = document.getElementById('tv-tio-sec');
-      if (fill) fill.style.width = `${Math.min(100, (rem / 36000) * 100)}%`;
+      if (fill) fill.style.width = `${Math.min(100, (rem / total) * 100)}%`;
       if (sec) sec.textContent = `${Math.ceil(rem / 1000)}s`;
     }
   }
@@ -438,49 +444,83 @@ class LaCollaTvApp {
     }
   }
 
-  renderPorroGaugeSvg({ target = null, needle = null, pins = [] }) {
-    const cx = 130;
-    const cy = 128;
-    const r = 98;
-    const valToRad = (v) => Math.PI - (Math.max(0, Math.min(100, v)) / 100) * Math.PI;
-    const polar = (v, rad = r) => {
+  renderPorroGaugeSvg({ target = null, needle = null, pins = [], uid = 'tv' }) {
+    const cx = 140;
+    const cy = 132;
+    const rOut = 108;
+    const rIn = 70;
+    const rMid = (rOut + rIn) / 2;
+    const clipId = `porro-clip-${uid}`;
+    const gradBaseId = `porro-base-${uid}`;
+    const gradRimId = `porro-rim-${uid}`;
+
+    const clamp = (v) => Math.max(0, Math.min(100, v));
+    const valToRad = (v) => Math.PI - (clamp(v) / 100) * Math.PI;
+    const polar = (v, rad = rOut) => {
       const a = valToRad(v);
       return [cx + Math.cos(a) * rad, cy - Math.sin(a) * rad];
     };
-    const arcPath = (v1, v2, rad = r) => {
-      const a1 = Math.max(0, Math.min(100, v1));
-      const a2 = Math.max(0, Math.min(100, v2));
+    const arcStroke = (v1, v2, rad) => {
+      const a1 = clamp(v1);
+      const a2 = clamp(v2);
       if (a2 <= a1) return '';
       const [x1, y1] = polar(a1, rad);
       const [x2, y2] = polar(a2, rad);
       const large = (a2 - a1) > 50 ? 1 : 0;
       return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${rad} ${rad} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
     };
+    const annularWedge = (v1, v2, outer = rOut, inner = rIn) => {
+      const a1 = clamp(v1);
+      const a2 = clamp(v2);
+      if (a2 <= a1) return '';
+      const [ox1, oy1] = polar(a1, outer);
+      const [ox2, oy2] = polar(a2, outer);
+      const [ix2, iy2] = polar(a2, inner);
+      const [ix1, iy1] = polar(a1, inner);
+      const large = (a2 - a1) > 50 ? 1 : 0;
+      return `M ${ox1.toFixed(1)} ${oy1.toFixed(1)} A ${outer} ${outer} 0 ${large} 1 ${ox2.toFixed(1)} ${oy2.toFixed(1)} L ${ix2.toFixed(1)} ${iy2.toFixed(1)} A ${inner} ${inner} 0 ${large} 0 ${ix1.toFixed(1)} ${iy1.toFixed(1)} Z`;
+    };
+
+    const ringPath = annularWedge(0, 100, rOut, rIn);
 
     const ticks = [];
-    for (let v = 0; v <= 100; v += 10) {
-      const [x1, y1] = polar(v, r - 16);
-      const [x2, y2] = polar(v, r - 9);
-      ticks.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#16121A" stroke-opacity="0.55" stroke-width="${v % 50 === 0 ? 2.5 : 1.5}" stroke-linecap="round"/>`);
+    for (let v = 5; v < 100; v += 5) {
+      const isMajor = v % 10 === 0;
+      const isQuarter = v % 25 === 0;
+      const len = isQuarter ? 12 : (isMajor ? 8.5 : 5);
+      const [x1, y1] = polar(v, rIn);
+      const [x2, y2] = polar(v, rIn + len);
+      ticks.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#16121A" stroke-opacity="${isMajor ? 0.55 : 0.25}" stroke-width="${isQuarter ? 2.2 : (isMajor ? 1.6 : 1.1)}" stroke-linecap="round"/>`);
     }
 
     let targetZones = '';
+    let targetOuterPip = '';
     if (target !== null) {
-      const closePath = arcPath(target - 22, target + 22, r);
-      const bullPath = arcPath(target - 10, target + 10, r);
-      const [tx, ty] = polar(target, r + 15);
+      const closeWedge = annularWedge(target - 22, target + 22, rOut, rIn);
+      const bullWedge = annularWedge(target - 10, target + 10, rOut, rIn);
+      const coreWedge = annularWedge(target - 2.2, target + 2.2, rOut, rIn);
+      const [bx, by] = polar(target, rMid);
+      const [lx, ly] = polar(target - 16, rMid);
+      const [rx, ry] = polar(target + 16, rMid);
+      const [px, py] = polar(target, rOut + 8);
       targetZones = `
-        <path d="${closePath}" fill="none" stroke="rgba(245,183,0,0.45)" stroke-width="24" stroke-linecap="butt"/>
-        <path d="${bullPath}" fill="none" stroke="#F5B700" stroke-width="26" stroke-linecap="butt"/>
-        <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="5.5" fill="#F5B700" stroke="#16121A" stroke-width="2.2"/>
+        <path d="${closeWedge}" fill="#F5B700" stroke="#16121A" stroke-width="1.8"/>
+        <path d="${bullWedge}" fill="#E03A2B" stroke="#16121A" stroke-width="1.8"/>
+        <path d="${coreWedge}" fill="#FFD859" opacity="0.92"/>
+        ${target - 16 >= 4 ? `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="900" font-family="var(--font-mono)" fill="#16121A">+1</text>` : ''}
+        ${target + 16 <= 96 ? `<text x="${rx.toFixed(1)}" y="${(ry + 3.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="900" font-family="var(--font-mono)" fill="#16121A">+1</text>` : ''}
+        <text x="${bx.toFixed(1)}" y="${(by + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="900" font-family="var(--font-mono)" fill="#FFFBF2" stroke="#16121A" stroke-width="2.4" paint-order="stroke">+2</text>
       `;
+      targetOuterPip = `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="#F5B700" stroke="#16121A" stroke-width="2"/>`;
     }
 
     const pinSvg = (pins || []).map((pin) => {
-      const [px, py] = polar(pin.value, r + 15);
+      const [p1x, p1y] = polar(pin.value, rOut + 1);
+      const [p2x, p2y] = polar(pin.value, rOut + 12);
       return `
         <g>
-          <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="7" fill="${pin.color || '#1957A6'}" stroke="#16121A" stroke-width="2.2"/>
+          <line x1="${p1x.toFixed(1)}" y1="${p1y.toFixed(1)}" x2="${p2x.toFixed(1)}" y2="${p2y.toFixed(1)}" stroke="#16121A" stroke-width="2.2"/>
+          <circle cx="${p2x.toFixed(1)}" cy="${p2y.toFixed(1)}" r="7" fill="${pin.color || '#1957A6'}" stroke="#16121A" stroke-width="2.2"/>
           <title>${escapeHtml(pin.name)}: ${pin.value}</title>
         </g>
       `;
@@ -488,35 +528,55 @@ class LaCollaTvApp {
 
     let needleSvg = '';
     if (needle !== null) {
-      const deg = -90 + (Math.max(0, Math.min(100, needle)) / 100) * 180;
+      const deg = -90 + (clamp(needle) / 100) * 180;
+      const tipY = cy - rIn - 11;
       needleSvg = `
         <g transform="rotate(${deg.toFixed(1)} ${cx} ${cy})">
-          <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r + 14}" stroke="#16121A" stroke-width="4.5" stroke-linecap="round"/>
-          <polygon points="${cx},${cy - r + 3} ${cx - 6},${cy - r + 19} ${cx + 6},${cy - r + 19}" fill="#E03A2B" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+          <polygon points="${cx + 2},${cy + 2} ${cx - 3.5},${cy - 12} ${cx + 2},${tipY + 2} ${cx + 7.5},${cy - 12}" fill="rgba(22,18,26,0.18)"/>
+          <polygon points="${cx},${cy} ${cx - 5.2},${cy - 12} ${cx},${tipY} ${cx + 5.2},${cy - 12}" fill="#16121A" stroke="#16121A" stroke-width="1.2" stroke-linejoin="round"/>
+          <polygon points="${cx},${tipY} ${cx - 3.6},${tipY + 15} ${cx},${tipY + 11.5} ${cx + 3.6},${tipY + 15}" fill="#E03A2B"/>
+          <line x1="${cx}" y1="${cy - 16}" x2="${cx}" y2="${tipY + 18}" stroke="#FFFBF2" stroke-width="1.4" stroke-linecap="round" opacity="0.85"/>
         </g>
       `;
     }
 
     return `
       <div class="tv-gauge-wrap">
-        <svg class="gauge-svg" viewBox="0 0 260 154" aria-hidden="true">
+        <svg class="gauge-svg" viewBox="0 0 280 158" aria-hidden="true">
           <defs>
-            <linearGradient id="tvPorroGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <clipPath id="${clipId}">
+              <path d="${ringPath}"/>
+            </clipPath>
+            <linearGradient id="${gradBaseId}" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#DCEBFF"/>
+              <stop offset="50%" stop-color="#FFFBF2"/>
+              <stop offset="100%" stop-color="#FFE1DA"/>
+            </linearGradient>
+            <linearGradient id="${gradRimId}" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stop-color="#1957A6"/>
               <stop offset="50%" stop-color="#F5B700"/>
               <stop offset="100%" stop-color="#E03A2B"/>
             </linearGradient>
           </defs>
-          <path d="${arcPath(0, 100, r)}" fill="none" stroke="#16121A" stroke-width="23" stroke-linecap="round"/>
-          <path d="${arcPath(0, 100, r)}" fill="none" stroke="url(#tvPorroGrad)" stroke-width="17" stroke-linecap="round"/>
-          ${targetZones}
-          ${ticks.join('')}
+          <path d="${ringPath}" transform="translate(3, 3.5)" fill="#16121A" opacity="0.16"/>
+          <path d="${arcStroke(0, 100, rOut + 6)}" fill="none" stroke="url(#${gradRimId})" stroke-width="3.6" stroke-linecap="round" opacity="0.9"/>
+          <path d="${ringPath}" fill="url(#${gradBaseId})"/>
+          <g clip-path="url(#${clipId})">
+            ${targetZones}
+            ${ticks.join('')}
+          </g>
+          <path d="${ringPath}" fill="none" stroke="#16121A" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M ${cx - 24} ${cy} A 24 24 0 0 1 ${cx + 24} ${cy} Z" fill="#F9F0DC" stroke="#16121A" stroke-width="2.2"/>
+          ${targetOuterPip}
           ${pinSvg}
           ${needleSvg}
-          <circle cx="${cx}" cy="${cy}" r="11" fill="#FFFBF2" stroke="#16121A" stroke-width="3"/>
-          <circle cx="${cx}" cy="${cy}" r="4" fill="#E03A2B"/>
-          <text x="32" y="151" text-anchor="middle" font-size="11" font-weight="800" fill="#1957A6">0</text>
-          <text x="228" y="151" text-anchor="middle" font-size="11" font-weight="800" fill="#E03A2B">100</text>
+          <circle cx="${cx}" cy="${cy}" r="13" fill="#F5B700" stroke="#16121A" stroke-width="2.8"/>
+          <circle cx="${cx}" cy="${cy}" r="7.2" fill="#FFFBF2" stroke="#16121A" stroke-width="2"/>
+          <circle cx="${cx}" cy="${cy}" r="2.8" fill="#E03A2B"/>
+          <rect x="37" y="140" width="28" height="16" rx="8" fill="#DCEBFF" stroke="#16121A" stroke-width="1.6"/>
+          <text x="51" y="151.5" text-anchor="middle" font-size="10" font-weight="900" font-family="var(--font-mono)" fill="#113F7A">0</text>
+          <rect x="211" y="140" width="36" height="16" rx="8" fill="#FFE1DA" stroke="#16121A" stroke-width="1.6"/>
+          <text x="229" y="151.5" text-anchor="middle" font-size="10" font-weight="900" font-family="var(--font-mono)" fill="#B92619">100</text>
         </svg>
       </div>
     `;
@@ -691,8 +751,10 @@ class LaCollaTvApp {
       let extra = '';
       if (res.mode === 'caganer' && res.revealData) {
         extra = `
-          ${this.renderPorroGaugeSvg({ target: res.revealData.target, needle: res.revealData.average })}
-          <div class="gauge-readout" style="font-size:1.45rem;">OBJECTIU ${res.revealData.target} • COLLA ${res.revealData.average}</div>
+          ${this.renderPorroGaugeSvg({ target: res.revealData.target, needle: res.revealData.average, uid: 'tvres' })}
+          <div class="gauge-readout-wrap">
+            <span class="gauge-readout-pill" style="font-size:1.3rem;padding:8px 20px;">OBJ <strong>${res.revealData.target}</strong> · COLLA <strong>${res.revealData.average}</strong></span>
+          </div>
         `;
       } else if (res.mode === 'rauxa' && res.revealData) {
         const chosenOpt = res.revealData.dilemma.options[res.revealData.hotSeatChoice];
@@ -708,12 +770,6 @@ class LaCollaTvApp {
             <p class="tv-subtitle">${escapeHtml(t(res.detail, 'ca'))}</p>
           </div>
           ${extra}
-          ${res.pact && !v.pactUsedThisRound ? `
-            <div class="pact-box" style="padding:16px 20px;">
-              <div class="tv-kicker">${getSpriteSvg('diable', { size: 22 })} PACTE DEL DIABLE — REPTE EN VEU ALTA</div>
-              <p class="tv-subtitle" style="color:var(--ink);">${escapeHtml(t(res.pact, 'ca'))}</p>
-            </div>
-          ` : (v.pactUsedThisRound ? `<div class="intel-slip" style="font-size:1.15rem;">Pacte del Diable complert! +1 Barretina recuperada!</div>` : '')}
         </section>
       `;
     }
@@ -750,6 +806,33 @@ class LaCollaTvApp {
     const r = v.round;
     if (!r) return `<section class="tv-board"><h2 class="tv-title">Preparant ronda…</h2></section>`;
 
+    // ---- PRE-TIMER BRIEFING SCREEN FOR TIMED GAMES (Coartada & Caga Tió!) ----
+    if (r.subPhase === 'briefing') {
+      const meta = MODE_META[r.mode] || {};
+      const steps = meta.briefingSteps || [];
+      const durationSec = r.mode === 'coartada'
+        ? Math.round((r.prepDurationMs || 65000) / 1000)
+        : Math.round((r.blitzDurationMs || 42000) / 1000);
+      const stepsHtml = steps.map((s, idx) => `
+        <li class="briefing-step" style="font-size:clamp(1rem,1.45vw,1.25rem);padding:12px 16px;">
+          <span class="briefing-num">${idx + 1}</span>
+          <span>${escapeHtml(s)}</span>
+        </li>
+      `).join('');
+      return `
+        <section class="tv-board">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div class="tv-kicker">${getSpriteSvg(meta.icon || r.mode, { size: 26 })} INSTRUCCIONS • ${escapeHtml(t(meta.title, 'ca')).toUpperCase()}</div>
+            <span class="briefing-clock" style="font-size:1.3rem;padding:6px 14px;">${durationSec}s</span>
+          </div>
+          <ol class="briefing-steps">${stepsHtml}</ol>
+          <div class="tv-clue-banner" style="font-size:clamp(1.05rem,1.5vw,1.35rem);padding:14px 18px;">
+            Quan estigueu llestos, el Cap de Colla prem «Comença el temps!» al seu mòbil!
+          </div>
+        </section>
+      `;
+    }
+
     // ---- MODE 1: EL CAGANER AMAGAT (zero secretTarget!) ----
     if (r.mode === 'caganer') {
       const clueGiver = v.players.find((p) => p.id === r.clueGiverId);
@@ -769,10 +852,16 @@ class LaCollaTvApp {
               : `<div class="tv-clue-banner">«${escapeHtml(r.clueText)}»</div>`
             }
           </div>
-          ${this.renderPorroGaugeSvg({ target: null, needle: null, pins: r.subPhase === 'guess' ? pins : [] })}
-          <div class="tv-spectrum-bar">
-            <span class="spectrum-left">0 • ${escapeHtml(leftTxt)}</span>
-            <span class="spectrum-right">${escapeHtml(rightTxt)} • 100</span>
+          ${this.renderPorroGaugeSvg({ target: null, needle: null, pins: r.subPhase === 'guess' ? pins : [], uid: 'tvcag' })}
+          <div class="spectrum-plates tv-spectrum-plates">
+            <div class="spectrum-plate spectrum-plate--left">
+              <span class="spectrum-num">0</span>
+              <span>${escapeHtml(leftTxt)}</span>
+            </div>
+            <div class="spectrum-plate spectrum-plate--right">
+              <span>${escapeHtml(rightTxt)}</span>
+              <span class="spectrum-num">100</span>
+            </div>
           </div>
         </section>
       `;
@@ -781,14 +870,16 @@ class LaCollaTvApp {
     // ---- MODE 2: COARTADA DE FESTA MAJOR (zero private clues!) ----
     if (r.mode === 'coartada') {
       if (r.subPhase === 'prep') {
-        const rem = Math.max(0, Math.ceil((r.prepEndsAt - Date.now()) / 1000));
+        const totalMs = r.prepDurationMs || 65000;
+        const remMs = Math.max(0, (r.prepEndsAt || Date.now()) - Date.now());
+        const rem = Math.max(0, Math.ceil(remMs / 1000));
         return `
           <section class="tv-board tv-board-noir">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <div class="tv-kicker">${getSpriteSvg('coartada', { size: 24 })} COARTADA DE FESTA MAJOR</div>
               <span class="tv-timer-big" id="tv-prep-sec">${rem}s</span>
             </div>
-            <div class="timer-bar-bg" style="height:14px;"><div id="tv-prep-fill" class="timer-bar-fill" style="width:100%;"></div></div>
+            <div class="timer-bar-bg" style="height:14px;"><div id="tv-prep-fill" class="timer-bar-fill" style="width:${Math.min(100, (remMs / totalMs) * 100)}%;"></div></div>
             <div class="tv-newspaper">
               <div class="newspaper-masthead" style="font-size:0.82rem;">
                 <span>EL DIARI DEL CAOS • EDICIÓ ESPECIAL</span>
@@ -825,7 +916,9 @@ class LaCollaTvApp {
 
     // ---- MODE 3: CAGA TIÓ! BLITZ ----
     if (r.mode === 'tio') {
-      const rem = Math.max(0, Math.ceil((r.endsAt - Date.now()) / 1000));
+      const totalMs = r.blitzDurationMs || 42000;
+      const remMs = Math.max(0, (r.endsAt || Date.now()) - Date.now());
+      const rem = Math.max(0, Math.ceil(remMs / 1000));
       const pipsHtml = Array.from({ length: r.targetScore }, (_, i) =>
         `<span class="tv-tio-pip ${i < r.completed ? 'filled' : ''}"></span>`
       ).join('');
@@ -838,7 +931,7 @@ class LaCollaTvApp {
             <span class="tv-timer-big" id="tv-tio-sec">${rem}s</span>
           </div>
           <div class="tv-tio-pips" aria-hidden="true">${pipsHtml}</div>
-          <div class="timer-bar-bg" style="height:14px;"><div id="tv-tio-fill" class="timer-bar-fill" style="width:${Math.min(100, (rem / 36) * 100)}%;"></div></div>
+          <div class="timer-bar-bg" style="height:14px;"><div id="tv-tio-fill" class="timer-bar-fill" style="width:${Math.min(100, (remMs / totalMs) * 100)}%;"></div></div>
           ${pinyaActive ? `
             <div class="tv-pinya-alert">
               <h2>AGUANTEU LA PINYA TOTS ALHORA!!</h2>

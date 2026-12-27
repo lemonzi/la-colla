@@ -1081,6 +1081,90 @@ class LaCollaApp {
     else if (r.mode === 'rauxa') this.renderRauxa(v, r);
   }
 
+  renderPorroGaugeSvg({ target = null, needle = null, pins = [], isPaper = false }) {
+    const cx = 130;
+    const cy = 128;
+    const r = 98;
+    const valToRad = (v) => Math.PI - (Math.max(0, Math.min(100, v)) / 100) * Math.PI;
+    const polar = (v, rad = r) => {
+      const a = valToRad(v);
+      return [cx + Math.cos(a) * rad, cy - Math.sin(a) * rad];
+    };
+    const arcPath = (v1, v2, rad = r) => {
+      const a1 = Math.max(0, Math.min(100, v1));
+      const a2 = Math.max(0, Math.min(100, v2));
+      if (a2 <= a1) return '';
+      const [x1, y1] = polar(a1, rad);
+      const [x2, y2] = polar(a2, rad);
+      const large = (a2 - a1) > 50 ? 1 : 0;
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${rad} ${rad} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    };
+
+    const ticks = [];
+    for (let v = 0; v <= 100; v += 10) {
+      const [x1, y1] = polar(v, r - 15);
+      const [x2, y2] = polar(v, r - 9);
+      ticks.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${isPaper ? 'rgba(26,19,32,0.35)' : 'rgba(250,243,224,0.38)'}" stroke-width="${v % 50 === 0 ? 2.4 : 1.4}" stroke-linecap="round"/>`);
+    }
+
+    let targetZones = '';
+    if (target !== null) {
+      const closePath = arcPath(target - 22, target + 22, r);
+      const bullPath = arcPath(target - 10, target + 10, r);
+      const [tx, ty] = polar(target, r + 15);
+      targetZones = `
+        <path d="${closePath}" fill="none" stroke="rgba(244,185,66,0.48)" stroke-width="24" stroke-linecap="butt"/>
+        <path d="${bullPath}" fill="none" stroke="#F4B942" stroke-width="26" stroke-linecap="butt"/>
+        <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="5" fill="#F4B942" stroke="#14101C" stroke-width="2"/>
+      `;
+    }
+
+    const pinSvg = (pins || []).map((pin) => {
+      const [px, py] = polar(pin.value, r + 14);
+      return `
+        <g>
+          <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="6" fill="${pin.color || '#2A6F97'}" stroke="#FAF3E0" stroke-width="1.6"/>
+          <title>${escapeHtml(pin.name)}: ${pin.value}</title>
+        </g>
+      `;
+    }).join('');
+
+    let needleSvg = '';
+    if (needle !== null) {
+      const deg = -90 + (Math.max(0, Math.min(100, needle)) / 100) * 180;
+      needleSvg = `
+        <g id="porro-needle-group" transform="rotate(${deg.toFixed(1)} ${cx} ${cy})">
+          <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r + 12}" stroke="${isPaper ? '#C82333' : '#FAF3E0'}" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="${cx},${cy - r + 4} ${cx - 5},${cy - r + 18} ${cx + 5},${cy - r + 18}" fill="#F4B942"/>
+        </g>
+      `;
+    }
+
+    return `
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 260 144" aria-hidden="true">
+          <defs>
+            <linearGradient id="porroArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#2A6F97"/>
+              <stop offset="45%" stop-color="#F4B942"/>
+              <stop offset="75%" stop-color="#E05A2B"/>
+              <stop offset="100%" stop-color="#C82333"/>
+            </linearGradient>
+          </defs>
+          <path d="${arcPath(0, 100, r)}" fill="none" stroke="${isPaper ? 'rgba(26,19,32,0.12)' : 'rgba(250,243,224,0.12)'}" stroke-width="24" stroke-linecap="round"/>
+          <path d="${arcPath(0, 100, r)}" fill="none" stroke="url(#porroArcGrad)" stroke-width="16" stroke-linecap="round" opacity="0.88"/>
+          ${targetZones}
+          ${ticks.join('')}
+          ${pinSvg}
+          ${needleSvg}
+          <circle cx="${cx}" cy="${cy}" r="11" fill="#1F182A" stroke="#F4B942" stroke-width="3"/>
+          <text x="20" y="140" font-size="11" font-weight="800" fill="${isPaper ? '#1D4E6B' : '#7BC8F6'}">0</text>
+          <text x="228" y="140" font-size="11" font-weight="800" fill="${isPaper ? '#C82333' : '#FF8C69'}">100</text>
+        </svg>
+      </div>
+    `;
+  }
+
   // ---- PROVA 1: EL CAGANER AMAGAT ----
   renderCaganer(v, r) {
     const clueGiver = v.players.find((p) => p.id === r.clueGiverId);
@@ -1094,18 +1178,18 @@ class LaCollaApp {
           .join('');
         this.root.innerHTML = `
           <section class="panel panel-paper">
-            <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} ETS EL CAGANER</div>
+            <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} EL CAGANER • ETS TU</div>
+            <div class="howto-strip">
+              <span class="howto-badge">JUGA</span>
+              <span>Només tu veus la zona daurada. Escriu una pista perquè la colla clavi l’agulla!</span>
+            </div>
+
+            ${this.renderPorroGaugeSvg({ target: r.secretTarget, needle: r.secretTarget, isPaper: true })}
+            <div class="gauge-readout">OBJECTIU ${r.secretTarget}</div>
 
             <div class="spectrum-bar">
               <span class="spectrum-left" style="color:#1D4E6B;">0 • ${escapeHtml(leftTxt)}</span>
               <span class="spectrum-right" style="color:#C82333;">${escapeHtml(rightTxt)} • 100</span>
-            </div>
-
-            <div class="dial-track-box">
-              <div class="dial-ghost-row">
-                <span class="dial-marker target-pin" style="left:${r.secretTarget}%;">OBJECTIU ${r.secretTarget}</span>
-              </div>
-              <div class="timer-bar-bg" style="height:14px;background:linear-gradient(90deg,#2A6F97,#F4B942,#C82333);"></div>
             </div>
 
             <input id="caganer-clue-input" class="text-input" maxlength="90" value="${escapeHtml(this.caganerClueDraft)}" placeholder="Escriu una pista picant…" aria-label="La teva pista" />
@@ -1139,8 +1223,13 @@ class LaCollaApp {
       } else {
         this.root.innerHTML = `
           <section class="panel">
-            <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} EL CAGANER</div>
-            <h2 class="panel-heading">${escapeHtml(clueGiver?.name || 'El Caganer')} pensa una pista…</h2>
+            <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} EL CAGANER AMAGAT</div>
+            <div class="howto-strip">
+              <span class="howto-badge">JUGA</span>
+              <span>Quan arribi la pista, discutiu en veu alta on cau entre 0 i 100!</span>
+            </div>
+            ${this.renderPorroGaugeSvg({ needle: 50 })}
+            <h2 class="panel-heading" style="text-align:center;">${escapeHtml(clueGiver?.name || 'El Caganer')} pensa una pista…</h2>
             <div class="spectrum-bar">
               <span class="spectrum-left">0 • ${escapeHtml(leftTxt)}</span>
               <span class="spectrum-right">${escapeHtml(rightTxt)} • 100</span>
@@ -1155,50 +1244,60 @@ class LaCollaApp {
     const myGuess = r.guesses[v.viewerId];
     const dialVal = myGuess ? myGuess.value : this.caganerDialDraft;
     const isLocked = Boolean(myGuess?.locked);
-    const ghostMarkers = Object.entries(r.guesses).map(([pid, g]) => {
+    const pins = Object.entries(r.guesses).map(([pid, g]) => {
       const p = v.players.find((pl) => pl.id === pid);
-      return `<span class="dial-marker" style="left:${g.value}%;opacity:${g.locked ? 1 : 0.72};">${escapeHtml(p?.name?.slice(0, 6) || '?')} ${g.value}</span>`;
-    }).join('');
+      const av = AVATARS.find((a) => a.id === p?.avatar);
+      return { name: p?.name || '?', value: g.value, color: av?.color || '#2A6F97' };
+    });
 
     this.root.innerHTML = `
       <section class="panel">
         <div class="section-kicker">${getSpriteSvg('caganer', { size: 17 })} PISTA DE ${escapeHtml((clueGiver?.name || 'EL CAGANER').toUpperCase())}</div>
-        <h2 class="panel-heading" style="color:var(--gold);">«${escapeHtml(r.clueText)}»</h2>
+        <div class="howto-strip">
+          <span class="howto-badge">JUGA</span>
+          <span>${r.isClueGiver ? 'No facis pistes amb la cara! Espera que la colla confirmi el dial.' : 'Discutiu en veu alta on cau la pista i moveu l’agulla del Porró!'}</span>
+        </div>
+
+        <div class="clue-quote-box">«${escapeHtml(r.clueText)}»</div>
+
+        ${this.renderPorroGaugeSvg({
+          target: r.isClueGiver ? r.secretTarget : null,
+          needle: r.isClueGiver ? null : dialVal,
+          pins
+        })}
+        ${!r.isClueGiver ? `<div class="gauge-readout" id="dial-val-readout">${dialVal}</div>` : ''}
 
         <div class="spectrum-bar">
           <span class="spectrum-left">0 • ${escapeHtml(leftTxt)}</span>
           <span class="spectrum-right">${escapeHtml(rightTxt)} • 100</span>
         </div>
 
-        <div class="dial-track-box">
-          <div class="dial-ghost-row">${ghostMarkers}</div>
-          ${!r.isClueGiver ? `
-            <label class="field-label" for="porro-dial-range">Dial del Porró: <strong id="dial-val-readout" style="color:var(--gold);">${dialVal}</strong> / 100</label>
-            <input id="porro-dial-range" class="porro-slider" type="range" min="0" max="100" step="1" value="${dialVal}" aria-valuetext="${dialVal} de 100" ${isLocked ? 'disabled' : ''} />
-          ` : `
-            <div class="clue-card">Objectiu secret: <strong>${r.secretTarget}</strong> — No facis cares ni pistes amb les celles!</div>
-          `}
-        </div>
-
         ${!r.isClueGiver ? `
+          <input id="porro-dial-range" class="porro-slider" type="range" min="0" max="100" step="1" value="${dialVal}" aria-label="Dial del Porró" aria-valuetext="${dialVal} de 100" ${isLocked ? 'disabled' : ''} />
           <button type="button" class="btn btn-gold btn-full" id="btn-lock-dial" ${isLocked ? 'disabled' : ''}>
             ${isLocked ? 'Confirmat! Esperant la Colla…' : `${this.tr('lockIn')} (${dialVal})`}
           </button>
         ` : (this.net.role === 'host' ? `
           <button type="button" class="btn btn-primary btn-full" id="btn-force-reveal">Descobreix ara!</button>
-        ` : `<p class="muted">Mira com sua la colla mentre mouen el dial…</p>`)}
+        ` : `<p class="muted" style="text-align:center;">Objectiu secret: <strong>${r.secretTarget}</strong></p>`)}
       </section>
     `;
 
     const slider = this.root.querySelector('#porro-dial-range');
     if (slider) {
       const syncSliderCss = () => {
+        const val = Number(slider.value);
         slider.style.setProperty('--attr-min', slider.min || '0');
         slider.style.setProperty('--attr-max', slider.max || '100');
         slider.style.setProperty('--control-value', slider.value);
         slider.setAttribute('aria-valuetext', `${slider.value} de 100`);
         const ro = this.root.querySelector('#dial-val-readout');
         if (ro) ro.textContent = slider.value;
+        const needle = this.root.querySelector('#porro-needle-group');
+        if (needle) {
+          const deg = -90 + (val / 100) * 180;
+          needle.setAttribute('transform', `rotate(${deg.toFixed(1)} 130 128)`);
+        }
         const lockBtn = this.root.querySelector('#btn-lock-dial');
         if (lockBtn && !isLocked) lockBtn.textContent = `${this.tr('lockIn')} (${slider.value})`;
       };
@@ -1228,32 +1327,40 @@ class LaCollaApp {
   // ---- PROVA 2: COARTADA DE FESTA MAJOR ----
   renderCoartada(v, r) {
     if (r.subPhase === 'prep') {
-      const cluesHtml = r.myClues.map((c) => `<div class="clue-card">${escapeHtml(t(c, 'ca'))}</div>`).join('');
+      const cluesHtml = r.myClues.map((c) => `<div class="intel-slip">${escapeHtml(t(c, 'ca'))}</div>`).join('');
       const rem = Math.max(0, Math.ceil((r.prepEndsAt - Date.now()) / 1000));
       this.root.innerHTML = `
         <section class="panel">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div class="section-kicker">${getSpriteSvg('drac', { size: 17 })} ${escapeHtml(t(r.meta.title, 'ca'))}</div>
+            <div class="section-kicker">${getSpriteSvg('drac', { size: 17 })} COARTADA DE FESTA MAJOR</div>
             <strong id="prep-timer-sec" style="color:var(--gold);">${rem}s</strong>
           </div>
           <div class="timer-bar-bg"><div id="prep-timer-fill" class="timer-bar-fill" style="width:100%;"></div></div>
 
+          <div class="howto-strip">
+            <span class="howto-badge">JUGA</span>
+            <span>Cada mòbil té pistes diferents! Parleu en veu alta i inventeu una sola història abans de l’interrogatori.</span>
+          </div>
+
           <div class="newspaper-banner">
-            <div style="font-size:0.65rem;font-weight:900;letter-spacing:0.12em;color:#C82333;">DIARI DEL CAOS • EDICIÓ EXTRA</div>
+            <div class="newspaper-masthead">
+              <span>EL DIARI DEL CAOS • BCN</span>
+              <span class="noir-stamp">CONFIDENCIAL</span>
+            </div>
             <h3>${escapeHtml(t(r.kase.headline, 'ca'))}</h3>
             <p class="muted" style="color:#44354F;font-size:0.82rem;">${escapeHtml(t(r.kase.brief, 'ca'))}</p>
           </div>
 
           <div class="field-group">
-            <span class="field-label">NOMÉS AL TEU MÒBIL — PARLEU RÀPID I QUADREU LA HISTÒRIA!</span>
+            <span class="field-label">LES TEVES PISTES SECRETES</span>
             ${cluesHtml}
           </div>
 
           ${this.net.role === 'host' ? `
             <button type="button" class="btn btn-primary btn-full" id="btn-start-interrogation">
-              Coartada llesta! Comença l’interrogatori →
+              Coartada llesta! A l’interrogatori →
             </button>
-          ` : `<p class="muted">Parleu de pressa! Cada amic té pistes secretes diferents…</p>`}
+          ` : `<p class="muted" style="text-align:center;">Poseu-vos d’acord abans que s’acabi el temps!</p>`}
         </section>
       `;
       this.root.querySelector('#btn-start-interrogation')?.addEventListener('click', () => {
@@ -1273,11 +1380,19 @@ class LaCollaApp {
       </button>
     `).join('');
 
+    const dotsHtml = v.players.map((p) =>
+      `<span class="progress-dot ${r.answeredIds.includes(p.id) ? 'done' : ''}" title="${escapeHtml(p.name)}"></span>`
+    ).join('');
+
     this.root.innerHTML = `
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div class="section-kicker">${getSpriteSvg('drac', { size: 17 })} INTERROGATORI ${r.qIndex + 1}/${r.kase.questionCount}</div>
-          <span class="muted" style="font-size:0.78rem;">${r.answeredIds.length}/${v.players.length} han respost</span>
+          <div class="progress-dots" aria-label="${r.answeredIds.length} de ${v.players.length} han respost">${dotsHtml}</div>
+        </div>
+        <div class="howto-strip">
+          <span class="howto-badge">JUGA</span>
+          <span>Sense mirar altres pantalles! Heu de triar TOTS la mateixa resposta.</span>
         </div>
         <h2 class="panel-heading">${escapeHtml(t(qObj.q, 'ca'))}</h2>
         <div class="option-grid">${optsHtml}</div>
@@ -1317,6 +1432,10 @@ class LaCollaApp {
     const pinyaCount = pinyaActive ? Object.keys(r.pinyaEvent.holders || {}).length : 0;
     const iHoldPinya = Boolean(r.pinyaEvent?.holders?.[v.viewerId]);
 
+    const pipsHtml = Array.from({ length: r.targetScore }, (_, i) =>
+      `<span class="tio-pip ${i < r.completed ? 'filled' : ''}"></span>`
+    ).join('');
+
     const boardHtml = r.myBoard.map((ctrl) => {
       const val = r.controlValues[ctrl.instanceId];
       const lbl = t(ctrl.label, 'ca');
@@ -1324,7 +1443,7 @@ class LaCollaApp {
         return `
           <div class="console-module" style="border-color:${ctrl.color};">
             <div class="console-head"><span style="color:${ctrl.color};">${escapeHtml(lbl)}</span><span>COPS: ${Number(val) || 0}</span></div>
-            <button type="button" class="btn btn-primary btn-full" data-tio-tap="${ctrl.instanceId}" data-cur="${Number(val) || 0}">
+            <button type="button" class="arcade-btn" data-tio-tap="${ctrl.instanceId}" data-cur="${Number(val) || 0}">
               ${getSpriteSvg('tio', { size: 19 })} ${escapeHtml(lbl)}!
             </button>
           </div>
@@ -1335,19 +1454,23 @@ class LaCollaApp {
         return `
           <div class="console-module" style="border-color:${ctrl.color};">
             <label class="console-head" style="cursor:pointer;">
-              <span style="color:${ctrl.color};">${escapeHtml(lbl)} — <strong>${on ? 'ACTIU' : 'APAGAT'}</strong></span>
+              <span style="color:${ctrl.color};"><span class="switch-led ${on ? 'on' : ''}"></span>${escapeHtml(lbl)} — <strong>${on ? 'ACTIU' : 'APAGAT'}</strong></span>
               <input type="checkbox" switch data-tio-toggle="${ctrl.instanceId}" ${on ? 'checked' : ''} aria-label="${escapeHtml(lbl)}" />
             </label>
           </div>
         `;
       }
       const numVal = Number(val) || 1;
+      const stepsHtml = [1, 2, 3, 4, 5].map((n) =>
+        `<span class="led-step ${n === numVal ? 'active' : ''}">${n}</span>`
+      ).join('');
       return `
         <div class="console-module" style="border-color:${ctrl.color};">
           <div class="console-head">
             <label for="sl_${ctrl.instanceId}" style="color:${ctrl.color};">${escapeHtml(lbl)}</label>
             <strong>${numVal} / 5</strong>
           </div>
+          <div class="led-steps">${stepsHtml}</div>
           <input id="sl_${ctrl.instanceId}" class="porro-slider" type="range" min="1" max="5" step="1" value="${numVal}" data-tio-slider="${ctrl.instanceId}" />
         </div>
       `;
@@ -1359,7 +1482,13 @@ class LaCollaApp {
           <div class="section-kicker">${getSpriteSvg('tio', { size: 17 })} CAGA TIÓ! (${r.completed}/${r.targetScore})</div>
           <strong id="tio-timer-sec" style="color:var(--gold);">${rem}s</strong>
         </div>
+        <div class="tio-progress-track" aria-hidden="true">${pipsHtml}</div>
         <div class="timer-bar-bg"><div id="tio-timer-fill" class="timer-bar-fill" style="width:${Math.min(100, (rem / 36) * 100)}%;"></div></div>
+
+        <div class="howto-strip">
+          <span class="howto-badge">JUGA</span>
+          <span>L’ordre de dalt és per a un ALTRE mòbil! Crideu fort i toqueu el que us cridin als vostres botons.</span>
+        </div>
 
         ${pinyaActive ? `
           <div class="pinya-banner">
@@ -1436,6 +1565,7 @@ class LaCollaApp {
   // ---- PROVA 4: VERITAT O RAUXA ----
   renderRauxa(v, r) {
     const hotPlayer = v.players.find((p) => p.id === r.hotSeatId);
+    const hotAvatar = AVATARS.find((a) => a.id === hotPlayer?.avatar) || AVATARS[0];
     const letters = ['A', 'B', 'C', 'D'];
 
     const optsHtml = r.dilemma.options.map((opt, idx) => `
@@ -1445,37 +1575,70 @@ class LaCollaApp {
       </button>
     `).join('');
 
+    const heroHtml = `
+      <div class="hotseat-hero">
+        <div class="hotseat-medallion" style="color:${hotAvatar.color};">
+          ${getSpriteSvg(hotAvatar.id, { size: 28 })}
+        </div>
+        <div>
+          <div class="section-kicker" style="margin-bottom:2px;">${r.isHotSeat ? 'ETS AL FOC' : `AL FOC: ${escapeHtml((hotPlayer?.name || 'AMIC').toUpperCase())}`}</div>
+          <div class="hotseat-sub">Veritat o Rauxa</div>
+        </div>
+      </div>
+    `;
+
     if (r.subPhase === 'hotseat') {
       if (r.isHotSeat) {
         this.root.innerHTML = `
           <section class="panel panel-paper">
-            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} ETS AL FOC</div>
-            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
+            ${heroHtml}
+            <div class="howto-strip">
+              <span class="howto-badge">JUGA</span>
+              <span>Tria en secret què faries DE VERITAT — després la colla intentarà endevinar-ho!</span>
+            </div>
+            <p class="dilemma-card">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</p>
             <div class="option-grid">${optsHtml}</div>
           </section>
         `;
       } else {
         this.root.innerHTML = `
           <section class="panel">
-            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} AL FOC: ${escapeHtml(hotPlayer?.name || 'Amic')}</div>
-            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
-            <p class="muted">${escapeHtml(hotPlayer?.name || 'L’amic')} tria en secret…</p>
+            ${heroHtml}
+            <div class="howto-strip">
+              <span class="howto-badge">JUGA</span>
+              <span>Espera que ${escapeHtml(hotPlayer?.name || 'l’amic')} triï en secret; després votareu què ha triat!</span>
+            </div>
+            <p class="dilemma-card">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</p>
           </section>
         `;
       }
     } else {
       if (r.isHotSeat) {
+        const dotsHtml = v.players.filter((p) => p.id !== r.hotSeatId).map((p) =>
+          `<span class="progress-dot ${r.predictedIds.includes(p.id) ? 'done' : ''}" title="${escapeHtml(p.name)}"></span>`
+        ).join('');
         this.root.innerHTML = `
           <section class="panel">
-            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} CARA DE PÒQUER</div>
-            <h2 class="panel-heading">${r.predictedIds.length}/${v.players.length - 1} vots…</h2>
+            ${heroHtml}
+            <div class="howto-strip">
+              <span class="howto-badge">JUGA</span>
+              <span>Posa cara de pòquer mentre la colla debat què has triat!</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <h2 class="panel-heading">Vots rebuts</h2>
+              <div class="progress-dots">${dotsHtml}</div>
+            </div>
           </section>
         `;
       } else {
         this.root.innerHTML = `
           <section class="panel">
-            <div class="section-kicker">${getSpriteSvg('porro', { size: 17 })} QUÈ FARIA ${escapeHtml((hotPlayer?.name || 'L’AMIC').toUpperCase())}?</div>
-            <h2 class="panel-heading">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
+            ${heroHtml}
+            <div class="howto-strip">
+              <span class="howto-badge">JUGA</span>
+              <span>Debatiu en veu alta i voteu què creieu que ha triat ${escapeHtml(hotPlayer?.name || 'en secret')}!</span>
+            </div>
+            <p class="dilemma-card">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</p>
             <div class="option-grid">${optsHtml}</div>
           </section>
         `;
@@ -1504,17 +1667,12 @@ class LaCollaApp {
     if (res.mode === 'caganer' && res.revealData) {
       const { target, average } = res.revealData;
       extraHtml = `
-        <div class="dial-track-box">
-          <div class="dial-ghost-row">
-            <span class="dial-marker target-pin" style="left:${target}%;">OBJECTIU ${target}</span>
-            <span class="dial-marker" style="left:${average}%;top:18px;">COLLA ${average}</span>
-          </div>
-          <div class="timer-bar-bg" style="height:12px;margin-top:20px;background:linear-gradient(90deg,#2A6F97,#F4B942,#C82333);"></div>
-        </div>
+        ${this.renderPorroGaugeSvg({ target, needle: average })}
+        <div class="gauge-readout" style="font-size:0.95rem;">OBJECTIU ${target} • COLLA ${average}</div>
       `;
     } else if (res.mode === 'rauxa' && res.revealData) {
       const chosenOpt = res.revealData.dilemma.options[res.revealData.hotSeatChoice];
-      extraHtml = `<div class="clue-card"><strong>${escapeHtml(res.revealData.hotSeatName)} ha triat:</strong> «${escapeHtml(t(chosenOpt, 'ca'))}»</div>`;
+      extraHtml = `<div class="intel-slip"><strong>${escapeHtml(res.revealData.hotSeatName)} ha triat:</strong> «${escapeHtml(t(chosenOpt, 'ca'))}»</div>`;
     }
 
     const deltaLabel = `${res.deltaTier >= 0 ? `+${res.deltaTier}` : res.deltaTier} ${Math.abs(res.deltaTier) === 1 ? 'PIS' : 'PISOS'}`;
@@ -1538,13 +1696,13 @@ class LaCollaApp {
               </button>
             ` : `<span class="muted" style="font-size:0.75rem;">El Cap de Colla pot confirmar-ho quan completeu el repte!</span>`}
           </div>
-        ` : (v.pactUsedThisRound ? `<div class="clue-card">Pacte del Diable complert! +1 Barretina recuperada!</div>` : '')}
+        ` : (v.pactUsedThisRound ? `<div class="intel-slip">Pacte del Diable complert! +1 Barretina recuperada!</div>` : '')}
 
         ${isHost ? `
           <button type="button" class="btn btn-primary btn-full" id="btn-next-round">
             ${escapeHtml(this.tr('nextRound'))} →
           </button>
-        ` : `<p class="muted">Esperant que el Cap de Colla llanci la següent ronda…</p>`}
+        ` : `<p class="muted">Esperant el Cap de Colla…</p>`}
       </section>
     `;
 

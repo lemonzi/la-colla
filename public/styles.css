@@ -1082,13 +1082,365 @@ dialog::backdrop {
 }
 
 .pact-box {
-  background: linear-gradient(135deg, rgba(200, 35, 51, 0.2), rgba(244, 185, 66, 0.14));
-  border: 1.5px solid var(--ember);
-  border-radius: 13px;
-  padding: 12px;
+  background: linear-gradient(135deg, rgba(200, 35, 51, 0.24), rgba(244, 185, 66, 0.16));
+  border: 2px solid var(--ember);
+  border-radius: 14px;
+  padding: 13px;
   display: flex;
   flex-direction: column;
   gap: 9px;
+  box-shadow: 0 6px 20px rgba(200, 35, 51, 0.22);
+}
+
+/* ======================================================
+   POLISH VISUAL PER A LES 4 PROVES + INSTRUCCIONS CLARES
+   ====================================================== */
+
+@keyframes cardPop {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.panel {
+  animation: cardPop 0.22s ease-out;
+}
+
+/* In-game crisp 1-line Catalan instruction strip */
+.howto-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: rgba(244, 185, 66, 0.11);
+  border-left: 3.5px solid var(--gold);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--paper);
+}
+
+.panel-paper .howto-strip {
+  background: rgba(200, 35, 51, 0.08);
+  border-left-color: var(--crimson);
+  color: #352740;
+}
+
+.howto-strip .howto-badge {
+  flex-shrink: 0;
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--gold);
+  color: var(--ink);
+  margin-top: 1px;
+}
+
+.panel-paper .howto-strip .howto-badge {
+  background: var(--crimson);
+  color: var(--paper);
+}
+
+/* Mode 1: Semicircular SVG Wavelength / Porró Gauge */
+.gauge-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 310px;
+  margin: 0 auto;
+}
+
+.gauge-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.gauge-readout {
+  text-align: center;
+  margin-top: -10px;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: var(--gold);
+}
+
+.panel-paper .gauge-readout {
+  color: var(--crimson);
+}
+
+.clue-quote-box {
+  background: linear-gradient(135deg, rgba(244, 185, 66, 0.16), rgba(224, 90, 43, 0.12));
+  border: 1.5px solid rgba(244, 185, 66, 0.5);
+  border-radius: 13px;
+  padding: 10px 14px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: var(--gold);
+}
+
+/* Mode 2: Pulp Noir Catalan Newspaper & Classified Evidence */
+.newspaper-banner {
+  position: relative;
+  background: linear-gradient(180deg, #FDF6E3, #F4E8CA);
+  color: var(--paper-ink);
+  border-radius: 12px;
+  padding: 12px 13px;
+  border: 2px solid #2A1E2E;
+  border-top: 5px solid var(--crimson);
+  box-shadow: 0 5px 0 rgba(20, 14, 28, 0.45);
+  overflow: hidden;
+}
+
+.newspaper-masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+  border-bottom: 2px double rgba(26, 19, 32, 0.35);
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--crimson);
+}
+
+.noir-stamp {
+  display: inline-block;
+  padding: 2px 6px;
+  border: 2px solid var(--crimson);
+  border-radius: 4px;
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: var(--crimson);
+  transform: rotate(-4deg);
+}
+
+.intel-slip {
+  position: relative;
+  background: linear-gradient(135deg, rgba(244, 185, 66, 0.18), rgba(224, 90, 43, 0.08));
+  border: 1.5px dashed var(--gold);
+  border-radius: 12px;
+  padding: 10px 12px 10px 14px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--paper);
+}
+
+.intel-slip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--gold);
+}
+
+.progress-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.progress-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(250, 243, 224, 0.22);
+  border: 1px solid rgba(250, 243, 224, 0.35);
+}
+
+.progress-dot.done {
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 8px rgba(244, 185, 66, 0.65);
+}
+
+/* Mode 3: Caga Tió Arcade Console */
+.tio-progress-track {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.tio-pip {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(250, 243, 224, 0.14);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.tio-pip.filled {
+  background: linear-gradient(90deg, var(--gold), var(--ember));
+  box-shadow: 0 0 8px rgba(244, 185, 66, 0.5);
+}
+
+.order-banner {
+  background: linear-gradient(135deg, #4B1524, #241028);
+  border: 2px solid var(--gold);
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 0 18px rgba(244, 185, 66, 0.16);
+}
+
+.console-module {
+  background: linear-gradient(180deg, rgba(26, 20, 38, 0.92), rgba(14, 10, 22, 0.92));
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.arcade-btn {
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(244, 185, 66, 0.55);
+  background: linear-gradient(180deg, #E86A33, #C82333);
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 5px 0 #74121D, 0 8px 16px rgba(0, 0, 0, 0.35);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.arcade-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #74121D, 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.led-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.led-step {
+  text-align: center;
+  padding: 3px 0;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  background: rgba(250, 243, 224, 0.08);
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+
+.led-step.active {
+  background: rgba(244, 185, 66, 0.24);
+  color: var(--gold);
+  border-color: var(--gold);
+}
+
+.switch-led {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #554866;
+  display: inline-block;
+  margin-right: 6px;
+}
+
+.switch-led.on {
+  background: #55E693;
+  box-shadow: 0 0 10px #55E693;
+}
+
+/* Mode 4: Veritat o Rauxa Hot-Seat Spotlight */
+.hotseat-hero {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(224, 90, 43, 0.22), rgba(200, 35, 51, 0.16));
+  border: 1.5px solid rgba(244, 185, 66, 0.55);
+}
+
+.panel-paper .hotseat-hero {
+  background: linear-gradient(135deg, rgba(224, 90, 43, 0.14), rgba(244, 185, 66, 0.2));
+  border-color: var(--ember);
+}
+
+.hotseat-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.panel-paper .hotseat-sub {
+  color: #54465F;
+}
+
+.hotseat-medallion {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 30% 30%, #3A203A, #16101F);
+  border: 2.5px solid var(--gold);
+  box-shadow: 0 0 16px rgba(224, 90, 43, 0.5);
+}
+
+.dilemma-card {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.35;
+  margin: 0;
+}
+
+/* Option cards polish */
+.option-btn {
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.option-btn:hover:not(:disabled) {
+  border-color: rgba(244, 185, 66, 0.65);
+  background: rgba(244, 185, 66, 0.12);
+}
+
+.option-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.panel-paper .option-btn {
+  background: #FFFDF7;
+  color: var(--paper-ink);
+  border-color: rgba(26, 19, 32, 0.2);
+}
+
+.panel-paper .option-btn .opt-letter {
+  background: rgba(200, 35, 51, 0.14);
+  color: var(--crimson);
+}
+
+.panel-paper .option-btn.selected {
+  border-color: var(--crimson);
+  background: rgba(200, 35, 51, 0.12);
 }
 
 @media (max-width: 380px) {

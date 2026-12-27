@@ -256,29 +256,29 @@ export class FestaStage {
       ctx.fillStyle = i % 2 === 0 ? '#2A6F97' : '#C82333';
     }
 
-    // Stacked Castell tiers (1..10)
-    const tierH = 10.5;
-    let curY = -18;
+    // Stacked Castell tiers (1..10) scaled cleanly below top HUD pills
+    const tierH = Math.max(6.2, Math.min(8.2, (this.height - 54) / 10.5));
+    let curY = -16;
     const shirtColors = ['#E05A2B', '#C82333', '#2A6F97', '#F4B942'];
     for (let level = 1; level <= tiers; level++) {
       ctx.rotate(sway * 0.25);
       const peopleInRow = level <= 3 ? 3 : level <= 7 ? 2 : 1;
-      const spread = peopleInRow === 3 ? 11 : peopleInRow === 2 ? 7 : 0;
+      const spread = peopleInRow === 3 ? 10 : peopleInRow === 2 ? 6.5 : 0;
 
       for (let k = 0; k < peopleInRow; k++) {
-        const offsetX = peopleInRow === 1 ? 0 : (k - (peopleInRow - 1) / 2) * spread * 1.45;
+        const offsetX = peopleInRow === 1 ? 0 : (k - (peopleInRow - 1) / 2) * spread * 1.4;
         // Shirt
         ctx.fillStyle = level === 10 ? '#F4B942' : shirtColors[(level + k) % shirtColors.length];
         ctx.beginPath();
-        ctx.roundRect(offsetX - 4.5, curY - tierH, 9, tierH - 1, 3);
+        ctx.roundRect(offsetX - 4.2, curY - tierH, 8.4, tierH - 0.8, 2.5);
         ctx.fill();
         // Black faixa belt
         ctx.fillStyle = '#16111A';
-        ctx.fillRect(offsetX - 4.5, curY - 4, 9, 2.2);
+        ctx.fillRect(offsetX - 4.2, curY - 3, 8.4, 1.8);
         // Head
         ctx.fillStyle = '#FAF3E0';
         ctx.beginPath();
-        ctx.arc(offsetX, curY - tierH - 2.6, 2.8, 0, Math.PI * 2);
+        ctx.arc(offsetX, curY - tierH - 2.1, 2.3, 0, Math.PI * 2);
         ctx.fill();
 
         // Enxaneta crown wave at Tier 10!
@@ -287,11 +287,11 @@ export class FestaStage {
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(offsetX + 3, curY - tierH + 1);
-          ctx.lineTo(offsetX + 10, curY - tierH - 8);
+          ctx.lineTo(offsetX + 9, curY - tierH - 7);
           ctx.stroke();
         }
       }
-      curY -= tierH + 1;
+      curY -= tierH + 0.8;
     }
 
     ctx.restore();

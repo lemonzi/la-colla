@@ -17,10 +17,7 @@
     <header class="topbar">
       <div class="brand-mark">
         <div class="brand-badge" id="brand-icon"></div>
-        <div>
-          <h1 class="brand-title">LA COLLA</h1>
-          <p class="brand-sub" id="brand-sub">Caos de Festa Major • Connexió per QR</p>
-        </div>
+        <h1 class="brand-title">LA COLLA</h1>
       </div>
       <div class="topbar-actions">
         <button type="button" class="icon-pill" id="btn-rules" aria-label="Normes del joc">Normes</button>
@@ -29,15 +26,15 @@
     </header>
 
     <section class="stage-card" aria-label="Escenari casteller en directe">
-      <canvas id="festa-canvas" width="390" height="158"></canvas>
+      <canvas id="festa-canvas" width="390" height="126"></canvas>
       <div class="stage-hud">
         <div class="hud-pill" id="hud-tier">CASTELL <strong>1/10</strong></div>
         <div class="hud-pill" id="hud-lives" aria-label="Barretines restants"></div>
         <div class="hud-pill" id="hud-heat">ESCÀNDOL <strong>20%</strong></div>
       </div>
-      <div class="stage-footer-bar">
-        <span id="stage-room-label">BARCELONA • CONNEXIÓ QR</span>
-        <span id="stage-round-label">FESTA MAJOR</span>
+      <div class="stage-footer-bar" id="stage-footer-bar">
+        <span id="stage-room-label"></span>
+        <span id="stage-round-label"></span>
       </div>
     </section>
 
@@ -48,7 +45,7 @@
   <dialog id="qr-dialog" closedby="any" aria-labelledby="qr-dialog-title">
     <div class="dialog-inner">
       <div class="dialog-header">
-        <h1 id="qr-dialog-title">Connexió directa per QR</h1>
+        <h1 id="qr-dialog-title">Connexió QR</h1>
         <form method="dialog">
           <button type="submit" value="close" class="icon-pill" aria-label="Tancar">✕</button>
         </form>
@@ -70,18 +67,18 @@
         <video id="scan-video" playsinline muted></video>
         <div class="scanner-reticle" aria-hidden="true"></div>
       </div>
-      <p class="muted" id="scan-status">Apunta la càmera al codi QR de La Colla.</p>
+      <p class="muted" id="scan-status">Apunta al QR de la sala.</p>
       <div class="btn-stack">
         <label class="btn btn-cobalt btn-sm" for="scan-file-input">
-          <span id="scan-photo-label">Escaneja Foto QR</span>
+          <span id="scan-photo-label">Foto QR</span>
           <input id="scan-file-input" type="file" accept="image/*" hidden>
         </label>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-scan-paste-toggle">Enganxa Codi</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-scan-paste-toggle">Codi / Enllaç</button>
       </div>
       <div id="scan-paste-area" hidden class="field-group">
-        <label class="field-label" for="scan-paste-input">Codi d’Invitació o Resposta (LC1:...)</label>
-        <textarea id="scan-paste-input" class="code-textarea" placeholder="LC1:..."></textarea>
-        <button type="button" class="btn btn-gold btn-sm" id="btn-scan-paste-submit">Fes servir aquest codi</button>
+        <label class="field-label" for="scan-paste-input">Codi de sala o enllaç</label>
+        <textarea id="scan-paste-input" class="code-textarea" placeholder="FOC42-XXXX o enllaç…"></textarea>
+        <button type="button" class="btn btn-gold btn-sm" id="btn-scan-paste-submit">Entrar</button>
       </div>
     </div>
   </dialog>
@@ -90,14 +87,14 @@
   <dialog id="rules-dialog" closedby="any" aria-labelledby="rules-dialog-title">
     <div class="dialog-inner">
       <div class="dialog-header">
-        <h1 id="rules-dialog-title">Normes de La Colla</h1>
+        <h1 id="rules-dialog-title">Com s’hi juga</h1>
         <form method="dialog">
           <button type="submit" value="close" class="icon-pill" aria-label="Tancar">✕</button>
         </form>
       </div>
       <div id="rules-dialog-body"></div>
       <form method="dialog">
-        <button type="submit" value="ok" class="btn btn-primary btn-full" autofocus>Som-hi! A jugar</button>
+        <button type="submit" value="ok" class="btn btn-primary btn-full" autofocus>Som-hi!</button>
       </form>
     </div>
   </dialog>

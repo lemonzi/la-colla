@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#14101C">
+  <meta name="description" content="La Colla — A cheeky, edgy Catalan collaborative party game with pure serverless QR-code WebRTC P2P play.">
+  <title>LA COLLA — Catalan Party Co-op</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="senyera-bar" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark">
+        <div class="brand-badge" id="brand-icon"></div>
+        <div>
+          <h1 class="brand-title">LA COLLA</h1>
+          <p class="brand-sub" id="brand-sub">Festa Major Chaos • QR P2P</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-pill" id="btn-lang" aria-label="Switch language">EN / CA</button>
+        <button type="button" class="icon-pill" id="btn-sound" aria-label="Toggle sound"></button>
+        <button type="button" class="icon-pill" id="btn-rules" aria-label="How to play">?</button>
+      </div>
+    </header>
+
+    <section class="stage-card" aria-label="Live Castell Festival Stage">
+      <canvas id="festa-canvas" width="390" height="158"></canvas>
+      <div class="stage-hud">
+        <div class="hud-pill" id="hud-tier">CASTELL <strong>1/10</strong></div>
+        <div class="hud-pill" id="hud-lives" aria-label="Barretines remaining"></div>
+        <div class="hud-pill" id="hud-heat">ESCÀNDOL <strong>20%</strong></div>
+      </div>
+      <div class="stage-footer-bar">
+        <span id="stage-room-label">COLLA • READY</span>
+        <span id="stage-round-label">FESTA MAJOR</span>
+      </div>
+    </section>
+
+    <main id="app-root" aria-live="polite"></main>
+  </div>
+
+  <!-- Native Modal Dialog: QR P2P Pairing -->
+  <dialog id="qr-dialog" closedby="any" aria-labelledby="qr-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="qr-dialog-title">P2P QR Handshake</h1>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-pill" aria-label="Close">✕</button>
+        </form>
+      </div>
+      <div id="qr-dialog-body"></div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Camera QR Scanner -->
+  <dialog id="scan-dialog" closedby="any" aria-labelledby="scan-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="scan-dialog-title">Scan Friend’s QR</h1>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-pill" aria-label="Close">✕</button>
+        </form>
+      </div>
+      <div class="scanner-box">
+        <video id="scan-video" playsinline muted></video>
+        <div class="scanner-reticle" aria-hidden="true"></div>
+      </div>
+      <p class="muted" id="scan-status">Point your camera at a La Colla QR code.</p>
+      <div class="btn-stack">
+        <label class="btn btn-cobalt btn-sm" for="scan-file-input">
+          <span id="scan-photo-label">Scan QR Photo</span>
+          <input id="scan-file-input" type="file" accept="image/*" hidden>
+        </label>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-scan-paste-toggle">Paste Code</button>
+      </div>
+      <div id="scan-paste-area" hidden class="field-group">
+        <label class="field-label" for="scan-paste-input">Invite / Accept Code (LC1:...)</label>
+        <textarea id="scan-paste-input" class="code-textarea" placeholder="LC1:..."></textarea>
+        <button type="button" class="btn btn-gold btn-sm" id="btn-scan-paste-submit">Use This Code</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Rules & Serverless P2P Guide -->
+  <dialog id="rules-dialog" closedby="any" aria-labelledby="rules-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="rules-dialog-title">How La Colla Works</h1>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-pill" aria-label="Close">✕</button>
+        </form>
+      </div>
+      <div id="rules-dialog-body"></div>
+      <form method="dialog">
+        <button type="submit" value="ok" class="btn btn-primary btn-full" autofocus>Som-hi! Let’s Play</button>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

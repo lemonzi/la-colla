@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  addPlayer,
+  applyPlayerAction,
+  buildPlayerView,
+  createInitialState,
+  redeemDevilPact,
+  startGame,
+  startNextRound
+} from '../public/js/game-engine.js';
+import { describeQrCompactness, packSignal, unpackSignal } from '../public/js/sdp-codec.js';
+
+const SAMPLE_OFFER_SDP = [
+  'v=0',
+  'o=- 52498234234 2 IN IP4 127.0.0.1',
+  's=-',
+  't=0 0',
+  'a=group:BUNDLE 0',
+  'a=extmap-allow-mixed',
+  'a=msid-semantic: WMS',
+  'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+  'c=IN IP4 0.0.0.0',
+  'a=ice-ufrag:Ab9z',
+  'a=ice-pwd:superSecretIcePassword12345',
+  'a=ice-options:trickle',
+  'a=fingerprint:sha-256 01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF',
+  'a=setup:actpass',
+  'a=mid:0',
+  'a=sctp-port:5000',
+  'a=max-message-size:262144',
+  'a=candidate:1 1 udp 2122260223 192.168.1.42 54321 typ host generation 0',
+  'a=candidate:2 1 tcp 1518280447 192.168.1.42 9 typ host tcptype active generation 0',
+  'a=candidate:3 1 udp 1686052607 203.0.113.55 61001 typ srflx raddr 192.168.1.42 rport 54321 generation 0',
+  ''
+].join('\r\n');
+
+test('sdp-codec shrinks WebRTC SDP to ultra-compact QR payload and round-trips cleanly', () => {
+  const packed = packSignal({
+    type: 'offer',
+    sdp: SAMPLE_OFFER_SDP,
+    roomCode: 'FOC-42',
+    name: 'Jordi',
+    avatar: 'diable'
+  });
+
+  assert.ok(packed.startsWith('LC1:'));
+  assert.ok(packed.length < 280, `Expected compact QR < 280 chars, got ${packed.length}`);
+  assert.equal(describeQrCompactness(packed).tier, 'ultra');
+
+  const unpacked = unpackSignal(packed);
+  assert.equal(unpacked.type, 'offer');
+  assert.equal(unpacked.roomCode, 'FOC-42');
+  assert.equal(unpacked.name, 'Jordi');
+  assert.equal(unpacked.avatar, 'diable');
+  assert.ok(unpacked.sdp.includes('a=ice-ufrag:Ab9z'));
+  assert.ok(unpacked.sdp.includes('a=ice-pwd:superSecretIcePassword12345'));
+  assert.ok(unpacked.sdp.includes('01:23:45:67:89:AB:CD:EF'));
+  assert.ok(unpacked.sdp.includes('203.0.113.55 61001 typ srflx'));
+  assert.ok(unpacked.sdp.includes('192.168.1.42 54321 typ host'));
+  assert.ok(!unpacked.sdp.includes('tcptype'), 'TCP candidates should be stripped for compact UDP QR');
+});
+
+test('sdp-codec rejects invalid QR payloads cleanly', () => {
+  assert.throws(() => unpackSignal('https://example.com'), /valid La Colla QR/);
+  assert.throws(() => unpackSignal(''), /Empty/);
+});
+
+test('Mode 1 (El Caganer Amagat) enforces secrecy and awards bullseye tiers', () => {
+  const state = createInitialState({
+    roomCode: 'FOC-11',
+    hostPlayer: { id: 'p1', name: 'Jordi', avatar: 'diable' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Laia', avatar: 'caganer' });
+  addPlayer(state, { id: 'p3', name: 'Marc', avatar: 'tio' });
+
+  startGame(state, { forceMode: 'caganer' }, () => 0.5);
+  assert.equal(state.round.mode, 'caganer');
+
+  const giverId = state.round.clueGiverId;
+  const otherId = state.players.find((p) => p.id !== giverId).id;
+
+  const giverView = buildPlayerView(state, giverId);
+  const otherView = buildPlayerView(state, otherId);
+  assert.equal(typeof giverView.round.secretTarget, 'number');
+  assert.equal(otherView.round.secretTarget, null, 'Secret target must never leak to guessers');
+
+  const target = giverView.round.secretTarget;
+  applyPlayerAction(state, giverId, { type: 'CAGANER_CLUE', clue: 'Putting ketchup on calçots' });
+  assert.equal(state.round.subPhase, 'guess');
+
+  for (const p of state.players) {
+    if (p.id === giverId) continue;
+    applyPlayerAction(state, p.id, { type: 'CAGANER_SLIDE', value: target + 2, lock: true });
+  }
+
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, true);
+  assert.equal(state.lastResult.deltaTier, 2);
+  assert.equal(state.castellTier, 3);
+});
+
+test('Mode 2 (Coartada de Festa Major) passes on synchronized crew consensus', () => {
+  const state = createInitialState({
+    roomCode: 'DRAC-22',
+    hostPlayer: { id: 'p1', name: 'Jordi', avatar: 'diable' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Clara', avatar: 'iaia' });
+  startGame(state, { forceMode: 'coartada' }, () => 0.1);
+
+  const v1 = buildPlayerView(state, 'p1');
+  const v2 = buildPlayerView(state, 'p2');
+  assert.equal(v1.round.myClues.length, 2);
+  assert.equal(v2.round.myClues.length, 2);
+
+  applyPlayerAction(state, 'p1', { type: 'COARTADA_START_EXAM' });
+  assert.equal(state.round.subPhase, 'interrogate');
+
+  for (let q = 0; q < 3; q++) {
+    applyPlayerAction(state, 'p1', { type: 'COARTADA_ANSWER', optionIndex: 1 });
+    applyPlayerAction(state, 'p2', { type: 'COARTADA_ANSWER', optionIndex: 1 });
+  }
+
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, true);
+  assert.equal(state.lastResult.deltaTier, 2);
+});
+
+test('Mode 3 (Caga Tió! Blitz) completes cross-phone orders and synchronized Pinya holds', () => {
+  const state = createInitialState({
+    roomCode: 'TIO-77',
+    hostPlayer: { id: 'p1', name: 'Pol', avatar: 'tio' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Berta', avatar: 'porro' });
+  startGame(state, { forceMode: 'tio' }, () => 0.25);
+
+  const r = state.round;
+  assert.equal(r.mode, 'tio');
+  // Execute the order shown on p1's phone (which targets p2's board!)
+  const ord1 = r.orders.p1;
+  assert.equal(ord1.targetOwnerId, 'p2');
+  applyPlayerAction(state, 'p2', {
+    type: 'TIO_CONTROL',
+    instanceId: ord1.controlInstanceId,
+    value: ord1.targetValue
+  });
+  assert.equal(r.completed, 1);
+
+  // Trigger a Pinya sync event and hold on both phones
+  r.pinyaEvent = { active: true, expiresAt: Date.now() + 5000, holders: {} };
+  applyPlayerAction(state, 'p1', { type: 'TIO_PINYA_HOLD', holding: true });
+  assert.equal(r.pinyaEvent.active, true);
+  applyPlayerAction(state, 'p2', { type: 'TIO_PINYA_HOLD', holding: true });
+  assert.equal(r.pinyaEvent.active, false);
+  assert.equal(r.completed, 3);
+});
+
+test('Mode 4 (Veritat o Rauxa) + Pacte del Diable redemption restores Barretina', () => {
+  const state = createInitialState({
+    roomCode: 'RAUXA-99',
+    hostPlayer: { id: 'p1', name: 'Arnau', avatar: 'drac' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Mireia', avatar: 'calcot' });
+  startGame(state, { forceMode: 'rauxa' }, () => 0.4);
+
+  const hotId = state.round.hotSeatId;
+  const guesserId = state.players.find((p) => p.id !== hotId).id;
+
+  applyPlayerAction(state, hotId, { type: 'RAUXA_HOTSEAT', optionIndex: 2 });
+  // Intentionally miss to trigger Pacte del Diable!
+  applyPlayerAction(state, guesserId, { type: 'RAUXA_PREDICT', optionIndex: 0 });
+
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, false);
+  assert.equal(state.barretines, 2);
+  assert.ok(state.lastResult.pact);
+
+  redeemDevilPact(state);
+  assert.equal(state.barretines, 3);
+  assert.equal(state.pactUsedThisRound, true);
+
+  startNextRound(state);
+  assert.equal(state.phase, 'playing');
+  assert.equal(state.roundIndex, 2);
+});

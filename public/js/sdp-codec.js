@@ -1,0 +1,258 @@
+/**
+ * Compact WebRTC SDP packer/unpacker for fast-scanning serverless QR codes.
+ * Shrinks a typical ~2KB DataChannel SDP down to ~170-260 bytes (QR Version 9-11).
+ */
+
+const PREFIX_COMPACT = 'LC1:';
+const PREFIX_RAW = 'LC1R:';
+
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const b64 = typeof btoa === 'function'
+    ? btoa(binary)
+    : Buffer.from(bytes).toString('base64');
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(str) {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') +
+    '==='.slice((str.length + 3) % 4);
+  if (typeof atob === 'function') {
+    const binary = atob(padded);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+    return out;
+  }
+  return new Uint8Array(Buffer.from(padded, 'base64'));
+}
+
+function utf8ToBase64Url(text) {
+  const bytes = new TextEncoder().encode(text);
+  return bytesToBase64Url(bytes);
+}
+
+function base64UrlToUtf8(b64u) {
+  return new TextDecoder().decode(base64UrlToBytes(b64u));
+}
+
+function hexFingerprintToB64Url(hexColon) {
+  const parts = hexColon.trim().split(':');
+  if (parts.length !== 32) return null;
+  const bytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) {
+    const v = parseInt(parts[i], 16);
+    if (Number.isNaN(v)) return null;
+    bytes[i] = v;
+  }
+  return bytesToBase64Url(bytes);
+}
+
+function b64UrlToHexFingerprint(b64u) {
+  const bytes = base64UrlToBytes(b64u);
+  if (bytes.length !== 32) {
+    throw new Error('Invalid DTLS fingerprint length');
+  }
+  return Array.from(bytes, (b) => b.toString(16).toUpperCase().padStart(2, '0')).join(':');
+}
+
+function isIpv4(ip) {
+  return /^(\d{1,3}\.){3}\d{1,3}$/.test(ip);
+}
+
+function parseCandidates(sdp) {
+  const raw = [];
+  const seen = new Set();
+  const lines = sdp.split(/\r?\n/);
+
+  for (const line of lines) {
+    if (!line.startsWith('a=candidate:')) continue;
+    const body = line.slice('a=candidate:'.length).trim();
+    const tokens = body.split(/\s+/);
+    if (tokens.length < 8) continue;
+    const protocol = (tokens[2] || '').toLowerCase();
+    if (protocol !== 'udp') continue;
+
+    const ip = tokens[4];
+    const port = Number(tokens[5]);
+    const typIdx = tokens.indexOf('typ');
+    const typ = typIdx >= 0 ? tokens[typIdx + 1] : '';
+    if (!ip || !Number.isFinite(port) || port <= 0 || port > 65535) continue;
+    if (typ !== 'host' && typ !== 'srflx' && typ !== 'prflx' && typ !== 'relay') continue;
+
+    const key = `${ip}|${port}|${typ}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    raw.push({ ip, port, typ, ipv4: isIpv4(ip), mdns: ip.endsWith('.local') });
+  }
+
+  // Prioritize: srflx IPv4 (2), host IPv4 (2), relay (1), then mDNS/IPv6 fallback (up to 4 total).
+  const picked = [];
+  const take = (pred, limit) => {
+    let count = 0;
+    for (const c of raw) {
+      if (count >= limit || picked.length >= 4) break;
+      if (pred(c) && !picked.includes(c)) {
+        picked.push(c);
+        count++;
+      }
+    }
+  };
+
+  take((c) => c.typ === 'srflx' && c.ipv4, 2);
+  take((c) => c.typ === 'host' && c.ipv4, 2);
+  take((c) => c.typ === 'relay', 1);
+  if (picked.length < 2) {
+    take((c) => c.typ === 'host' && c.mdns, 2);
+    take((c) => c.typ === 'host' && !c.ipv4, 2);
+    take((c) => c.typ === 'srflx' && !c.ipv4, 1);
+  }
+
+  const typMap = { host: 'h', srflx: 's', prflx: 'p', relay: 'r' };
+  return picked.map((c) => `${c.ip}|${c.port}|${typMap[c.typ] || 'h'}`);
+}
+
+/**
+ * Pack a WebRTC offer or answer + minimal player metadata into a short QR-safe string.
+ */
+export function packSignal({ type, sdp, roomCode = '', name = '', avatar = 'diable' }) {
+  if (type !== 'offer' && type !== 'answer') {
+    throw new Error(`Unsupported signal type: ${type}`);
+  }
+  if (typeof sdp !== 'string' || !sdp.includes('m=application')) {
+    throw new Error('Invalid WebRTC DataChannel SDP');
+  }
+
+  const ufragMatch = sdp.match(/^a=ice-ufrag:([^\r\n]+)/m);
+  const pwdMatch = sdp.match(/^a=ice-pwd:([^\r\n]+)/m);
+  const fpMatch = sdp.match(/^a=fingerprint:sha-256\s+([0-9A-Fa-f:]+)/m);
+  const setupMatch = sdp.match(/^a=setup:(actpass|active|passive)/m);
+  const sctpPortMatch = sdp.match(/^a=sctp-port:(\d+)/m);
+
+  const safeName = String(name || 'Guest').slice(0, 18);
+  const safeRoom = String(roomCode || '').slice(0, 10);
+  const safeAvatar = String(avatar || 'diable').slice(0, 16);
+
+  const fpB64 = fpMatch ? hexFingerprintToB64Url(fpMatch[1]) : null;
+  if (!ufragMatch || !pwdMatch || !fpB64) {
+    const rawPayload = JSON.stringify({
+      t: type === 'offer' ? 'O' : 'A',
+      s: sdp,
+      r: safeRoom,
+      n: safeName,
+      v: safeAvatar
+    });
+    return PREFIX_RAW + utf8ToBase64Url(rawPayload);
+  }
+
+  const setupMap = { actpass: 'a', active: 'c', passive: 'p' };
+  const setupCode = setupMap[setupMatch ? setupMatch[1] : (type === 'offer' ? 'actpass' : 'active')];
+  const cands = parseCandidates(sdp);
+  const sctpPort = sctpPortMatch ? Number(sctpPortMatch[1]) : 5000;
+
+  // Compact tuple array to avoid JSON key overhead.
+  const tuple = [
+    type === 'offer' ? 'O' : 'A',
+    ufragMatch[1].trim(),
+    pwdMatch[1].trim(),
+    fpB64,
+    setupCode,
+    cands,
+    safeRoom,
+    safeName,
+    safeAvatar,
+    sctpPort === 5000 ? 0 : sctpPort
+  ];
+
+  return PREFIX_COMPACT + utf8ToBase64Url(JSON.stringify(tuple));
+}
+
+/**
+ * Unpack a QR payload back into `{ type, sdp, roomCode, name, avatar }`.
+ */
+export function unpackSignal(rawInput) {
+  const cleaned = String(rawInput || '').trim().replace(/\s+/g, '');
+  if (!cleaned) {
+    throw new Error('Empty QR / invite code');
+  }
+
+  if (cleaned.startsWith(PREFIX_RAW)) {
+    const obj = JSON.parse(base64UrlToUtf8(cleaned.slice(PREFIX_RAW.length)));
+    return {
+      type: obj.t === 'O' ? 'offer' : 'answer',
+      sdp: obj.s,
+      roomCode: obj.r || '',
+      name: obj.n || 'Player',
+      avatar: obj.v || 'diable'
+    };
+  }
+
+  if (!cleaned.startsWith(PREFIX_COMPACT)) {
+    throw new Error('Not a valid La Colla QR code (expected LC1: prefix)');
+  }
+
+  const tuple = JSON.parse(base64UrlToUtf8(cleaned.slice(PREFIX_COMPACT.length)));
+  if (!Array.isArray(tuple) || tuple.length < 9) {
+    throw new Error('Corrupted La Colla QR payload');
+  }
+
+  const [tCode, ufrag, pwd, fpB64, setupCode, cands, roomCode, name, avatar, customPort] = tuple;
+  const type = tCode === 'O' ? 'offer' : tCode === 'A' ? 'answer' : null;
+  if (!type) throw new Error('Invalid signal kind');
+
+  const setupReverse = { a: 'actpass', c: 'active', p: 'passive' };
+  const setup = setupReverse[setupCode] || (type === 'offer' ? 'actpass' : 'active');
+  const fingerprint = b64UrlToHexFingerprint(fpB64);
+  const sctpPort = customPort || 5000;
+
+  const typReverse = { h: 'host', s: 'srflx', p: 'prflx', r: 'relay' };
+  const prioMap = { host: 2122260223, srflx: 1686052607, prflx: 1853824767, relay: 41885439 };
+
+  const candLines = (Array.isArray(cands) ? cands : []).map((entry, idx) => {
+    const [ip, portStr, typChar] = String(entry).split('|');
+    const typ = typReverse[typChar] || 'host';
+    const prio = (prioMap[typ] || 2122260223) - idx * 256;
+    const suffix = typ === 'host' ? '' : ' raddr 0.0.0.0 rport 0';
+    return `a=candidate:${idx + 1} 1 udp ${prio} ${ip} ${portStr} typ ${typ}${suffix}`;
+  });
+
+  const lines = [
+    'v=0',
+    'o=- 424242424242424242 2 IN IP4 127.0.0.1',
+    's=-',
+    't=0 0',
+    'a=group:BUNDLE 0',
+    'a=extmap-allow-mixed',
+    'a=msid-semantic: WMS',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+    'c=IN IP4 0.0.0.0',
+    `a=ice-ufrag:${ufrag}`,
+    `a=ice-pwd:${pwd}`,
+    `a=fingerprint:sha-256 ${fingerprint}`,
+    `a=setup:${setup}`,
+    'a=mid:0',
+    `a=sctp-port:${sctpPort}`,
+    'a=max-message-size:262144',
+    ...candLines,
+    'a=end-of-candidates',
+    ''
+  ];
+
+  return {
+    type,
+    sdp: lines.join('\r\n'),
+    roomCode: roomCode || '',
+    name: name || 'Player',
+    avatar: avatar || 'diable'
+  };
+}
+
+export function describeQrCompactness(code) {
+  const len = String(code || '').length;
+  if (len <= 280) return { bytes: len, tier: 'ultra', label: 'Ultra-fast scan' };
+  if (len <= 480) return { bytes: len, tier: 'fast', label: 'Fast scan' };
+  return { bytes: len, tier: 'dense', label: 'Hold steady to scan' };
+}

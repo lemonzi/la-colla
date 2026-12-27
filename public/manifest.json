@@ -1,0 +1,19 @@
+{
+  "name": "LA COLLA — Catalan Party Co-op",
+  "short_name": "La Colla",
+  "description": "Cheeky, edgy Catalan collaborative party game with pure serverless QR-code WebRTC P2P play.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14101C",
+  "theme_color": "#14101C",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

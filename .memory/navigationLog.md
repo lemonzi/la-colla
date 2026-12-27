@@ -1,0 +1,21 @@
+# Navigation Log — La Colla
+
+- **Repository**: `/home/antigravity/lemonzi/la-colla` (`https://github.com/lemonzi/la-colla`)
+- **Entry points**:
+  - `public/index.html` — Mobile-first semantic UI with native `<dialog>` modals and `#festa-canvas`.
+  - `public/js/app.js` — Main controller (`LaCollaApp`), QR handshake modals, mode renderers, live timers.
+  - `server.js` — Lightweight Express static server (`PORT || 8080`, binds `127.0.0.1` locally / `0.0.0.0` on Cloud Run).
+- **Core modules (`public/js/`)**:
+  - `sdp-codec.js` — Compact `LC1:` WebRTC SDP packer/unpacker (~220–275 chars).
+  - `p2p.js` — Star-topology WebRTC DataChannel host/guest mesh + `BroadcastChannel` 2-tab demo + Solo mode.
+  - `qr-scanner.js` — Live rear-camera scanner (`BarcodeDetector` + bundled `jsQR` fallback) + image file decoder.
+  - `game-engine.js` — Authoritative host state machine, privacy-preserving `buildPlayerView`, Bot Colla AI.
+  - `content.js` — Bilingual (`en` / `ca`) Catalan decks across 3 Rauxa spice tiers.
+  - `stage-canvas.js` — 60fps Canvas 2D Barcelona skyline, reactive *Castell* tower, and Correfoc sparks.
+  - `sprites.js` & `audio.js` — Zero-emoji Catalan SVG icons & procedural Web Audio soundscape.
+- **Build & Test**:
+  - `npm test` — Node unit tests (`tests/game.test.mjs`) for SDP packing & all 4 party modes.
+  - `npm run build` — Rebuilds `public/vendor/qr-lib.js` and standalone offline `dist/la-colla.html`.
+  - `npm start` — Runs local Express server on `http://localhost:8080`.
+- **Deployment**:
+  - `.github/workflows/pages.yml` — Static GitHub Pages deploy of `public/` (HTTPS required for real phone cameras).

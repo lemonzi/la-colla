@@ -944,21 +944,23 @@ class LaCollaApp {
       this.playerName = nameInput.value;
     });
 
-    this.root.querySelectorAll('[data-avatar]').forEach((btn) => {
+    const avatarBtns = this.root.querySelectorAll('[data-avatar]');
+    avatarBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         sound.playTap();
         this.selectedAvatar = btn.dataset.avatar;
         this.persistProfile();
-        this.renderHome();
+        avatarBtns.forEach((b) => b.classList.toggle('selected', b === btn));
       });
     });
 
-    this.root.querySelectorAll('[data-spice]').forEach((btn) => {
+    const spiceBtns = this.root.querySelectorAll('[data-spice]');
+    spiceBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         sound.playTap();
         this.spice = btn.dataset.spice;
         this.persistProfile();
-        this.renderHome();
+        spiceBtns.forEach((b) => b.classList.toggle('selected', b === btn));
       });
     });
 
@@ -1108,10 +1110,11 @@ class LaCollaApp {
           sound.playTap();
           if (active) {
             this.selectedModes = this.selectedModes.filter((m) => m !== id);
+            btn.setAttribute('aria-pressed', 'false');
           } else {
             this.selectedModes = [...this.selectedModes, id];
+            btn.setAttribute('aria-pressed', 'true');
           }
-          this.renderLobby();
         });
       });
       this.root.querySelector('#btn-start-match').addEventListener('click', () => {

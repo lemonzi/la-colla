@@ -10,6 +10,7 @@ import {
   buildRoundQueue,
   buildTvView,
   createInitialState,
+  normalizeModeRounds,
   removeOrMarkOffline,
   replacePlayerId,
   runBotStep,
@@ -114,7 +115,8 @@ class LaCollaApp {
     const savedModes = Array.isArray(this.saved.allowedModes)
       ? this.saved.allowedModes.filter((m) => MODE_ORDER.includes(m))
       : [];
-    this.caganerRounds = Math.max(1, Math.min(4, Number(this.saved.caganerRounds) || 1));
+    this.modeRounds = normalizeModeRounds(this.saved.modeRounds, this.saved.caganerRounds || 1);
+    this.caganerRounds = this.modeRounds.caganer;
     this.selectedPacks = savedPacks.length > 0 ? savedPacks : [...PACK_IDS];
     this.selectedModes = savedModes.length > 0 ? savedModes : [...DEFAULT_ALLOWED_MODES];
 
@@ -284,6 +286,7 @@ class LaCollaApp {
   }
 
   initChrome() {
+    console.info('[LA COLLA] v23');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -364,13 +367,15 @@ class LaCollaApp {
   }
 
   persistProfile() {
+    this.caganerRounds = this.modeRounds.caganer;
     saveProfile({
       name: this.playerName,
       avatar: this.selectedAvatar,
       spice: this.spice,
       allowedPacks: this.selectedPacks,
       allowedModes: this.selectedModes,
-      caganerRounds: this.caganerRounds
+      caganerRounds: this.modeRounds.caganer,
+      modeRounds: this.modeRounds
     });
   }
 
@@ -395,14 +400,15 @@ class LaCollaApp {
   }
 
   syncSettingsLive() {
+    this.caganerRounds = this.modeRounds.caganer;
     this.persistProfile();
-    const total = buildRoundQueue(this.selectedModes, this.caganerRounds).length;
+    const total = buildRoundQueue(this.selectedModes, this.modeRounds).length;
     const isHost = this.net.role === 'host';
 
     // Actualitza el resum compacte a l'Inici
     const homeInfo = this.root.querySelector('#home-config-info');
     if (homeInfo) {
-      homeInfo.textContent = `${this.selectedModes.length}/${MODE_ORDER.length} proves · ${this.getGeoSummaryText()}`;
+      homeInfo.textContent = `${this.selectedModes.length}/${MODE_ORDER.length} proves · ${total} rondes · ${this.getGeoSummaryText()}`;
     }
 
     // Actualitza la targeta resum i el botó d'inici al Lobby
@@ -413,7 +419,7 @@ class LaCollaApp {
     const pillsWrap = this.root.querySelector('#lobby-settings-pills');
     if (pillsWrap) {
       pillsWrap.innerHTML = `
-        <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves</span>
+        <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${total}r</span>
         <span class="settings-summary-pill settings-summary-pill--geo">${escapeHtml(this.getGeoSummaryText())}</span>
         <span class="settings-summary-pill">${this.selectedPacks.length}/7 baralles</span>
         <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}</span>
@@ -426,15 +432,17 @@ class LaCollaApp {
           type: 'SET_CONFIG',
           allowedModes: this.selectedModes,
           allowedPacks: this.selectedPacks,
-          caganerRounds: this.caganerRounds,
+          caganerRounds: this.modeRounds.caganer,
+          modeRounds: this.modeRounds,
           spice: this.spice
         });
       } else if (this.hostState) {
         this.hostState.allowedModes = [...this.selectedModes];
         this.hostState.allowedPacks = [...this.selectedPacks];
-        this.hostState.caganerRounds = this.caganerRounds;
+        this.hostState.modeRounds = normalizeModeRounds(this.modeRounds);
+        this.hostState.caganerRounds = this.hostState.modeRounds.caganer;
         this.hostState.spice = this.spice;
-        this.hostState.roundQueue = buildRoundQueue(this.selectedModes, this.caganerRounds);
+        this.hostState.roundQueue = buildRoundQueue(this.selectedModes, this.hostState.modeRounds);
         this.hostState.totalRounds = this.hostState.roundQueue.length;
         const tvView = buildTvView(this.hostState);
         this.net.broadcastToTvs({ kind: 'TV_VIEW', view: tvView });
@@ -458,7 +466,7 @@ class LaCollaApp {
 
     const MODE_SHORT_DESC = {
       caganer: 'Una pista i un dial del Porró per clavar el punt secret.',
-      coartada: 'Pistes diferents i 65 s per quadrar una sola excusa.',
+      coartada: 'Mateix cas per a tothom: compartiu detalls i pacteu UNA excusa.',
       tio: 'Ordres creuades a crits i botó PINYA! simultani.',
       rauxa: 'Dilemes de colla per endevinar què faria qui és al Foc.',
       dites: 'Inventa definicions falses per a dites i mots catalans.',
@@ -509,7 +517,7 @@ class LaCollaApp {
 
       <section class="settings-section">
         <div class="settings-sec-head">
-          <h2 class="settings-sec-title">Quins jocs volem?</h2>
+          <h2 class="settings-sec-title">Quins jocs i rondes volem?</h2>
           <span class="settings-sec-count" id="cfg-modes-count">${this.selectedModes.length}/${MODE_ORDER.length}</span>
         </div>
         <div class="preset-row" role="group" aria-label="Dreceres de jocs">
@@ -521,17 +529,29 @@ class LaCollaApp {
         <div class="settings-mode-list">
           ${MODE_ORDER.map((id) => {
             const on = this.selectedModes.includes(id);
+            const cnt = this.modeRounds[id] || 1;
+            const title = t(MODE_META[id]?.title, 'ca') || id;
             return `
-              <button type="button" class="settings-mode-row ${on ? 'is-on' : ''}" data-cfg-mode="${id}" aria-pressed="${on ? 'true' : 'false'}">
-                <span class="settings-mode-left">
-                  <span class="settings-mode-ico">${getSpriteSvg(id, { size: 19 })}</span>
-                  <span class="settings-mode-text">
-                    <span class="settings-mode-name">${escapeHtml(t(MODE_META[id]?.title, 'ca') || id)}</span>
-                    <span class="settings-mode-desc">${escapeHtml(MODE_SHORT_DESC[id] || '')}</span>
+              <div class="settings-mode-wrap ${on ? 'is-on' : ''}" data-cfg-mode-wrap="${id}">
+                <button type="button" class="settings-mode-row ${on ? 'is-on' : ''}" data-cfg-mode="${id}" aria-pressed="${on ? 'true' : 'false'}">
+                  <span class="settings-mode-left">
+                    <span class="settings-mode-ico">${getSpriteSvg(id, { size: 19 })}</span>
+                    <span class="settings-mode-text">
+                      <span class="settings-mode-name">${escapeHtml(title)}</span>
+                      <span class="settings-mode-desc">${escapeHtml(MODE_SHORT_DESC[id] || '')}</span>
+                    </span>
                   </span>
-                </span>
-                <span class="settings-check" aria-hidden="true">✓</span>
-              </button>
+                  <span class="settings-check" aria-hidden="true">✓</span>
+                </button>
+                <div class="settings-rounds-bar" data-cfg-rounds-bar="${id}" ${on ? '' : 'hidden'}>
+                  <span class="settings-rounds-label">Rondes d’aquest joc</span>
+                  <div class="settings-rounds-mini" role="group" aria-label="Rondes de ${escapeHtml(title)}">
+                    <button type="button" class="mini-round-btn" data-mode-round-delta="-1" data-mode-round-id="${id}" aria-label="Restar una ronda a ${escapeHtml(title)}" ${cnt <= 1 ? 'disabled' : ''}>−</button>
+                    <span class="mini-round-val" data-mode-round-val="${id}">${cnt}</span>
+                    <button type="button" class="mini-round-btn" data-mode-round-delta="1" data-mode-round-id="${id}" aria-label="Afegir una ronda a ${escapeHtml(title)}" ${cnt >= 4 ? 'disabled' : ''}>+</button>
+                  </div>
+                </div>
+              </div>
             `;
           }).join('')}
         </div>
@@ -548,17 +568,6 @@ class LaCollaApp {
           `).join('')}
         </div>
       </section>
-
-      <section class="settings-section" id="cfg-caganer-section" ${this.selectedModes.includes('caganer') ? '' : 'hidden'}>
-        <div class="caganer-rounds-row">
-          <span class="field-label" style="margin:0;">Rondes d’El Caganer</span>
-          <div class="rounds-stepper" role="group" aria-label="Nombre de rondes d’El Caganer">
-            ${[1, 2, 3, 4].map((n) => `
-              <button type="button" class="round-num-btn ${this.caganerRounds === n ? 'selected' : ''}" data-cfg-cag-rounds="${n}" aria-pressed="${this.caganerRounds === n ? 'true' : 'false'}">${n}</button>
-            `).join('')}
-          </div>
-        </div>
-      </section>
     `;
 
     const refreshDialogBadges = () => {
@@ -570,8 +579,6 @@ class LaCollaApp {
       if (thCnt) thCnt.textContent = `${aTheme.length}/3`;
       const mdCnt = this.settingsDialogBody.querySelector('#cfg-modes-count');
       if (mdCnt) mdCnt.textContent = `${this.selectedModes.length}/${MODE_ORDER.length}`;
-      const cagSec = this.settingsDialogBody.querySelector('#cfg-caganer-section');
-      if (cagSec) cagSec.hidden = !this.selectedModes.includes('caganer');
 
       this.settingsDialogBody.querySelectorAll('[data-cfg-pack]').forEach((b) => {
         const on = this.selectedPacks.includes(b.dataset.cfgPack);
@@ -579,9 +586,21 @@ class LaCollaApp {
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       this.settingsDialogBody.querySelectorAll('[data-cfg-mode]').forEach((b) => {
-        const on = this.selectedModes.includes(b.dataset.cfgMode);
+        const id = b.dataset.cfgMode;
+        const on = this.selectedModes.includes(id);
         b.classList.toggle('is-on', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        const wrap = this.settingsDialogBody.querySelector(`[data-cfg-mode-wrap="${id}"]`);
+        if (wrap) wrap.classList.toggle('is-on', on);
+        const bar = this.settingsDialogBody.querySelector(`[data-cfg-rounds-bar="${id}"]`);
+        if (bar) bar.hidden = !on;
+        const cnt = this.modeRounds[id] || 1;
+        const valEl = this.settingsDialogBody.querySelector(`[data-mode-round-val="${id}"]`);
+        if (valEl) valEl.textContent = String(cnt);
+        const dec = this.settingsDialogBody.querySelector(`[data-mode-round-id="${id}"][data-mode-round-delta="-1"]`);
+        if (dec) dec.disabled = cnt <= 1;
+        const inc = this.settingsDialogBody.querySelector(`[data-mode-round-id="${id}"][data-mode-round-delta="1"]`);
+        if (inc) inc.disabled = cnt >= 4;
       });
       const geoPresets = {
         all: GEO_IDS,
@@ -602,7 +621,7 @@ class LaCollaApp {
         b.classList.toggle('is-on', sameSet(this.selectedModes, modePresets[b.dataset.modePreset] || []));
       });
 
-      const total = buildRoundQueue(this.selectedModes, this.caganerRounds).length;
+      const total = buildRoundQueue(this.selectedModes, this.modeRounds).length;
       const doneBtn = document.getElementById('settings-dialog-done');
       if (doneBtn) doneBtn.textContent = `Fet! (${total} ${total === 1 ? 'ronda' : 'rondes'})`;
     };
@@ -661,6 +680,19 @@ class LaCollaApp {
       });
     });
 
+    this.settingsDialogBody.querySelectorAll('[data-mode-round-delta]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.modeRoundId;
+        const delta = Number(btn.dataset.modeRoundDelta) || 0;
+        const next = Math.max(1, Math.min(4, (this.modeRounds[id] || 1) + delta));
+        if (next === (this.modeRounds[id] || 1)) return;
+        sound.playTap();
+        this.modeRounds[id] = next;
+        refreshDialogBadges();
+        this.syncSettingsLive();
+      });
+    });
+
     this.settingsDialogBody.querySelectorAll('[data-mode-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         sound.playTap();
@@ -697,20 +729,6 @@ class LaCollaApp {
         });
         const homeTag = this.root.querySelector('#spice-tagline');
         if (homeTag && spObj) homeTag.textContent = t(spObj.tagline, 'ca');
-        this.syncSettingsLive();
-      });
-    });
-
-    this.settingsDialogBody.querySelectorAll('[data-cfg-cag-rounds]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sound.playTap();
-        this.caganerRounds = Number(btn.dataset.cfgCagRounds) || 1;
-        this.settingsDialogBody.querySelectorAll('[data-cfg-cag-rounds]').forEach((b) => {
-          const on = b === btn;
-          b.classList.toggle('selected', on);
-          b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
-        refreshDialogBadges();
         this.syncSettingsLive();
       });
     });
@@ -815,10 +833,18 @@ class LaCollaApp {
     if (Array.isArray(cmd.allowedPacks) && cmd.allowedPacks.length > 0) {
       this.hostState.allowedPacks = [...cmd.allowedPacks];
     }
-    if (cmd.caganerRounds !== undefined) {
+    if (cmd.modeRounds && typeof cmd.modeRounds === 'object') {
+      this.hostState.modeRounds = normalizeModeRounds(cmd.modeRounds, this.hostState.caganerRounds);
+      this.hostState.caganerRounds = this.hostState.modeRounds.caganer;
+    } else if (cmd.caganerRounds !== undefined) {
       this.hostState.caganerRounds = Math.max(1, Math.min(4, Number(cmd.caganerRounds) || 1));
+      this.hostState.modeRounds = normalizeModeRounds(this.hostState.modeRounds, this.hostState.caganerRounds);
+      this.hostState.modeRounds.caganer = this.hostState.caganerRounds;
     }
-    this.hostState.roundQueue = buildRoundQueue(this.hostState.allowedModes, this.hostState.caganerRounds);
+    if (cmd.spice) {
+      this.hostState.spice = cmd.spice;
+    }
+    this.hostState.roundQueue = buildRoundQueue(this.hostState.allowedModes, this.hostState.modeRounds || this.hostState.caganerRounds);
     this.hostState.totalRounds = this.hostState.roundQueue.length;
   }
 
@@ -832,6 +858,7 @@ class LaCollaApp {
           spice: cmd.spice || this.spice,
           lang: 'ca',
           caganerRounds: cmd.caganerRounds ?? this.caganerRounds,
+          modeRounds: cmd.modeRounds || this.modeRounds,
           allowedModes: cmd.allowedModes || this.selectedModes,
           allowedPacks: cmd.allowedPacks || this.selectedPacks
         });
@@ -1049,6 +1076,7 @@ class LaCollaApp {
               spice: msg.cmd.spice || this.hostState.spice,
               lang: 'ca',
               caganerRounds: msg.cmd.caganerRounds ?? this.hostState.caganerRounds,
+              modeRounds: msg.cmd.modeRounds || this.hostState.modeRounds,
               allowedModes: msg.cmd.allowedModes || this.hostState.allowedModes,
               allowedPacks: msg.cmd.allowedPacks || this.hostState.allowedPacks
             });
@@ -1096,6 +1124,7 @@ class LaCollaApp {
         lang: 'ca',
         spice: this.spice,
         caganerRounds: this.caganerRounds,
+        modeRounds: this.modeRounds,
         allowedModes: this.selectedModes,
         allowedPacks: this.selectedPacks,
         playStyle: 'p2p'
@@ -1120,6 +1149,7 @@ class LaCollaApp {
       lang: 'ca',
       spice: this.spice,
       caganerRounds: this.caganerRounds,
+      modeRounds: this.modeRounds,
       allowedModes: this.selectedModes,
       allowedPacks: this.selectedPacks,
       playStyle: 'p2p'
@@ -1164,6 +1194,7 @@ class LaCollaApp {
       lang: 'ca',
       spice: this.spice,
       caganerRounds: this.caganerRounds,
+      modeRounds: this.modeRounds,
       allowedModes: this.selectedModes,
       allowedPacks: this.selectedPacks,
       playStyle: 'solo'
@@ -1172,6 +1203,7 @@ class LaCollaApp {
       spice: this.spice,
       lang: 'ca',
       caganerRounds: this.caganerRounds,
+      modeRounds: this.modeRounds,
       allowedModes: this.selectedModes,
       allowedPacks: this.selectedPacks
     });
@@ -1206,6 +1238,7 @@ class LaCollaApp {
         lang: 'ca',
         spice: this.spice,
         caganerRounds: this.caganerRounds,
+        modeRounds: this.modeRounds,
         allowedModes: this.selectedModes,
         allowedPacks: this.selectedPacks,
         playStyle: 'p2p'
@@ -1513,7 +1546,7 @@ class LaCollaApp {
                 <strong>Coartada</strong>
                 <span class="rules-mode-tag">65s</span>
               </div>
-              <p>Pistes secretes diferents a cada mòbil: quadreu UNA història i coincidiu a l’interrogatori.</p>
+              <p>Mateix cas per a tothom: cada mòbil rep 2 detalls diferents per compartir en veu alta i pactar UNA excusa.</p>
             </div>
           </div>
 
@@ -1656,7 +1689,13 @@ class LaCollaApp {
     `).join('');
 
     const caseTeaser = r.mode === 'coartada' && r.kase
-      ? `<div class="briefing-teaser"><strong>CAS:</strong> ${escapeHtml(t(r.kase.headline, 'ca'))}</div>`
+      ? `
+        <div class="briefing-case-box">
+          <span class="briefing-case-kicker">QUÈ HA PASSAT?</span>
+          <div class="briefing-case-headline">${escapeHtml(t(r.kase.headline, 'ca'))}</div>
+          <p class="briefing-case-brief">${escapeHtml(t(r.kase.brief, 'ca'))}</p>
+        </div>
+      `
       : (r.mode === 'bomba' && r.prompt
         ? `<div class="briefing-teaser"><strong>CATEGORIA:</strong> ${escapeHtml(t(r.prompt.category, 'ca'))}</div>`
         : '');
@@ -1749,7 +1788,7 @@ class LaCollaApp {
         </div>
 
         <div class="home-config-row">
-          <span class="home-config-info" id="home-config-info">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${escapeHtml(this.getGeoSummaryText())}</span>
+          <span class="home-config-info" id="home-config-info">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${buildRoundQueue(this.selectedModes, this.modeRounds).length} rondes · ${escapeHtml(this.getGeoSummaryText())}</span>
           <button type="button" class="settings-open-btn" id="btn-home-settings" style="padding:5px 10px;font-size:0.74rem;">${getSpriteSvg('spark', { size: 13 })} Ajusta</button>
         </div>
 
@@ -1770,7 +1809,6 @@ class LaCollaApp {
         ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
           <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
         ` : ''}
-        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v22</span>
       </div>
     `;
 
@@ -1890,7 +1928,7 @@ class LaCollaApp {
               <div class="settings-summary-copy">
                 <span class="settings-summary-title">Configuració de la partida</span>
                 <div class="settings-summary-meta" id="lobby-settings-pills">
-                  <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves</span>
+                  <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${buildRoundQueue(this.selectedModes, this.modeRounds).length}r</span>
                   <span class="settings-summary-pill settings-summary-pill--geo">${escapeHtml(this.getGeoSummaryText())}</span>
                   <span class="settings-summary-pill">${this.selectedPacks.length}/7 baralles</span>
                   <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}</span>
@@ -1902,7 +1940,7 @@ class LaCollaApp {
             </div>
 
             <button type="button" class="btn btn-primary btn-full" id="btn-start-match">
-              ${getSpriteSvg('flame', { size: 19 })} <span id="start-match-label">Encén el Correfoc! (${buildRoundQueue(this.selectedModes, this.caganerRounds).length} rondes)</span>
+              ${getSpriteSvg('flame', { size: 19 })} <span id="start-match-label">Encén el Correfoc! (${buildRoundQueue(this.selectedModes, this.modeRounds).length} rondes)</span>
             </button>
           ` : `
             <p class="muted" style="text-align:center;">Esperant el Cap de Colla…</p>
@@ -1975,6 +2013,7 @@ class LaCollaApp {
           type: 'START_GAME',
           spice: this.spice,
           caganerRounds: this.caganerRounds,
+          modeRounds: this.modeRounds,
           allowedModes: this.selectedModes,
           allowedPacks: this.selectedPacks
         });
@@ -2456,7 +2495,7 @@ class LaCollaApp {
     });
   }
 
-  // ---- PROVA 2: COARTADA DE FESTA MAJOR ----
+  // ---- PROVA 2: LA COARTADA ----
   renderCoartada(v, r) {
     if (r.subPhase === 'briefing') {
       this.root.innerHTML = `
@@ -2465,8 +2504,8 @@ class LaCollaApp {
             <div class="card-banner-left">
               <span class="card-medallion">${getSpriteSvg('coartada', { size: 22 })}</span>
               <div>
-                <div class="card-banner-title">Coartada</div>
-                <div class="card-banner-sub">Llegiu les instruccions</div>
+                <div class="card-banner-title">La Coartada</div>
+                <div class="card-banner-sub">Llegiu el cas i les instruccions</div>
               </div>
             </div>
             <span class="card-pill card-pill--timer">${Math.round((r.prepDurationMs || 65000) / 1000)}s</span>
@@ -2482,7 +2521,7 @@ class LaCollaApp {
     if (r.subPhase === 'prep') {
       const cluesHtml = r.myClues.map((c, idx) => `
         <div class="intel-slip">
-          <span class="intel-tag">PISTA 0${idx + 1}</span>
+          <span class="intel-tag">DETALL 0${idx + 1}</span>
           <span>${escapeHtml(t(c, 'ca'))}</span>
         </div>
       `).join('');
@@ -2495,7 +2534,7 @@ class LaCollaApp {
             <div class="card-banner-left">
               <span class="card-medallion">${getSpriteSvg('coartada', { size: 22 })}</span>
               <div>
-                <div class="card-banner-title">Coartada</div>
+                <div class="card-banner-title">La Coartada</div>
                 <div class="card-banner-sub">Quadreu la versió oficial</div>
               </div>
             </div>
@@ -2505,19 +2544,19 @@ class LaCollaApp {
           <div class="panel-body">
             <div class="timer-bar-bg"><div id="prep-timer-fill" class="timer-bar-fill" style="width:${pct}%;"></div></div>
 
-            <p class="game-lead"><strong>1.</strong> No ensenyeu el mòbil! <strong>2.</strong> Poseu en comú les pistes en veu alta i pacteu UNA excusa. <strong>3.</strong> Després marqueu tots la mateixa resposta!</p>
+            <p class="game-lead">Expliqueu els vostres detalls en veu alta i pacteu <strong>UNA sola versió</strong> del que va passar. Després haureu de coincidir tots a l’interrogatori!</p>
 
             <div class="newspaper-banner">
               <div class="newspaper-masthead">
-                <span>EL DIARI DEL CAOS • BCN</span>
-                <span class="noir-stamp">CONFIDENCIAL</span>
+                <span>EL DIARI DEL CAOS • CATALUNYA</span>
+                <span class="noir-stamp">ÚLTIMA HORA</span>
               </div>
               <h3>${escapeHtml(t(r.kase.headline, 'ca'))}</h3>
               <p class="muted" style="font-size:0.83rem;">${escapeHtml(t(r.kase.brief, 'ca'))}</p>
             </div>
 
             <div class="field-group">
-              <span class="field-label">Les teves pistes secretes (només les veus tu)</span>
+              <span class="field-label">La teva part de la història (comparteix-ho en veu alta!)</span>
               ${cluesHtml}
             </div>
 
@@ -3548,6 +3587,7 @@ class LaCollaApp {
         type: 'START_GAME',
         spice: this.spice,
         caganerRounds: this.caganerRounds,
+        modeRounds: this.modeRounds,
         allowedModes: this.selectedModes,
         allowedPacks: this.selectedPacks
       });

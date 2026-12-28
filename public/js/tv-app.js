@@ -9,6 +9,7 @@ import {
   buildRoundQueue,
   buildTvView,
   createInitialState,
+  normalizeModeRounds,
   removeOrMarkOffline,
   replacePlayerId,
   runBotStep,
@@ -122,6 +123,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
+    console.info('[LA COLLA] v23 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -379,10 +381,15 @@ class LaCollaTvApp {
           if (cmd.spice) {
             this.hostState.spice = cmd.spice;
           }
-          if (cmd.caganerRounds !== undefined) {
+          if (cmd.modeRounds && typeof cmd.modeRounds === 'object') {
+            this.hostState.modeRounds = normalizeModeRounds(cmd.modeRounds, this.hostState.caganerRounds);
+            this.hostState.caganerRounds = this.hostState.modeRounds.caganer;
+          } else if (cmd.caganerRounds !== undefined) {
             this.hostState.caganerRounds = Math.max(1, Math.min(4, Number(cmd.caganerRounds) || 1));
+            this.hostState.modeRounds = normalizeModeRounds(this.hostState.modeRounds, this.hostState.caganerRounds);
+            this.hostState.modeRounds.caganer = this.hostState.caganerRounds;
           }
-          this.hostState.roundQueue = buildRoundQueue(this.hostState.allowedModes, this.hostState.caganerRounds);
+          this.hostState.roundQueue = buildRoundQueue(this.hostState.allowedModes, this.hostState.modeRounds || this.hostState.caganerRounds);
           this.hostState.totalRounds = this.hostState.roundQueue.length;
           this.syncJackboxViews();
         } else if (cmd.type === 'START_GAME') {
@@ -394,6 +401,7 @@ class LaCollaTvApp {
             spice: cmd.spice || this.hostState.spice,
             lang: 'ca',
             caganerRounds: cmd.caganerRounds ?? this.hostState.caganerRounds,
+            modeRounds: cmd.modeRounds || this.hostState.modeRounds,
             allowedModes: cmd.allowedModes || this.hostState.allowedModes,
             allowedPacks: requestedPacks.length > 0 ? requestedPacks : (this.hostState.allowedPacks || [...PACK_IDS])
           });
@@ -1000,12 +1008,20 @@ class LaCollaTvApp {
           <span>${escapeHtml(s)}</span>
         </li>
       `).join('');
+      const coartadaCaseBox = r.mode === 'coartada' && r.kase ? `
+        <div class="briefing-case-box" style="padding:14px 18px;">
+          <span class="briefing-case-kicker" style="font-size:0.78rem;">QUÈ HA PASSAT?</span>
+          <div class="briefing-case-headline" style="font-size:clamp(1.08rem,1.6vw,1.38rem);">${escapeHtml(t(r.kase.headline, 'ca'))}</div>
+          <p class="briefing-case-brief" style="font-size:clamp(0.92rem,1.25vw,1.1rem);">${escapeHtml(t(r.kase.brief, 'ca'))}</p>
+        </div>
+      ` : '';
       return `
         <section class="tv-board${boardTint}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div class="tv-kicker">${getSpriteSvg(meta.icon || r.mode, { size: 26 })} INSTRUCCIONS • ${escapeHtml(t(meta.title, 'ca')).toUpperCase()}</div>
             <span class="briefing-clock" style="font-size:1.3rem;padding:6px 14px;">${durationSec}s</span>
           </div>
+          ${coartadaCaseBox}
           <ol class="briefing-steps">${stepsHtml}</ol>
           <div class="tv-clue-banner" style="font-size:clamp(1.05rem,1.5vw,1.35rem);padding:14px 18px;">
             Quan estigueu llestos, el Cap de Colla prem «Comença el temps!» al seu mòbil!
@@ -1048,7 +1064,7 @@ class LaCollaTvApp {
       `;
     }
 
-    // ---- MODE 2: COARTADA DE FESTA MAJOR (zero private clues!) ----
+    // ---- MODE 2: LA COARTADA (zero detalls individuals!) ----
     if (r.mode === 'coartada') {
       if (r.subPhase === 'prep') {
         const totalMs = r.prepDurationMs || 65000;
@@ -1057,20 +1073,20 @@ class LaCollaTvApp {
         return `
           <section class="tv-board tv-board-noir">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <div class="tv-kicker">${getSpriteSvg('coartada', { size: 24 })} COARTADA DE FESTA MAJOR</div>
+              <div class="tv-kicker">${getSpriteSvg('coartada', { size: 24 })} LA COARTADA</div>
               <span class="tv-timer-big" id="tv-prep-sec">${rem}s</span>
             </div>
             <div class="timer-bar-bg" style="height:14px;"><div id="tv-prep-fill" class="timer-bar-fill" style="width:${Math.min(100, (remMs / totalMs) * 100)}%;"></div></div>
             <div class="tv-newspaper">
               <div class="newspaper-masthead" style="font-size:0.82rem;">
-                <span>EL DIARI DEL CAOS • EDICIÓ ESPECIAL</span>
-                <span class="noir-stamp" style="font-size:0.74rem;">CONFIDENCIAL</span>
+                <span>EL DIARI DEL CAOS • CATALUNYA</span>
+                <span class="noir-stamp" style="font-size:0.74rem;">ÚLTIMA HORA</span>
               </div>
               <h2>${escapeHtml(t(r.kase.headline, 'ca'))}</h2>
               <p class="tv-subtitle">${escapeHtml(t(r.kase.brief, 'ca'))}</p>
             </div>
             <p class="tv-subtitle" style="text-align:center;color:var(--ink);">
-              Cada mòbil té pistes diferents! Parleu en veu alta i quadreu UNA sola història!
+              Cada mòbil rep 2 detalls diferents del cas: expliqueu-los en veu alta i quadreu UNA sola història!
             </p>
           </section>
         `;

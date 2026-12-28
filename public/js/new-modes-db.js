@@ -542,6 +542,58 @@ export const DITES_DB = [
       { ca: 'Barreja de galets i pilota dins la cassola' },
       { ca: 'Branquetes de molsa que cauen del pessebre' }
     ]
+  },
+  {
+    id: 'dt41',
+    spice: 'vermut',
+    pack: 'nadal',
+    kind: 'dita',
+    prompt: { ca: 'Què vol dir la dita «Per Sant Esteve, un pas de llebre»?' },
+    answer: { ca: 'Que després del solstici d’hivern el dia ja es va allargant mica en mica' },
+    fakeHints: [
+      { ca: 'Que els canelons s’han de menjar corrents abans que es refredin' },
+      { ca: 'Que els convidats marxen de casa abans que arribi la sobretaula' },
+      { ca: 'Que la neu arriba sempre de sobte per les festes de Nadal' }
+    ]
+  },
+  {
+    id: 'dt42',
+    spice: 'vermut',
+    pack: 'nadal',
+    kind: 'dita',
+    prompt: { ca: 'Què significa la tradició nadalenca «A qui li toca la fava, paga el tortell»?' },
+    answer: { ca: 'La tradició del Tortell de Reis: qui troba la fava ha de pagar el tortell' },
+    fakeHints: [
+      { ca: 'Una norma antiga per repartir l’escudella a parts iguals' },
+      { ca: 'Un avís per no explicar secrets al dinar de Nadal' },
+      { ca: 'Que el carbó de Reis es reparteix entre tota la família' }
+    ]
+  },
+  {
+    id: 'dt43',
+    spice: 'correfoc',
+    pack: 'nadal',
+    kind: 'mot',
+    prompt: { ca: 'Què són unes «neules» en el context del Nadal català?' },
+    answer: { ca: 'Galetes fines i enrotllades que es mengen per Nadal, sovint sucades en cava' },
+    fakeHints: [
+      { ca: 'Les boles daurades més petites que es pengen a l’arbre' },
+      { ca: 'Un tipus de núvol fred que porta nevades als Pirineus' },
+      { ca: 'Els versos secrets que diuen els pastorets a l’escenari' }
+    ]
+  },
+  {
+    id: 'dt44',
+    spice: 'vermut',
+    pack: 'nadal',
+    kind: 'dita',
+    prompt: { ca: 'Què vol dir la dita «Per Cap d’Any, un pas de gall»?' },
+    answer: { ca: 'Que al tombant d’any la llum del dia continua guanyant minuts a poc a poc' },
+    fakeHints: [
+      { ca: 'Que qui arriba tard a les campanades ha de cantar el gall' },
+      { ca: 'Que les neules i els torrons s’han de guardar fins a Carnestoltes' },
+      { ca: 'Que després del tortell sempre toca passejar fins a la plaça' }
+    ]
   }
 ];
 
@@ -810,6 +862,34 @@ export const BOMBA_PROMPTS_DB = [
     pack: 'nadal',
     category: { ca: 'Coses que passen durant el dinar de Sant Esteve' },
     examples: [{ ca: 'Canelons infinits' }, { ca: 'Cava a mitja tarda' }]
+  },
+  {
+    id: 'bm37',
+    spice: 'vermut',
+    pack: 'nadal',
+    category: { ca: 'Personatges o moments típics dels Pastorets' },
+    examples: [{ ca: 'Lluquet i Rovelló' }, { ca: 'Satanàs amb fum' }]
+  },
+  {
+    id: 'bm38',
+    spice: 'correfoc',
+    pack: 'nadal',
+    category: { ca: 'Coses que sempre fallen durant les campanades de Cap d’Any' },
+    examples: [{ ca: 'Començar pels quarts' }, { ca: 'Escanyar-se amb el raïm' }]
+  },
+  {
+    id: 'bm39',
+    spice: 'vermut',
+    pack: 'nadal',
+    category: { ca: 'Ingredients d’una bona escudella i carn d’olla' },
+    examples: [{ ca: 'Galets gegants' }, { ca: 'La pilota' }]
+  },
+  {
+    id: 'bm40',
+    spice: 'vermut',
+    pack: 'nadal',
+    category: { ca: 'Sorpreses o rituals del Tortell i la nit de Reis' },
+    examples: [{ ca: 'Trobar la fava' }, { ca: 'Carbó dolç' }]
   }
 ];
 
@@ -868,7 +948,11 @@ export const QUI_COLLA_DB = [
   { id: 'qc39', spice: 'correfoc', pack: 'nadal', prompt: { ca: 'Qui regalaria la pitjor broma possible a l’amic invisible?' } },
   { id: 'qc40', spice: 'correfoc', pack: 'nadal', prompt: { ca: 'Qui amagaria el Caganer en un lloc tan absurd que ningú el trobaria fins a Pasqua?' } },
   { id: 'qc41', spice: 'vermut', pack: 'nadal', prompt: { ca: 'Qui repetiria canelons de Sant Esteve tres cops i després diria «ara una infusió»?' } },
-  { id: 'qc42', spice: 'raval', pack: 'nadal', prompt: { ca: 'Qui obriria una ampolla de cava contra el llum del menjador per Cap d’Any?' } }
+  { id: 'qc42', spice: 'raval', pack: 'nadal', prompt: { ca: 'Qui obriria una ampolla de cava contra el llum del menjador per Cap d’Any?' } },
+  { id: 'qc43', spice: 'vermut', pack: 'nadal', prompt: { ca: 'Qui s’oferiria a fer de dimoni als Pastorets només per poder portar banyes i capa?' } },
+  { id: 'qc44', spice: 'vermut', pack: 'nadal', prompt: { ca: 'Qui amagaria la fava del Tortell de Reis sota el tovalló per no haver de pagar-lo?' } },
+  { id: 'qc45', spice: 'correfoc', pack: 'nadal', prompt: { ca: 'Qui començaria a menjar-se el raïm durant els quarts de Cap d’Any i després ho negaria?' } },
+  { id: 'qc46', spice: 'vermut', pack: 'nadal', prompt: { ca: 'Qui continuaria menjant neules i torrons a finals de febrer com si res?' } }
 ];
 
 export const PREU_JUST_DB = [
@@ -1268,5 +1352,53 @@ export const PREU_JUST_DB = [
     step: 1,
     unit: 'dies',
     note: { ca: 'Varia entre 22 i 28 dies segons el calendari de cada any (aprox. 25).' }
+  },
+  {
+    id: 'pj33',
+    spice: 'vermut',
+    pack: 'nadal',
+    question: { ca: 'Quants diners costa aprox. un Tortell de Reis artesanal per a 6–8 persones a una pastisseria catalana?' },
+    answer: 32,
+    min: 12,
+    max: 60,
+    step: 2,
+    unit: '€',
+    note: { ca: 'Depèn de si és de massapà, nata o trufa (orientatiu ~28–36 €).' }
+  },
+  {
+    id: 'pj34',
+    spice: 'vermut',
+    pack: 'nadal',
+    question: { ca: 'Quina data exacta marca el dia dels Reis Mags i el Tortell?' },
+    answer: 6,
+    min: 1,
+    max: 15,
+    step: 1,
+    unit: 'gener',
+    note: { ca: 'El 6 de gener és l’Epifania i el dia del Tortell de Reis.' }
+  },
+  {
+    id: 'pj35',
+    spice: 'correfoc',
+    pack: 'nadal',
+    question: { ca: 'Quants anys aproximats fa que Josep Maria Folch i Torres va estrenar Els Pastorets (1916)?' },
+    answer: 110,
+    min: 50,
+    max: 160,
+    step: 5,
+    unit: 'anys',
+    note: { ca: 'Estrenats al Teatre Romea de Barcelona el 24 de desembre de 1916!' }
+  },
+  {
+    id: 'pj36',
+    spice: 'vermut',
+    pack: 'nadal',
+    question: { ca: 'Quants dies hi ha entre el dinar de Nadal (25 des) i el dia de Reis (6 gen)?' },
+    answer: 12,
+    min: 5,
+    max: 20,
+    step: 1,
+    unit: 'dies',
+    note: { ca: 'Dotze dies intensos entre escudella, canelons, Cap d’Any i tortell!' }
   }
 ];

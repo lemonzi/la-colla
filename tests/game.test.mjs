@@ -29,6 +29,7 @@ import {
   buildRoundQueue,
   buildTvView,
   createInitialState,
+  normalizeModeRounds,
   removeOrMarkOffline,
   replacePlayerId,
   runBotStep,
@@ -184,7 +185,7 @@ test('Mode 1 (El Caganer Amagat) randomizes Round 1 clue-giver, enforces secrecy
   assert.equal(state.castellTier, 3);
 });
 
-test('Mode 2 (Coartada de Festa Major) pauses in briefing until started, gives 65s prep, and passes on consensus', () => {
+test('Mode 2 (La Coartada) pauses in briefing with scenario shown, gives 65s prep, and passes on consensus', () => {
   const state = createInitialState({
     roomCode: 'DRAC-22',
     hostPlayer: { id: 'p1', name: 'Jordi', avatar: 'diable' },
@@ -196,7 +197,11 @@ test('Mode 2 (Coartada de Festa Major) pauses in briefing until started, gives 6
   assert.equal(state.round.subPhase, 'briefing');
   assert.equal(state.round.prepEndsAt, null);
   assert.equal(tickHostTimers(state, Date.now() + 999999), false, 'Timer must stay paused during briefing');
-  assert.equal(buildPlayerView(state, 'p1').round.myClues.length, 0, 'Clues stay hidden during briefing');
+  const p1Brief = buildPlayerView(state, 'p1').round;
+  const tvBrief = buildTvView(state).round;
+  assert.ok(p1Brief.kase?.headline?.ca && p1Brief.kase?.brief?.ca, 'Player briefing must show scenario');
+  assert.ok(tvBrief.kase?.headline?.ca && tvBrief.kase?.brief?.ca, 'TV briefing must show scenario');
+  assert.equal(p1Brief.myClues.length, 0, 'Clues stay hidden during briefing');
 
   applyPlayerAction(state, 'p1', { type: 'ROUND_START_TIMER' });
   assert.equal(state.round.subPhase, 'prep');
@@ -970,7 +975,7 @@ test('Solo Bot Colla supports all 4 new modes cleanly', () => {
   }
 });
 
-test('Static hygiene: zero v19 leftovers and zero unexpected non-Latin script characters in public/', () => {
+test('Static hygiene: zero v19/v22 leftovers, hidden visible UI version, and zero unexpected non-Latin chars', () => {
   const publicDir = path.resolve(process.cwd(), 'public');
   const walk = (dir) =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -982,13 +987,13 @@ test('Static hygiene: zero v19 leftovers and zero unexpected non-Latin script ch
   const nonLatinScriptRe =
     /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Thai}]/gu;
 
-  const v19Hits = [];
+  const staleVersionHits = [];
   const scriptHits = [];
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\bv19\b|\?v=19\b/.test(content)) {
-      v19Hits.push(rel);
+    if (/\b(?:v19|v22)\b|\?v=(?:19|22)\b/.test(content)) {
+      staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
     if (bad) {
@@ -996,6 +1001,70 @@ test('Static hygiene: zero v19 leftovers and zero unexpected non-Latin script ch
     }
   }
 
-  assert.deepEqual(v19Hits, [], `Found leftover v19 references in: ${v19Hits.join(', ')}`);
+  for (const htmlRel of ['public/index.html', 'public/tv.html', 'public/tv/index.html']) {
+    const html = fs.readFileSync(path.resolve(process.cwd(), htmlRel), 'utf8');
+    const bodyText = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<link[^>]*>/g, '');
+    assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
+  }
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
+  assert.equal(/console\.info\('\[LA COLLA\] v23'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v23\s*</.test(appJs), false, 'app.js must not render visible v23 badge');
+
+  const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
+  assert.equal(/console\.info\('\[LA COLLA\] v23 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19/v22 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
+});
+
+test('v23: normalizeModeRounds, per-mode buildRoundQueue, view propagation, and enriched Nadal pack', () => {
+  const norm = normalizeModeRounds({ caganer: 0, coartada: 9, dites: 2, bomba: '3', tio: NaN }, 2);
+  assert.equal(norm.caganer, 1);
+  assert.equal(norm.coartada, 4);
+  assert.equal(norm.dites, 2);
+  assert.equal(norm.bomba, 3);
+  assert.equal(norm.tio, 1);
+  assert.equal(norm.rauxa, 1);
+  assert.equal(norm.qui_colla, 1);
+  assert.equal(norm.preu_just, 1);
+  assert.equal(normalizeModeRounds(null, 3).caganer, 3);
+  assert.equal(normalizeModeRounds({ dites: 2 }, 4).caganer, 4);
+
+  const qObj = buildRoundQueue(['caganer', 'coartada', 'dites'], { caganer: 2, coartada: 3, dites: 1 });
+  assert.deepEqual(qObj, ['caganer', 'caganer', 'coartada', 'coartada', 'coartada', 'dites']);
+
+  const qLegacy = buildRoundQueue(['caganer', 'coartada'], 3);
+  assert.deepEqual(qLegacy, ['caganer', 'caganer', 'caganer', 'coartada']);
+
+  const state = createInitialState({
+    roomCode: 'NAD-23',
+    hostPlayer: { id: 'p1', name: 'Laia', avatar: 'diable' },
+    playStyle: 'p2p',
+    allowedModes: ['coartada', 'preu_just'],
+    allowedPacks: ['nadal'],
+    modeRounds: { coartada: 2, preu_just: 3 }
+  });
+  assert.equal(state.modeRounds.coartada, 2);
+  assert.equal(state.modeRounds.preu_just, 3);
+  assert.deepEqual(buildPlayerView(state, 'p1').modeRounds, state.modeRounds);
+  assert.deepEqual(buildTvView(state).modeRounds, state.modeRounds);
+
+  startGame(state, { modeRounds: { coartada: 2, preu_just: 2 } }, () => 0.15);
+  assert.deepEqual(state.roundQueue, ['coartada', 'coartada', 'preu_just', 'preu_just']);
+  assert.equal(state.totalRounds, 4);
+
+  // Verify Coartada title is no longer restricted to Festa Major
+  assert.equal(MODE_META.coartada.title.ca, 'La Coartada');
+  assert.equal(/pistes secretes/i.test(MODE_META.coartada.subtitle.ca), false);
+
+  // Verify enriched Nadal pack coverage across all 8 datasets
+  const nadalCount = (arr) => arr.filter((x) => x.pack === 'nadal').length;
+  assert.ok(nadalCount(CAGANER_SPECTRUMS) >= 10);
+  assert.ok(nadalCount(COARTADA_CASES) >= 4);
+  assert.ok(nadalCount(TIO_CONTROLS) >= 8);
+  assert.ok(nadalCount(RAUXA_DILEMMAS) >= 8);
+  assert.ok(nadalCount(DITES_DB) >= 8);
+  assert.ok(nadalCount(BOMBA_PROMPTS_DB) >= 8);
+  assert.ok(nadalCount(QUI_COLLA_DB) >= 10);
+  assert.ok(nadalCount(PREU_JUST_DB) >= 8);
 });

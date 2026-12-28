@@ -90,8 +90,24 @@ function shuffle(arr, rng = Math.random) {
   return copy;
 }
 
-export function buildRoundQueue(allowedModes, caganerRounds = 1) {
-  const safeCount = Math.max(1, Math.min(4, Math.round(Number(caganerRounds) || 1)));
+export function normalizeModeRounds(modeRounds, legacyCaganerRounds = 1) {
+  const clamp = (v) => Math.max(1, Math.min(4, Math.round(Number(v) || 1)));
+  const out = {};
+  for (const m of MODE_ORDER) {
+    out[m] = modeRounds && typeof modeRounds === 'object' && modeRounds[m] !== undefined
+      ? clamp(modeRounds[m])
+      : 1;
+  }
+  if (modeRounds && typeof modeRounds === 'object' && modeRounds.caganer !== undefined) {
+    out.caganer = clamp(modeRounds.caganer);
+  } else {
+    out.caganer = clamp(legacyCaganerRounds);
+  }
+  return out;
+}
+
+export function buildRoundQueue(allowedModes, roundsConfig = 1) {
+  const isObj = Boolean(roundsConfig && typeof roundsConfig === 'object');
   const seen = new Set();
   const ordered = [];
   if (Array.isArray(allowedModes)) {
@@ -104,6 +120,18 @@ export function buildRoundQueue(allowedModes, caganerRounds = 1) {
   }
   const active = ordered.length > 0 ? ordered : [...DEFAULT_ALLOWED_MODES];
   const queue = [];
+
+  if (isObj) {
+    const map = normalizeModeRounds(roundsConfig);
+    for (const m of active) {
+      const count = map[m] || 1;
+      for (let i = 0; i < count; i++) queue.push(m);
+    }
+    return queue;
+  }
+
+  // Compatibilitat enrere: si rep un número, repeteix Caganer primer
+  const safeCount = Math.max(1, Math.min(4, Math.round(Number(roundsConfig) || 1)));
   if (active.includes('caganer')) {
     for (let i = 0; i < safeCount; i++) queue.push('caganer');
   }
@@ -132,6 +160,7 @@ export function createInitialState({
   allowedPacks = null,
   allowedModes = null,
   caganerRounds = 1,
+  modeRounds = null,
   totalRounds = null,
   playStyle = 'p2p' // 'p2p' | 'solo' | 'tv'
 }) {
@@ -171,15 +200,16 @@ export function createInitialState({
     : [];
   const nextModes = validModes.length > 0 ? validModes : [...DEFAULT_ALLOWED_MODES];
 
-  const safeCag = Math.max(1, Math.min(4, Math.round(Number(caganerRounds) || 1)));
-  const roundQueue = buildRoundQueue(nextModes, safeCag);
+  const nextModeRounds = normalizeModeRounds(modeRounds, caganerRounds);
+  const roundQueue = buildRoundQueue(nextModes, modeRounds ? nextModeRounds : nextModeRounds.caganer);
 
   return {
     roomCode,
     lang,
     spice,
     playStyle,
-    caganerRounds: safeCag,
+    caganerRounds: nextModeRounds.caganer,
+    modeRounds: nextModeRounds,
     roundQueue,
     totalRounds: totalRounds || roundQueue.length,
     phase: 'lobby', // 'lobby' | 'playing' | 'round_result' | 'game_over'
@@ -264,8 +294,15 @@ export function removeOrMarkOffline(state, playerId) {
 export function startGame(state, options = {}, rng = Math.random) {
   if (options.spice) state.spice = options.spice;
   if (options.lang) state.lang = options.lang;
-  if (options.caganerRounds !== undefined) {
+  if (options.modeRounds && typeof options.modeRounds === 'object') {
+    state.modeRounds = normalizeModeRounds(options.modeRounds, state.caganerRounds);
+    state.caganerRounds = state.modeRounds.caganer;
+  } else if (options.caganerRounds !== undefined) {
     state.caganerRounds = Math.max(1, Math.min(4, Math.round(Number(options.caganerRounds) || 1)));
+    state.modeRounds = normalizeModeRounds(state.modeRounds, state.caganerRounds);
+    state.modeRounds.caganer = state.caganerRounds;
+  } else if (!state.modeRounds) {
+    state.modeRounds = normalizeModeRounds(null, state.caganerRounds);
   }
 
   if (Array.isArray(options.allowedPacks)) {
@@ -299,7 +336,7 @@ export function startGame(state, options = {}, rng = Math.random) {
     }
   }
 
-  state.roundQueue = buildRoundQueue(state.allowedModes, state.caganerRounds);
+  state.roundQueue = buildRoundQueue(state.allowedModes, state.modeRounds || state.caganerRounds);
   state.totalRounds = options.totalRounds || state.roundQueue.length;
 
   // Shuffle actor turn orders so Round 1 clue-giver, hot-seat & bomb holder are always random!
@@ -328,7 +365,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
 
   const queue = Array.isArray(state.roundQueue) && state.roundQueue.length > 0
     ? state.roundQueue
-    : buildRoundQueue(state.allowedModes, state.caganerRounds);
+    : buildRoundQueue(state.allowedModes, state.modeRounds || state.caganerRounds);
   const mode = forceMode || queue[state.roundIndex % queue.length];
   state.roundIndex += 1;
   state.phase = 'playing';
@@ -1513,6 +1550,7 @@ export function buildPlayerView(state, viewerId) {
     spice: state.spice,
     playStyle: state.playStyle,
     caganerRounds: state.caganerRounds || 1,
+    modeRounds: state.modeRounds || normalizeModeRounds(null, state.caganerRounds),
     totalRounds: state.totalRounds,
     phase: state.phase,
     players: state.players,
@@ -1682,6 +1720,7 @@ export function buildTvView(state) {
     spice: state.spice,
     playStyle: state.playStyle,
     caganerRounds: state.caganerRounds || 1,
+    modeRounds: state.modeRounds || normalizeModeRounds(null, state.caganerRounds),
     totalRounds: state.totalRounds,
     phase: state.phase,
     players: state.players,

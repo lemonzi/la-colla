@@ -154,12 +154,12 @@ export const MODE_META = {
   coartada: {
     id: 'coartada',
     icon: 'coartada',
-    title: { ca: 'Coartada de Festa Major' },
-    subtitle: { ca: 'Cada mòbil té pistes secretes diferents. Quadreu una sola excusa en veu alta i coincidiu a l’interrogatori!' },
+    title: { ca: 'La Coartada' },
+    subtitle: { ca: 'Tots teniu el mateix cas, però cada mòbil rep 2 detalls diferents. Poseu-los en comú en veu alta i pacteu UNA sola versió!' },
     briefingSteps: [
-      'Cada mòbil rebrà 2 pistes secretes DIFERENTS — no ensenyeu la pantalla als altres!',
-      'Teniu 65 segons per parlar en veu alta i posar-vos d’acord en UNA sola coartada (qui, com, on i què portàveu).',
-      'Quan comenci l’interrogatori, us faran 3 preguntes: heu de triar TOTS la mateixa resposta!'
+      'Llegiu l’escenari de dalt («QUÈ HA PASSAT?»): és el mateix cas per a tota la colla.',
+      'Quan comenci el temps, cada mòbil mostrarà 2 detalls diferents. Expliqueu-los en veu alta i quadreu UNA sola història oficial!',
+      'Després arribarà l’interrogatori (3 preguntes): heu de marcar TOTS la mateixa resposta!'
     ],
     durationSec: 65
   },

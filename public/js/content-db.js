@@ -750,6 +750,62 @@ export const CAGANER_SPECTRUMS_DB = [
         'Agafar la línia L4 plena de tovalloles humides'
       ]
     }
+  },
+  {
+    id: 'sp61',
+    spice: 'vermut',
+    pack: 'nadal',
+    left: { ca: 'Obra mestra dels Pastorets del poble' },
+    right: { ca: 'Desastre teatral que encara recorda el rector' },
+    hints: {
+      ca: [
+        'En Rovelló oblidant el text davant de tot el teatre',
+        'El fum de l’infern disparant l’alarma d’incendis',
+        'Un dimoni caient de l’escenari amb les banyes tortes'
+      ]
+    }
+  },
+  {
+    id: 'sp62',
+    spice: 'vermut',
+    pack: 'nadal',
+    left: { ca: 'Escudella i carn d’olla de matrícula' },
+    right: { ca: 'Aigua tèbia amb un galet tristot' },
+    hints: {
+      ca: [
+        'Pilota gegant de la mida d’un puny amb all i julivert',
+        'Bullir-la sis hores fins que perfumi tot el bloc',
+        'Servir-la freda perquè t’has adormit fent l’aperitiu'
+      ]
+    }
+  },
+  {
+    id: 'sp63',
+    spice: 'correfoc',
+    pack: 'nadal',
+    left: { ca: 'Cap d’Any elegant amb brindis de postal' },
+    right: { ca: 'Campanades caòtiques amb raïm pel terra' },
+    hints: {
+      ca: [
+        'Equivocar-se entre els quarts i les campanades de debò',
+        'Obrir el cava abans d’hora i tacar el sostre del menjador',
+        'Sopar amb pijama i repetir els desitjos cridant al balcó'
+      ]
+    }
+  },
+  {
+    id: 'sp64',
+    spice: 'vermut',
+    pack: 'nadal',
+    left: { ca: 'Sort divina del Tortell de Reis' },
+    right: { ca: 'Maledicció de pagar el tortell fins al 2030' },
+    hints: {
+      ca: [
+        'Trobar el rei i portar la corona fins al vespre',
+        'Mastegar la fava d’amagat i intentar colar-la al plat del cosí',
+        'Rebre un sac de carbó dolç quan t’esperaves un regalàs'
+      ]
+    }
   }
 ];
 
@@ -1721,6 +1777,94 @@ export const COARTADA_CASES_DB = [
         ]
       }
     ]
+  },
+  {
+    id: 'case_pastorets',
+    spice: 'vermut',
+    pack: 'nadal',
+    headline: { ca: 'ESCÀNDOL ALS PASTORETS: LLUQUET I ROVELLÓ FAN ARRIBAR ELS BOMBERS!' },
+    brief: { ca: 'En plena funció de Nadal del teatre del poble, l’infern ha tret tant de fum i petards que han evacuat 200 avis amb abric.' },
+    clues: [
+      { ca: 'Volíeu que l’escena de Satanàs quedés «realista de cinema».' },
+      { ca: 'En Rovelló havia amagat un entrepà de botifarra sota la capa.' },
+      { ca: 'La caldera de l’infern era una màquina de fum llogada per internet.' },
+      { ca: 'L’àngel Sant Miquel va baixar lligat amb cinta isolant de colors.' },
+      { ca: 'Jureu que el text de Josep Maria Folch i Torres ja ho demanava.' },
+      { ca: 'Els bombers es van quedar a fer la foto de final de funció.' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Per què va sortir tant de fum de la caldera de Satanàs?' },
+        options: [
+          { ca: 'Màquina de fum llogada per internet' },
+          { ca: 'Realisme de cinema per l’obra' },
+          { ca: 'S’havia cremat un entrepà de botifarra' },
+          { ca: 'Ho demanava Folch i Torres al guió!' }
+        ]
+      },
+      {
+        q: { ca: 'Com estava subjectat l’àngel Sant Miquel a la corda?' },
+        options: [
+          { ca: 'Amb cinta isolant de colors' },
+          { ca: 'Amb una faixa de Festa Major' },
+          { ca: 'Aguantat per dos bombers voluntaris' },
+          { ca: 'Pura fe nadalenca, senyor jutge' }
+        ]
+      },
+      {
+        q: { ca: 'Què van fer els bombers un cop van entrar al teatre?' },
+        options: [
+          { ca: 'La foto oficial amb els actors' },
+          { ca: 'Menjar neules al camerino' },
+          { ca: 'Fer de dimonis substituts' },
+          { ca: 'Demanar una altra sessió per Reis' }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'case_cap_dany',
+    spice: 'correfoc',
+    pack: 'nadal',
+    headline: { ca: 'CONFUSIÓ A LES CAMPANADES: LA COLLA CELEBRA EL CAP D’ANY A LES 23:42!' },
+    brief: { ca: 'Heu despertat tot el bloc disparant cava, cridant «BON ANY!» i menjant raïm amb 18 minuts d’antelació per culpa d’un vídeo de l’any passat.' },
+    clues: [
+      { ca: 'El televisor estava posat en pausa sense que ningú ho veiés.' },
+      { ca: 'Els taps de cava van impactar contra el fanal del balcó.' },
+      { ca: 'Vau acabar el raïm dels 12 grans i vau començar una segona tanda.' },
+      { ca: 'Un veí va sortir amb bata cridant que encara faltava un quart.' },
+      { ca: 'Insistiu que sou pioners de la «franja horària empordanesa».' },
+      { ca: 'La culpa és de qui va portar un rellotge sense piles.' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Com és que vau cridar «BON ANY!» 18 minuts abans de mitjanit?' },
+        options: [
+          { ca: 'La tele estava en pausa sense adonar-nos-en' },
+          { ca: 'Era un vídeo de l’any passat' },
+          { ca: 'Franja horària empordanesa pròpia' },
+          { ca: 'Un rellotge sense piles ens va trair' }
+        ]
+      },
+      {
+        q: { ca: 'On van anar a parar els taps de cava de la primera tanda?' },
+        options: [
+          { ca: 'Contra el fanal del balcó' },
+          { ca: 'Dins el plat d’escudella sobrant' },
+          { ca: 'A la finestra del veí amb bata' },
+          { ca: 'Encara estan volant ara mateix' }
+        ]
+      },
+      {
+        q: { ca: 'Què vau fer quan van arribar les campanades reals a les 00:00?' },
+        options: [
+          { ca: 'Repetir els 12 grans de raïm amb honor' },
+          { ca: 'Fer veure que ja estàvem dormint' },
+          { ca: 'Convidar el veí amb bata a neules' },
+          { ca: 'Substituir el raïm per galets bullits' }
+        ]
+      }
+    ]
   }
 ];
 
@@ -1772,7 +1916,9 @@ export const TIO_CONTROLS_DB = [
   { id: 'rem_estany', pack: 'banyoles', type: 'slider', min: 1, max: 5, label: { ca: 'RITME DE REM' }, verb: { ca: 'POSA RITME REM AL {v}!' }, color: '#2A6F97' },
   { id: 'pesquera', pack: 'banyoles', type: 'toggle', label: { ca: 'TANCA PESQUERA' }, verb: { ca: 'POSA PESQUERA {v}!' }, color: '#1957A6' },
   { id: 'garotes', pack: 'costa_brava', type: 'tap', label: { ca: 'PELA GAROTES' }, verb: { ca: 'PREM PELA GAROTES!' }, color: '#8E3B63' },
-  { id: 'ronda', pack: 'costa_brava', type: 'slider', min: 1, max: 5, label: { ca: 'CAMÍ DE RONDA' }, verb: { ca: 'POSA RONDA {v}!' }, color: '#2E8B57' }
+  { id: 'ronda', pack: 'costa_brava', type: 'slider', min: 1, max: 5, label: { ca: 'CAMÍ DE RONDA' }, verb: { ca: 'POSA RONDA {v}!' }, color: '#2E8B57' },
+  { id: 'tortell', pack: 'nadal', type: 'tap', label: { ca: 'TALLA TORTELL' }, verb: { ca: 'PREM TALLA TORTELL!' }, color: '#D48C2E' },
+  { id: 'campanades', pack: 'nadal', type: 'tap', label: { ca: 'MENJA RAÏM' }, verb: { ca: 'PREM MENJA RAÏM!' }, color: '#7D2E5E' }
 ];
 
 export const RAUXA_DILEMMAS_DB = [
@@ -2350,6 +2496,54 @@ export const RAUXA_DILEMMAS_DB = [
       { ca: 'Demanar perdó a cada passatger amb un somriure suat' },
       { ca: 'Repartir una beguda freda si algú em fa lloc al seient' },
       { ca: 'Prometre’m que mai més aniré a la platja sense cotxe' }
+    ]
+  },
+  {
+    id: 'rx49',
+    spice: 'vermut',
+    pack: 'nadal',
+    prompt: { ca: 'T’obliga la família a fer de Satanàs o dimoni als Pastorets del poble, però et quedes en blanc al mig del monòleg. Com salves l’escena?' },
+    options: [
+      { ca: 'Improvisar una rima dolenta sobre els canelons de Sant Esteve' },
+      { ca: 'Riure malèficament 12 segons i tirar més fum de l’infern' },
+      { ca: 'Mirar en Rovelló desesperat perquè em xiuxiuegi la frase' },
+      { ca: 'Assenyalar el públic i culpar la calor dels focus' }
+    ]
+  },
+  {
+    id: 'rx50',
+    spice: 'correfoc',
+    pack: 'nadal',
+    prompt: { ca: 'T’adones que has portat un Tortell de Reis sencer... però t’has menjat la part on creies que hi havia la fava. Quina estratègia fas servir?' },
+    options: [
+      { ca: 'Fingir cara d’innocent i observar qui mossega el següent tros' },
+      { ca: 'Admetre-ho rient i pagar el tortell de l’any vinent per honor' },
+      { ca: 'Anunciar solemnement que «avui la fava porta mala sort»' },
+      { ca: 'Distracció mestra assenyalant les neules i canviant el ganivet' }
+    ]
+  },
+  {
+    id: 'rx51',
+    spice: 'vermut',
+    pack: 'nadal',
+    prompt: { ca: 'La padrina obre el pot d’escudella i carn d’olla després de 5 hores i hi ha una pilota de la mida d’un meló. Quin moviment fas?' },
+    options: [
+      { ca: 'Agafar el cullerot amb respecte històric i servir-me doble' },
+      { ca: 'Assegurar que deixaré lloc pels torrons (mentida absoluta)' },
+      { ca: 'Partir-la en quatre trossets discrets mentre ningú mira' },
+      { ca: 'Acabar fent la migdiada abans que arribin les neules' }
+    ]
+  },
+  {
+    id: 'rx52',
+    spice: 'raval',
+    pack: 'nadal',
+    prompt: { ca: 'Cap d’Any a casa dels amics: a les 23:59 encara no heu pelat el raïm ni obert el cava. Quin paper assumeixes?' },
+    options: [
+      { ca: 'Repartir 12 grans a granel com si fossin fitxes de casino' },
+      { ca: 'Voler fer saltar el tap del cava i gairebé trencar un vidre' },
+      { ca: 'Cridar «tranquils, això encara són els quarts!» (era mentida)' },
+      { ca: 'Rendir-me i menjar un polvoró sencer mentre brinden' }
     ]
   }
 ];

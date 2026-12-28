@@ -76,3 +76,7 @@
   3. **Weighted spice selection (`pickWeightedBySpice`)**: Under `raval`, weight items `raval: 10`, `correfoc: 3`, `vermut: 1` (and under `correfoc`, `correfoc: 3`, `vermut: 1`) so *Raval 4 AM* strongly surfaces the edgiest prompts instead of drowning them in mild ones.
   4. **100% thematic preset & clearer pack naming**: Add 1-tap **`Cap zona`** in `#settings-dialog` (ensuring at least one thematic pack stays active) and rename `sobretaula` to **`Bar i sobretaula`**.
 - **Why**: Direct UX feedback flagged redundant character picking, annoying fake pre-filled names on QR scan, prominent test-only Solo mode, buried settings, unclear `Sobretaula` naming, and watered-down `Raval 4 AM` draws.
+
+## 2026-12-28 — Standing Workflow Rule: Always Push Verified Commits
+- **Decision**: Always push verified commits automatically to `origin/main` after committing (no need to ask for confirmation before pushing), and verify the resulting GitHub Pages workflow run succeeds cleanly.
+- **Why**: Explicit user request (*«si fes sempre push»*).

@@ -1780,7 +1780,7 @@ export const RAUXA_DILEMMAS_DB = [
     id: 'rx1',
     spice: 'vermut',
     pack: 'barcelona',
-    prompt: { ca: 'Et cau un calçot socarrimat dins el gin-tònic del teu cap en una terrassa selecta de l’Eixample. Què fas de veritat?' },
+    prompt: { ca: 'Et cau un calçot socarrimat dins el gin-tònic del teu cap en una terrassa pija de l’Eixample. Què fas de veritat?' },
     options: [
       { ca: 'Pescar-lo amb els dits i menjar-te’l amb dignitat' },
       { ca: 'Dir que és "alta cuina fumada" i brindar' },
@@ -1878,7 +1878,7 @@ export const RAUXA_DILEMMAS_DB = [
     pack: 'sobretaula',
     prompt: { ca: 'Envies per error un àudio de 2 minuts criticant el dinar familiar... al propi grup de la família! Què fas?' },
     options: [
-      { ca: 'Esborrar-lo en 0,3 segons i fingir que t’han piratejat el compte' },
+      { ca: 'Esborrar-lo en 0,3 segons i fingir que t’han hackejat' },
       { ca: 'Enviar 15 adhesius de gats perquè quedi enterrat' },
       { ca: 'Trucar a la iaia plorant i comprar-li unes postres' },
       { ca: 'Sortir del grup i comprar un bitllet cap a Menorca' }
@@ -2205,7 +2205,7 @@ export const RAUXA_DILEMMAS_DB = [
       { ca: 'Zero contacte: miro cap a l’altre costat com un monjo' },
       { ca: 'Obrir només la primera pàgina "per veure si hi surto"' },
       { ca: 'Donar-li la volta perquè no em tempti més' },
-      { ca: 'Tancar-lo amb una nota groga que digui "no he mirat, ho juro"' }
+      { ca: 'Tancar-lo amb un post-it que posi "no he mirat, ho juro"' }
     ]
   },
   {

@@ -343,7 +343,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v24');
+    console.info('[LA COLLA] v25');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -487,12 +487,10 @@ class LaCollaApp {
     const isHost = this.net.role === 'host';
     const pillsHtml = this.renderSummaryPillsHtml(total);
 
-    // Actualitza el resum i dreceres a l'Inici
-    const homePills = this.root.querySelector('#home-config-pills');
-    if (homePills) homePills.innerHTML = pillsHtml;
+    // Actualitza les dreceres i píndoles del Lobby (només Cap de Colla)
     const activePresetId = this.getActiveHomePresetId();
-    this.root.querySelectorAll('[data-home-preset]').forEach((b) => {
-      const isOn = b.dataset.homePreset === activePresetId;
+    this.root.querySelectorAll('[data-lobby-preset]').forEach((b) => {
+      const isOn = b.dataset.lobbyPreset === activePresetId;
       b.classList.toggle('is-on', isOn);
       b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
     });
@@ -1937,13 +1935,6 @@ class LaCollaApp {
       return;
     }
 
-    const activePresetId = this.getActiveHomePresetId();
-    const totalRounds = buildRoundQueue(this.selectedModes, this.modeRounds).length;
-    const presetsHtml = HOME_PRESETS.map((pr) => {
-      const on = pr.id === activePresetId;
-      return `<button type="button" class="preset-chip ${on ? 'is-on' : ''}" data-home-preset="${pr.id}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(pr.label)}</button>`;
-    }).join('');
-
     this.root.innerHTML = `
       <section class="panel home-panel">
         <p class="home-intro">Joc cooperatiu de festa per a 2–6 amics, sense comptes ni apps: entreu per QR i supereu proves junts per fer pujar el Castell!</p>
@@ -1952,21 +1943,6 @@ class LaCollaApp {
           <label class="field-label" for="input-nickname">El teu nom</label>
           <input id="input-nickname" class="text-input" placeholder="Com et dius?" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" required />
           <p id="name-error-msg" class="field-error" role="alert" hidden></p>
-        </div>
-
-        <div class="field-group">
-          <span class="field-label">Dreceres ràpides</span>
-          <div class="preset-row home-preset-row" role="group" aria-label="Dreceres de partida">${presetsHtml}</div>
-        </div>
-
-        <div class="home-config-card">
-          <div class="home-config-card-head">
-            <span class="settings-summary-kicker">LA PARTIDA</span>
-          </div>
-          <div class="settings-summary-pills" id="home-config-pills">${this.renderSummaryPillsHtml(totalRounds)}</div>
-          <button type="button" class="btn btn-gold btn-full btn-sm" id="btn-home-settings">
-            ${getSpriteSvg('spark', { size: 16 })} Personalitza la partida
-          </button>
         </div>
 
         <div class="btn-stack home-primary-actions">
@@ -1996,23 +1972,6 @@ class LaCollaApp {
       }
     });
 
-    this.root.querySelectorAll('[data-home-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const preset = HOME_PRESETS.find((pr) => pr.id === btn.dataset.homePreset);
-        if (!preset) return;
-        sound.playTap();
-        this.selectedPacks = [...preset.packs];
-        this.selectedModes = [...preset.modes];
-        this.spice = preset.spice;
-        this.modeRounds = normalizeModeRounds({}, 1);
-        this.syncSettingsLive();
-      });
-    });
-
-    this.root.querySelector('#btn-home-settings')?.addEventListener('click', () => {
-      sound.playTap();
-      this.openSettingsDialog();
-    });
     this.root.querySelector('#btn-host-qr').addEventListener('click', () => {
       if (!this.requirePlayerName()) return;
       this.launchHostQr();
@@ -2051,6 +2010,12 @@ class LaCollaApp {
     `).join('');
 
     const roomUrl = buildRoomUrl(v.roomCode);
+    const activePresetId = this.getActiveHomePresetId();
+    const totalRounds = buildRoundQueue(this.selectedModes, this.modeRounds).length;
+    const lobbyPresetsHtml = HOME_PRESETS.map((pr) => {
+      const on = pr.id === activePresetId;
+      return `<button type="button" class="preset-chip ${on ? 'is-on' : ''}" data-lobby-preset="${pr.id}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(pr.label)}</button>`;
+    }).join('');
 
     this.root.innerHTML = `
       <section class="ticket-card">
@@ -2098,23 +2063,19 @@ class LaCollaApp {
               </button>
             ` : ''}
 
-            <div class="settings-summary-card">
-              <div class="settings-summary-copy">
+            <div class="settings-summary-card settings-summary-card--stacked">
+              <div class="settings-summary-head">
                 <span class="settings-summary-title">Configuració de la partida</span>
-                <div class="settings-summary-meta" id="lobby-settings-pills">
-                  <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${buildRoundQueue(this.selectedModes, this.modeRounds).length}r</span>
-                  <span class="settings-summary-pill settings-summary-pill--geo">${escapeHtml(this.getGeoSummaryText())}</span>
-                  <span class="settings-summary-pill">${this.selectedPacks.length}/7 baralles</span>
-                  <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}</span>
-                </div>
+                <button type="button" class="btn btn-gold btn-sm" id="btn-lobby-settings">
+                  ${getSpriteSvg('spark', { size: 14 })} Personalitza
+                </button>
               </div>
-              <button type="button" class="settings-open-btn" id="btn-lobby-settings">
-                ${getSpriteSvg('spark', { size: 15 })} Ajusta
-              </button>
+              <div class="preset-row lobby-preset-row" role="group" aria-label="Dreceres de partida">${lobbyPresetsHtml}</div>
+              <div class="settings-summary-meta" id="lobby-settings-pills">${this.renderSummaryPillsHtml(totalRounds)}</div>
             </div>
 
             <button type="button" class="btn btn-primary btn-full" id="btn-start-match">
-              ${getSpriteSvg('flame', { size: 19 })} <span id="start-match-label">Encén el Correfoc! (${buildRoundQueue(this.selectedModes, this.modeRounds).length} rondes)</span>
+              ${getSpriteSvg('flame', { size: 19 })} <span id="start-match-label">Encén el Correfoc! (${totalRounds} ${totalRounds === 1 ? 'ronda' : 'rondes'})</span>
             </button>
           ` : `
             <p class="muted" style="text-align:center;">Esperant el Cap de Colla…</p>
@@ -2176,6 +2137,19 @@ class LaCollaApp {
     }
 
     if (isController) {
+      this.root.querySelectorAll('[data-lobby-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = HOME_PRESETS.find((pr) => pr.id === btn.dataset.lobbyPreset);
+          if (!preset) return;
+          sound.playTap();
+          this.selectedPacks = [...preset.packs];
+          this.selectedModes = [...preset.modes];
+          this.spice = preset.spice;
+          this.modeRounds = normalizeModeRounds({}, 1);
+          this.syncSettingsLive();
+        });
+      });
+
       this.root.querySelector('#btn-lobby-settings')?.addEventListener('click', () => {
         sound.playTap();
         this.openSettingsDialog();

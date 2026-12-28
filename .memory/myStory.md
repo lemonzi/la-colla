@@ -51,5 +51,10 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
   - Added 1-tap **`Cap zona`** button inside `#settings-dialog` for 100% thematic play, and renamed `sobretaula` to **`Bar i sobretaula`** (*«Vermut, braves, WhatsApp i vida quotidiana»*).
   - Bumped cache-busting to **`v24`** (`sw.js`, `?v=24`, `console.info('[LA COLLA] v24')`, `p2p.js`) with zero visible UI version.
 
+- Shipped **`v25` — Clean Guest Home & Host-Only Lobby Presets**:
+  - Removed match presets & `Personalitza` card from the Welcome/Home screen (confusing for guests tapping `Entrar`); Home now shows only the intro, required name input, **`Crear Sala`**, **`Entrar`**, and `Pantalla TV`.
+  - Moved the 5 combined 1-tap presets (*Clàssic*, *Girona · CB*, *Només BCN*, *Especial Nadal*, *Rauxa 4 AM*), live summary pills, and prominent yellow **`Personalitza`** button into the **Host Lobby** (`isController` only) inside `.settings-summary-card--stacked`.
+  - Bumped cache-busting to **`v25`** (`sw.js`, `?v=25`, `console.info('[LA COLLA] v25')`, `p2p.js`) and stripped version labels from CSS comments so static hygiene stays clean.
+
 ### Current State
-- Ready on local `main` (`v24`, awaiting user confirmation before `git push` to deploy on `https://lemonzi.github.io/la-colla/`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v24`, `26/26` unit tests passing, `660 KB` offline bundle, **356 total items** (**64 `nadal`**), and live visual QA **PASS** (`390×844` mobile Home/Quick-Join/Rules/Settings & `1280×720` TV, zero app JS errors).
+- Ready on `main` (`v25`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v25`, `26/26` unit tests passing, `659 KB` offline bundle, **356 total items** (**64 `nadal`**), and live visual QA **PASS** (Home `266px`, Host Lobby `644px` above the `844px` fold, `1280×720` TV `40px` single-row header, zero app JS errors).

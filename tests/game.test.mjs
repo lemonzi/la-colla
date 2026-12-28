@@ -976,7 +976,7 @@ test('Solo Bot Colla supports all 4 new modes cleanly', () => {
   }
 });
 
-test('Static hygiene: zero v19/v22/v23 leftovers, hidden visible UI version, and zero unexpected non-Latin chars', () => {
+test('Static hygiene: zero v19/v22/v23/v24 leftovers, hidden visible UI version, and zero unexpected non-Latin chars', () => {
   const publicDir = path.resolve(process.cwd(), 'public');
   const walk = (dir) =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -993,7 +993,7 @@ test('Static hygiene: zero v19/v22/v23 leftovers, hidden visible UI version, and
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\b(?:v19|v22|v23)\b|\?v=(?:19|22|23)\b/.test(content)) {
+    if (/\b(?:v19|v22|v23|v24)\b|\?v=(?:19|22|23|24)\b/.test(content)) {
       staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
@@ -1008,13 +1008,13 @@ test('Static hygiene: zero v19/v22/v23 leftovers, hidden visible UI version, and
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v24'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v24\s*</.test(appJs), false, 'app.js must not render visible v24 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v25'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v25\s*</.test(appJs), false, 'app.js must not render visible v25 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v24 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v25 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
-  assert.deepEqual(staleVersionHits, [], `Found leftover v19/v22/v23 references in: ${staleVersionHits.join(', ')}`);
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19/v22/v23/v24 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });
 

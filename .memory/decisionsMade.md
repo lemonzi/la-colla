@@ -80,3 +80,7 @@
 ## 2026-12-28 — Standing Workflow Rule: Always Push Verified Commits
 - **Decision**: Always push verified commits automatically to `origin/main` after committing (no need to ask for confirmation before pushing), and verify the resulting GitHub Pages workflow run succeeds cleanly.
 - **Why**: Explicit user request (*«si fes sempre push»*).
+
+## 2026-12-28 — `v25` Host-Only Lobby Configuration & Ultra-Clean Home
+- **Decision**: Move the 5 combined 1-tap presets and prominent **`Personalitza`** card out of the Home screen and exclusively into the **Lobby Ticket Card for `isController`** (`.settings-summary-card--stacked`). Leave Home strictly for identity & routing: short intro, required name input, **`Crear Sala`**, and **`Entrar`**.
+- **Why**: Guests tapping `Entrar` do not configure the match, so showing presets/settings on Home created unnecessary confusion before choosing Host vs. Guest. Placing them inside the Lobby keeps Home razor-focused (`266px` tall) while keeping the full Host Lobby Ticket Card comfortably above the `844px` fold (`644px`).

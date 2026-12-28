@@ -30,6 +30,7 @@ import {
 } from './sdp-codec.js';
 import { getSpriteSvg } from './sprites.js';
 import { FestaStage } from './stage-canvas.js';
+import { trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
 
 const HOME_PRESETS = [
   {
@@ -241,6 +242,10 @@ class LaCollaApp {
     this.botLoopId = 0;
     this.timerUiId = 0;
     this.toastTimer = 0;
+    this.slideThrottleTimer = 0;
+    this.pendingSlideAction = null;
+    this.lastSlideSentAt = 0;
+    this.syncCoalesceTimer = 0;
     this.presentationConn = null;
     this.tvBc = null;
 
@@ -343,7 +348,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v27');
+    console.info('[LA COLLA] v28');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -896,7 +901,30 @@ class LaCollaApp {
     this.botLoopId = 0;
   }
 
+  scheduleSyncAllViews(delayMs = 120) {
+    if (this.syncCoalesceTimer) return;
+    this.syncCoalesceTimer = setTimeout(() => {
+      this.syncCoalesceTimer = 0;
+      this.syncAllViews();
+    }, delayMs);
+  }
+
+  recordGameStartTelemetry(hostType = 'phone') {
+    if (!this.hostState) return;
+    trackMatchStart({
+      hostType,
+      spice: this.hostState.spice,
+      playerCount: this.hostState.players.length,
+      packs: this.hostState.allowedPacks
+    });
+    if (this.hostState.round?.mode) trackRoundStart(this.hostState.round.mode);
+  }
+
   syncAllViews() {
+    if (this.syncCoalesceTimer) {
+      clearTimeout(this.syncCoalesceTimer);
+      this.syncCoalesceTimer = 0;
+    }
     if (!this.hostState) return;
     const hostView = buildPlayerView(this.hostState, this.net.localId);
     this.applyIncomingView(hostView);
@@ -972,9 +1000,15 @@ class LaCollaApp {
           allowedModes: cmd.allowedModes || this.selectedModes,
           allowedPacks: cmd.allowedPacks || this.selectedPacks
         });
+        this.recordGameStartTelemetry(this.hostState.playStyle === 'solo' ? 'solo' : 'phone');
         this.syncAllViews();
       } else if (cmd.type === 'NEXT_ROUND') {
         startNextRound(this.hostState);
+        if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
+          trackRoundStart(this.hostState.round.mode);
+        } else if (this.hostState.phase === 'game_over') {
+          trackMatchEnd();
+        }
         this.syncAllViews();
       }
     } else if (this.view?.isController) {
@@ -1174,7 +1208,13 @@ class LaCollaApp {
         this.syncAllViews();
       } else if (msg.kind === 'ACTION' && msg.action) {
         applyPlayerAction(this.hostState, from, msg.action);
-        this.syncAllViews();
+        const isLiveSlide =
+          (msg.action.type === 'CAGANER_SLIDE' || msg.action.type === 'PREU_JUST_SLIDE') && !msg.action.lock;
+        if (isLiveSlide) {
+          this.scheduleSyncAllViews(120);
+        } else {
+          this.syncAllViews();
+        }
       } else if (msg.kind === 'HOST_CMD' && msg.cmd) {
         const sender = this.hostState.players.find((p) => p.id === from);
         if (sender?.isHost) {
@@ -1190,9 +1230,15 @@ class LaCollaApp {
               allowedModes: msg.cmd.allowedModes || this.hostState.allowedModes,
               allowedPacks: msg.cmd.allowedPacks || this.hostState.allowedPacks
             });
+            this.recordGameStartTelemetry(this.hostState.playStyle === 'solo' ? 'solo' : 'phone');
             this.syncAllViews();
           } else if (msg.cmd.type === 'NEXT_ROUND') {
             startNextRound(this.hostState);
+            if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
+              trackRoundStart(this.hostState.round.mode);
+            } else if (this.hostState.phase === 'game_over') {
+              trackMatchEnd();
+            }
             this.syncAllViews();
           }
         }
@@ -1204,12 +1250,58 @@ class LaCollaApp {
     }
   }
 
-  sendAction(action) {
+  dispatchActionNow(action) {
+    const isLiveSlide =
+      (action.type === 'CAGANER_SLIDE' || action.type === 'PREU_JUST_SLIDE') && !action.lock;
     if (this.net.role === 'host' && this.hostState) {
       applyPlayerAction(this.hostState, this.net.localId, action);
-      this.syncAllViews();
+      if (isLiveSlide) {
+        this.scheduleSyncAllViews(120);
+      } else {
+        this.syncAllViews();
+      }
     } else {
       this.net.sendToHost({ kind: 'ACTION', action });
+    }
+  }
+
+  sendAction(action) {
+    const isSlide = action?.type === 'CAGANER_SLIDE' || action?.type === 'PREU_JUST_SLIDE';
+    if (!isSlide) {
+      this.dispatchActionNow(action);
+      return;
+    }
+    if (action.lock) {
+      if (this.slideThrottleTimer) {
+        clearTimeout(this.slideThrottleTimer);
+        this.slideThrottleTimer = 0;
+      }
+      this.pendingSlideAction = null;
+      this.lastSlideSentAt = Date.now();
+      this.dispatchActionNow(action);
+      return;
+    }
+
+    const THROTTLE_MS = 140;
+    const now = Date.now();
+    const elapsed = now - this.lastSlideSentAt;
+    if (elapsed >= THROTTLE_MS) {
+      this.lastSlideSentAt = now;
+      this.pendingSlideAction = null;
+      this.dispatchActionNow(action);
+    } else {
+      this.pendingSlideAction = action;
+      if (!this.slideThrottleTimer) {
+        this.slideThrottleTimer = setTimeout(() => {
+          this.slideThrottleTimer = 0;
+          const pending = this.pendingSlideAction;
+          this.pendingSlideAction = null;
+          if (pending) {
+            this.lastSlideSentAt = Date.now();
+            this.dispatchActionNow(pending);
+          }
+        }, Math.max(20, THROTTLE_MS - elapsed));
+      }
     }
   }
 
@@ -1317,6 +1409,7 @@ class LaCollaApp {
       allowedModes: this.selectedModes,
       allowedPacks: this.selectedPacks
     });
+    this.recordGameStartTelemetry('solo');
     this.startHostLoops();
     this.syncAllViews();
   }
@@ -1689,6 +1782,11 @@ class LaCollaApp {
   returnHome() {
     sound.playTap();
     this.stopHostLoops();
+    clearTimeout(this.slideThrottleTimer);
+    clearTimeout(this.syncCoalesceTimer);
+    this.slideThrottleTimer = 0;
+    this.syncCoalesceTimer = 0;
+    this.pendingSlideAction = null;
     this.net.reset();
     if (this.briefingDialog?.open) {
       try { this.briefingDialog.close(); } catch {}

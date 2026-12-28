@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-colla-v27';
+const CACHE_NAME = 'la-colla-v28';
 const ASSETS = [
   './',
   './index.html',
@@ -26,7 +26,8 @@ const ASSETS = [
   './js/qr-scanner.js',
   './js/sdp-codec.js',
   './js/sprites.js',
-  './js/stage-canvas.js'
+  './js/stage-canvas.js',
+  './js/telemetry.js'
 ];
 
 self.addEventListener('install', (event) => {

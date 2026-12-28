@@ -45,6 +45,12 @@ import {
   encodeMqttSubscribe
 } from '../public/js/mqtt-relay.js';
 import {
+  isTelemetryEnabled,
+  trackMatchEnd,
+  trackMatchStart,
+  trackRoundStart
+} from '../public/js/telemetry.js';
+import {
   buildInviteUrl,
   buildRoomUrl,
   buildTvUrl,
@@ -976,7 +982,7 @@ test('Solo Bot Colla supports all 4 new modes cleanly', () => {
   }
 });
 
-test('Static hygiene: zero v19/v22/v23/v24/v25/v26 leftovers, hidden visible UI version, and zero unexpected non-Latin chars', () => {
+test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zero unexpected non-Latin chars', () => {
   const publicDir = path.resolve(process.cwd(), 'public');
   const walk = (dir) =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -993,7 +999,7 @@ test('Static hygiene: zero v19/v22/v23/v24/v25/v26 leftovers, hidden visible UI 
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\b(?:v19|v22|v23|v24|v25|v26)\b|\?v=(?:19|22|23|24|25|26)\b/.test(content)) {
+    if (/\b(?:v19|v22|v23|v24|v25|v26|v27)\b|\?v=(?:19|22|23|24|25|26|27)\b/.test(content)) {
       staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
@@ -1008,13 +1014,13 @@ test('Static hygiene: zero v19/v22/v23/v24/v25/v26 leftovers, hidden visible UI 
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v27'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v27\s*</.test(appJs), false, 'app.js must not render visible v27 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v28'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v28\s*</.test(appJs), false, 'app.js must not render visible v28 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v27 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v28 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
-  assert.deepEqual(staleVersionHits, [], `Found leftover v19/v22/v23/v24/v25/v26 references in: ${staleVersionHits.join(', ')}`);
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v27 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });
 
@@ -1135,4 +1141,42 @@ test('v26: matches play all configured rounds even if internal barretines hits 0
   st.roundIndex = st.totalRounds;
   startNextRound(st, null, () => 0.3);
   assert.equal(st.phase, 'game_over');
+});
+
+test('v28: anonymous GoatCounter telemetry disables on localhost/file: and emits only non-PII events', () => {
+  assert.equal(isTelemetryEnabled({ protocol: 'http:', hostname: 'localhost' }), false);
+  assert.equal(isTelemetryEnabled({ protocol: 'http:', hostname: '127.0.0.1' }), false);
+  assert.equal(isTelemetryEnabled({ protocol: 'file:', hostname: '' }), false);
+  assert.equal(isTelemetryEnabled({ protocol: 'https:', hostname: 'lemonzi.github.io' }), true);
+
+  const calls = [];
+  const fakeGc = { count: (evt) => calls.push(evt) };
+  const prodLoc = { protocol: 'https:', hostname: 'lemonzi.github.io' };
+
+  // Localhost must emit nothing
+  trackMatchStart({ hostType: 'phone', spice: 'raval', playerCount: 4, packs: ['nadal'] }, { location: { protocol: 'http:', hostname: 'localhost' }, gc: fakeGc });
+  assert.equal(calls.length, 0);
+
+  // Production must emit anonymous paths only — never name or roomCode
+  trackMatchStart(
+    { hostType: 'tv', spice: 'raval', playerCount: 5, packs: ['girona', 'nadal', 'girona'], name: 'SECRET_NAME', roomCode: 'FOC-99' },
+    { location: prodLoc, gc: fakeGc }
+  );
+  trackRoundStart('coartada', { location: prodLoc, gc: fakeGc });
+  trackMatchEnd({ location: prodLoc, gc: fakeGc });
+
+  const paths = calls.map((c) => c.path);
+  assert.deepEqual(paths, [
+    'event/match-start',
+    'event/host/tv',
+    'event/spice/raval',
+    'event/players/5',
+    'event/pack/girona',
+    'event/pack/nadal',
+    'event/mode/coartada',
+    'event/match-end'
+  ]);
+  const serialized = JSON.stringify(calls);
+  assert.equal(serialized.includes('SECRET_NAME'), false);
+  assert.equal(serialized.includes('FOC-99'), false);
 });

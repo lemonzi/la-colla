@@ -61,5 +61,12 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
   - Removed the confusing top-level **`Castell / Barretines / Escàndol`** meta-game from Mobile HUD, TV header, Rules pillars, round results, game over, and headlines — replaced with **`RONDA`**, **`SUPERADES`**, and **`COLLA / JUGADORS`** (plus removed duplicate stage footer labels). Parties now always play all configured rounds instead of aborting early at 0 barretines (preparing cleanly for future team-based competitive modes).
   - Bumped cache-busting to **`v26`** (`sw.js`, `?v=26`, `console.info('[LA COLLA] v26')`, `p2p.js`).
 
+- Shipped **`v27`** copy cleanup removing the redundant `"1 sol QR"` chip/pillar (`8 proves` & `100% català` centered on Home, `Sense comptes` / *Entra per QR* in Rules, `Obrint sala…` status).
+
+- Shipped **`v28` — Prod-Readiness: Slider Throttling & Anonymous GoatCounter Telemetry**:
+  - Added leading+trailing `140ms` throttle on unlocked `CAGANER_SLIDE` / `PREU_JUST_SLIDE` actions (`app.js`) and `120ms` host broadcast coalescing (`scheduleSyncAllViews` / `scheduleSyncJackboxViews`) to protect public MQTT brokers under rapid dragging & viral bursts while keeping local drag 60fps smooth.
+  - Created `public/js/telemetry.js` integrating cookieless, zero-PII **GoatCounter** (`la-colla.goatcounter.com`, disabled on `localhost`/`127.0.0.1`/`file:`) emitting only anonymous `event/match-start` (`event/solo-start`), `event/host/*`, `event/spice/*`, `event/players/*`, `event/pack/*`, `event/mode/*`, and `event/match-end`.
+  - Added `telemetry.js` to `sw.js` `la-colla-v28`, bumped `?v=28` & `console.info`, and added unit test verifying `localhost` exclusion and zero PII leakage (`28/28` passing).
+
 ### Current State
-- Ready on `main` (`v26`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v26`, `27/27` unit tests passing, `664 KB` offline bundle, **356 total items** (**64 `nadal`**), and live visual QA **PASS** (decorated Home `486px` above the `844px` fold, `1280×720` TV `40px` single-row header, simplified HUD verified, zero app JS errors).
+- Ready on `main` (`v28`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v28`, `28/28` unit tests passing, `667 KB` offline bundle, **356 total items** (**64 `nadal`**), live visual QA **PASS** (decorated Home `486px`, `1280×720` TV `40px` single-row header, zero app JS errors).

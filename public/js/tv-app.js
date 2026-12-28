@@ -21,6 +21,7 @@ import { CollaNetwork } from './p2p.js';
 import { buildRoomUrl, extractRoomId } from './sdp-codec.js';
 import { getSpriteSvg } from './sprites.js';
 import { FestaStage } from './stage-canvas.js';
+import { trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
 
 const MODE_NAMES_CA = {
   caganer: 'CAGANER',
@@ -114,6 +115,7 @@ class LaCollaTvApp {
     this.botLoopId = 0;
     this.timerUiId = 0;
     this.toastTimer = 0;
+    this.syncCoalesceTimer = 0;
 
     this.initChrome();
     this.initPresentationReceiver();
@@ -123,7 +125,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v27 · Mode TV');
+    console.info('[LA COLLA] v28 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -317,7 +319,19 @@ class LaCollaTvApp {
     this.botLoopId = 0;
   }
 
+  scheduleSyncJackboxViews(delayMs = 120) {
+    if (this.syncCoalesceTimer) return;
+    this.syncCoalesceTimer = setTimeout(() => {
+      this.syncCoalesceTimer = 0;
+      this.syncJackboxViews();
+    }, delayMs);
+  }
+
   syncJackboxViews() {
+    if (this.syncCoalesceTimer) {
+      clearTimeout(this.syncCoalesceTimer);
+      this.syncCoalesceTimer = 0;
+    }
     if (!this.hostState) return;
     const tvView = buildTvView(this.hostState);
     this.applyIncomingView(tvView);
@@ -365,7 +379,13 @@ class LaCollaTvApp {
         this.syncJackboxViews();
       } else if (msg.kind === 'ACTION' && msg.action) {
         applyPlayerAction(this.hostState, from, msg.action);
-        this.syncJackboxViews();
+        const isLiveSlide =
+          (msg.action.type === 'CAGANER_SLIDE' || msg.action.type === 'PREU_JUST_SLIDE') && !msg.action.lock;
+        if (isLiveSlide) {
+          this.scheduleSyncJackboxViews(120);
+        } else {
+          this.syncJackboxViews();
+        }
       } else if (msg.kind === 'HOST_CMD' && msg.cmd) {
         const sender = this.hostState.players.find((p) => p.id === from);
         if (!sender?.isHost) return;
@@ -405,10 +425,22 @@ class LaCollaTvApp {
             allowedModes: cmd.allowedModes || this.hostState.allowedModes,
             allowedPacks: requestedPacks.length > 0 ? requestedPacks : (this.hostState.allowedPacks || [...PACK_IDS])
           });
+          trackMatchStart({
+            hostType: 'tv',
+            spice: this.hostState.spice,
+            playerCount: this.hostState.players.length,
+            packs: this.hostState.allowedPacks
+          });
+          if (this.hostState.round?.mode) trackRoundStart(this.hostState.round.mode);
           this.syncJackboxViews();
         } else if (cmd.type === 'NEXT_ROUND') {
           sound.playTap();
           startNextRound(this.hostState);
+          if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
+            trackRoundStart(this.hostState.round.mode);
+          } else if (this.hostState.phase === 'game_over') {
+            trackMatchEnd();
+          }
           this.syncJackboxViews();
         }
       }

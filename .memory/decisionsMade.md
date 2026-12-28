@@ -96,3 +96,10 @@
   1. **Client throttle + host broadcast coalescing**: Throttle unlocked `CAGANER_SLIDE` / `PREU_JUST_SLIDE` sends at `140ms` (leading + trailing; `lock: true` flushes immediately) and coalesce host/TV-Host broadcasts at `120ms` (`scheduleSyncAllViews` / `scheduleSyncJackboxViews`).
   2. **Zero-PII GoatCounter telemetry (`public/js/telemetry.js`)**: Integrate GoatCounter (`la-colla.goatcounter.com`, cookieless, disabled on `localhost`/`127.0.0.1`/`file:`) emitting only anonymous event counters (`match-start`/`solo-start`, `host/*`, `spice/*`, `players/*`, `pack/*`, `mode/*`, `match-end`) — never names, room codes, or free text.
 - **Why**: Protects shared public MQTT brokers (`broker.hivemq.com` / `broker.emqx.io`) during rapid slider dragging and viral traffic spikes, and gives lightweight usage insights (popular games/packs) with zero cookies or personal data.
+
+## 2026-12-28 — `v29` Simplified Porró SVG Dial & Clean Round Result Copy
+- **Decision**:
+  1. Strip overlapping clutter from `renderPorroGaugeSvg` (`app.js` + `tv-app.js`): drop the outer rainbow arc wire, `coreWedge` stripe inside the red bullseye, `+1`/`+2` labels, needle shadow/red barb, and cream semicircle hub backdrop. Keep exact `cx/cy/rOut/rIn` geometry and `#porro-needle-group` rotation contract while adding a white dashed exact-target hairline, an outer-rim gold triangle caret, and a single tapered dark needle with white center spine.
+  2. Remove remaining `pisos`/`Barretina`/`Castell` text from `detail.ca` round result messages in `game-engine.js` to match the simplified `v26` HUD (leaving internal state variables intact for test compatibility).
+- **Why**: Direct screenshot feedback showed the needle, `+2` text, and yellow `coreWedge` stripe clashing awkwardly on the dial, and leftover `pisos`/`Barretina` messages contradicted the removed meta-game HUD.
+

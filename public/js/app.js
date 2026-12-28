@@ -348,7 +348,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v28');
+    console.info('[LA COLLA] v29');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -2331,25 +2331,14 @@ class LaCollaApp {
     const cy = 132;
     const rOut = 108;
     const rIn = 70;
-    const rMid = (rOut + rIn) / 2;
     const clipId = `porro-clip-${uid}`;
     const gradBaseId = `porro-base-${uid}`;
-    const gradRimId = `porro-rim-${uid}`;
 
     const clamp = (v) => Math.max(0, Math.min(100, v));
     const valToRad = (v) => Math.PI - (clamp(v) / 100) * Math.PI;
     const polar = (v, rad = rOut) => {
       const a = valToRad(v);
       return [cx + Math.cos(a) * rad, cy - Math.sin(a) * rad];
-    };
-    const arcStroke = (v1, v2, rad) => {
-      const a1 = clamp(v1);
-      const a2 = clamp(v2);
-      if (a2 <= a1) return '';
-      const [x1, y1] = polar(a1, rad);
-      const [x2, y2] = polar(a2, rad);
-      const large = (a2 - a1) > 50 ? 1 : 0;
-      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${rad} ${rad} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
     };
     const annularWedge = (v1, v2, outer = rOut, inner = rIn) => {
       const a1 = clamp(v1);
@@ -2380,22 +2369,15 @@ class LaCollaApp {
     if (target !== null) {
       const closeWedge = annularWedge(target - 22, target + 22, rOut, rIn);
       const bullWedge = annularWedge(target - 10, target + 10, rOut, rIn);
-      const coreWedge = annularWedge(target - 2.2, target + 2.2, rOut, rIn);
-      const [bx, by] = polar(target, rMid);
-      const [lx, ly] = polar(target - 16, rMid);
-      const [rx, ry] = polar(target + 16, rMid);
-      const [px, py] = polar(target, rOut + 8);
+      const [tx1, ty1] = polar(target, rIn + 2);
+      const [tx2, ty2] = polar(target, rOut - 2);
+      const tDeg = -90 + (clamp(target) / 100) * 180;
       targetZones = `
         <path d="${closeWedge}" fill="#F5B700" stroke="#16121A" stroke-width="1.8"/>
         <path d="${bullWedge}" fill="#E03A2B" stroke="#16121A" stroke-width="1.8"/>
-        <path d="${coreWedge}" fill="#FFD859" opacity="0.92"/>
-        ${target - 16 >= 4 ? `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="900" font-family="var(--font-mono)" fill="#16121A">+1</text>` : ''}
-        ${target + 16 <= 96 ? `<text x="${rx.toFixed(1)}" y="${(ry + 3.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="900" font-family="var(--font-mono)" fill="#16121A">+1</text>` : ''}
-        <text x="${bx.toFixed(1)}" y="${(by + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="900" font-family="var(--font-mono)" fill="#FFFBF2" stroke="#16121A" stroke-width="2.4" paint-order="stroke">+2</text>
+        <line x1="${tx1.toFixed(1)}" y1="${ty1.toFixed(1)}" x2="${tx2.toFixed(1)}" y2="${ty2.toFixed(1)}" stroke="#FFFBF2" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round"/>
       `;
-      targetOuterPip = `
-        <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5" fill="#F5B700" stroke="#16121A" stroke-width="2"/>
-      `;
+      targetOuterPip = `<g transform="rotate(${tDeg.toFixed(1)} ${cx} ${cy})"><polygon points="${cx},${cy - rOut - 2} ${cx - 6},${cy - rOut - 12} ${cx + 6},${cy - rOut - 12}" fill="#F5B700" stroke="#16121A" stroke-width="2" stroke-linejoin="round"/></g>`;
     }
 
     const pinSvg = this.buildPorroPinsSvg(pins, cx, cy, rOut);
@@ -2403,13 +2385,11 @@ class LaCollaApp {
     let needleSvg = '';
     if (needle !== null) {
       const deg = -90 + (clamp(needle) / 100) * 180;
-      const tipY = cy - rIn - 11;
+      const tipY = cy - rIn - 24;
       needleSvg = `
         <g id="porro-needle-group" transform="rotate(${deg.toFixed(1)} ${cx} ${cy})">
-          <polygon points="${cx + 2},${cy + 2} ${cx - 3.5},${cy - 12} ${cx + 2},${tipY + 2} ${cx + 7.5},${cy - 12}" fill="rgba(22,18,26,0.18)"/>
-          <polygon points="${cx},${cy} ${cx - 5.2},${cy - 12} ${cx},${tipY} ${cx + 5.2},${cy - 12}" fill="#16121A" stroke="#16121A" stroke-width="1.2" stroke-linejoin="round"/>
-          <polygon points="${cx},${tipY} ${cx - 3.6},${tipY + 15} ${cx},${tipY + 11.5} ${cx + 3.6},${tipY + 15}" fill="#E03A2B"/>
-          <line x1="${cx}" y1="${cy - 16}" x2="${cx}" y2="${tipY + 18}" stroke="#FFFBF2" stroke-width="1.4" stroke-linecap="round" opacity="0.85"/>
+          <polygon points="${cx - 4.8},${cy} ${cx},${tipY} ${cx + 4.8},${cy}" fill="#16121A" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
+          <line x1="${cx}" y1="${cy - 14}" x2="${cx}" y2="${tipY + 13}" stroke="#FFFBF2" stroke-width="1.8" stroke-linecap="round"/>
         </g>
       `;
     }
@@ -2426,15 +2406,9 @@ class LaCollaApp {
               <stop offset="50%" stop-color="#FFFBF2"/>
               <stop offset="100%" stop-color="#FFE1DA"/>
             </linearGradient>
-            <linearGradient id="${gradRimId}" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#1957A6"/>
-              <stop offset="50%" stop-color="#F5B700"/>
-              <stop offset="100%" stop-color="#E03A2B"/>
-            </linearGradient>
           </defs>
 
           <path d="${ringPath}" transform="translate(3, 3.5)" fill="#16121A" opacity="0.16"/>
-          <path d="${arcStroke(0, 100, rOut + 6)}" fill="none" stroke="url(#${gradRimId})" stroke-width="3.6" stroke-linecap="round" opacity="0.9"/>
           <path d="${ringPath}" fill="url(#${gradBaseId})"/>
 
           <g clip-path="url(#${clipId})">
@@ -2443,14 +2417,13 @@ class LaCollaApp {
           </g>
 
           <path d="${ringPath}" fill="none" stroke="#16121A" stroke-width="3" stroke-linejoin="round"/>
-          <path d="M ${cx - 24} ${cy} A 24 24 0 0 1 ${cx + 24} ${cy} Z" fill="#F9F0DC" stroke="#16121A" stroke-width="2.2"/>
 
           ${targetOuterPip}
           <g id="porro-pins-layer">${pinSvg}</g>
           ${needleSvg}
 
-          <circle cx="${cx}" cy="${cy}" r="13" fill="#F5B700" stroke="#16121A" stroke-width="2.8"/>
-          <circle cx="${cx}" cy="${cy}" r="7.2" fill="#FFFBF2" stroke="#16121A" stroke-width="2"/>
+          <circle cx="${cx}" cy="${cy}" r="12.5" fill="#F5B700" stroke="#16121A" stroke-width="2.8"/>
+          <circle cx="${cx}" cy="${cy}" r="6.8" fill="#FFFBF2" stroke="#16121A" stroke-width="2"/>
           <circle cx="${cx}" cy="${cy}" r="2.8" fill="#E03A2B"/>
 
           <rect x="37" y="140" width="28" height="16" rx="8" fill="#DCEBFF" stroke="#16121A" stroke-width="1.6"/>

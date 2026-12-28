@@ -744,7 +744,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
           deltaHeat: 12,
           headline: pickHeadline('tio_win', rng),
           detail: {
-            ca: `La colla ha clavat ${r.completed} ordres caòtiques! +2 pisos al Castell!`
+            ca: `La colla ha clavat ${r.completed} ordres caòtiques! Prova superada!`
           },
           revealData: { completed: r.completed, targetScore: r.targetScore, pinyaDone: r.pinyaDone }
         });
@@ -784,7 +784,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
             deltaHeat: 15,
             headline: pickHeadline('tio_pinya_win', rng),
             detail: {
-              ca: 'La Pinya sincronitzada ha encès Barcelona! +2 pisos al Castell!'
+              ca: 'La Pinya sincronitzada ha encès Barcelona! Clavat!'
             },
             revealData: { completed: r.completed, targetScore: r.targetScore, pinyaDone: r.pinyaDone }
           });
@@ -878,7 +878,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
           deltaHeat: 14,
           headline: pickHeadline('bomba_win', rng),
           detail: {
-            ca: `Heu fet ${r.passCount} / ${r.targetPasses} passades sense que peti! +2 pisos al Castell!`
+            ca: `Heu fet ${r.passCount} / ${r.targetPasses} passades sense que peti! Prova superada!`
           },
           revealData: {
             passCount: r.passCount,
@@ -947,7 +947,7 @@ function checkCaganerResolve(state, rng = Math.random) {
       deltaHeat: 10,
       headline: pickHeadline('caganer_bullseye', rng),
       detail: {
-        ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (només ${diff} de marge!). +2 pisos!`
+        ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (només ${diff} de marge!). Clavat!`
       },
       revealData: { target: r.secretTarget, average: avg, diff, guesses: r.guesses }
     });
@@ -958,7 +958,7 @@ function checkCaganerResolve(state, rng = Math.random) {
       deltaHeat: 6,
       headline: pickHeadline('caganer_close', rng),
       detail: {
-        ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (a ${diff} punts). +1 pis!`
+        ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (a ${diff} punts). Molt a prop!`
       },
       revealData: { target: r.secretTarget, average: avg, diff, guesses: r.guesses }
     });
@@ -969,7 +969,7 @@ function checkCaganerResolve(state, rng = Math.random) {
       deltaHeat: 15,
       headline: pickHeadline('caganer_miss', rng),
       detail: {
-        ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (${diff} de diferència!). Perdeu 1 Barretina.`
+        ca: `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (${diff} de diferència!). Cap problema, a la propera cau!`
       },
       revealData: { target: r.secretTarget, average: avg, diff, guesses: r.guesses }
     });
@@ -1164,7 +1164,7 @@ function checkDitesResolve(state, rng = Math.random) {
       deltaHeat: 8,
       headline: pickHeadline('dites_win', rng),
       detail: {
-        ca: `Ple total! Tots ${correctIds.length} heu reconegut la resposta real: «${t(r.item.answer, state.lang)}». +2 pisos!`
+        ca: `Ple total! Tots ${correctIds.length} heu reconegut la resposta real: «${t(r.item.answer, state.lang)}». Clavat!`
       },
       revealData
     });
@@ -1175,7 +1175,7 @@ function checkDitesResolve(state, rng = Math.random) {
       deltaHeat: 12,
       headline: pickHeadline('dites_partial', rng),
       detail: {
-        ca: `${correctIds.length} de ${active.length} heu trobat la bona («${t(r.item.answer, state.lang)}»). +1 pis!`
+        ca: `${correctIds.length} de ${active.length} heu trobat la bona («${t(r.item.answer, state.lang)}»). Molt bé!`
       },
       revealData
     });
@@ -1186,7 +1186,7 @@ function checkDitesResolve(state, rng = Math.random) {
       deltaHeat: 16,
       headline: pickHeadline('dites_fail', rng),
       detail: {
-        ca: `Només ${correctIds.length} de ${active.length} han encertat la real: «${t(r.item.answer, state.lang)}». Perdeu 1 Barretina.`
+        ca: `Només ${correctIds.length} de ${active.length} han encertat la real: «${t(r.item.answer, state.lang)}». Cap problema, a la propera cau!`
       },
       revealData
     });
@@ -1208,7 +1208,7 @@ function resolveBombaBoom(state, rng = Math.random) {
     detail: {
       ca: survived
         ? `Ha petat a les mans de ${holderName}, però havíeu fet ${r.passCount} / ${r.targetPasses} passades!`
-        : `BUM a les mans de ${holderName}! Només ${r.passCount} / ${r.targetPasses} passades. Perdeu 1 Barretina.`
+        : `BUM a les mans de ${holderName}! Només ${r.passCount} / ${r.targetPasses} passades. Cap problema, a la propera cau!`
     },
     revealData: {
       passCount: r.passCount,
@@ -1255,7 +1255,7 @@ function checkQuiCollaResolve(state, rng = Math.random) {
     headline: pickHeadline(hasConsensus ? 'qui_colla_consensus' : 'qui_colla_split', rng),
     detail: {
       ca: hasConsensus
-        ? `Consens! ${topCount} de ${active.length} vots apunten a ${winnerNames}. +1 pis al Castell!`
+        ? `Consens! ${topCount} de ${active.length} vots apunten a ${winnerNames}. Prova superada!`
         : `Divisió total (${topCount} / ${active.length} vots màxims per ${winnerNames}). No arribeu al 50%.`
     },
     revealData: {
@@ -1341,8 +1341,8 @@ function checkPreuJustResolve(state, rng = Math.random) {
       headline: pickHeadline('preu_just_bullseye', rng),
       detail: {
         ca: errorPct === 0
-          ? `Xifra real: ${answer}${unit}. ${closestNames} l’ha clavat EXACTAMENT! +2 pisos!`
-          : `Xifra real: ${answer}${unit}. ${closestNames} s’ha quedat a només un ${errorPct}% del rang! +2 pisos!`
+          ? `Xifra real: ${answer}${unit}. ${closestNames} l’ha clavat EXACTAMENT! Punteria pura!`
+          : `Xifra real: ${answer}${unit}. ${closestNames} s’ha quedat a només un ${errorPct}% del rang! Clavat!`
       },
       revealData
     });
@@ -1353,7 +1353,7 @@ function checkPreuJustResolve(state, rng = Math.random) {
       deltaHeat: 8,
       headline: pickHeadline('preu_just_close', rng),
       detail: {
-        ca: `Xifra real: ${answer}${unit}. ${closestNames} ha clavat un marge del ${errorPct}%. +1 pis!`
+        ca: `Xifra real: ${answer}${unit}. ${closestNames} ha clavat un marge del ${errorPct}%. Molt a prop!`
       },
       revealData
     });
@@ -1364,7 +1364,7 @@ function checkPreuJustResolve(state, rng = Math.random) {
       deltaHeat: 16,
       headline: pickHeadline('preu_just_miss', rng),
       detail: {
-        ca: `Xifra real: ${answer}${unit}. El més proper (${closestNames}) s’ha desviat un ${errorPct}%. Perdeu 1 Barretina.`
+        ca: `Xifra real: ${answer}${unit}. El més proper (${closestNames}) s’ha desviat un ${errorPct}%. Cap problema, a la propera cau!`
       },
       revealData
     });

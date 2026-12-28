@@ -999,7 +999,7 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\b(?:v19|v22|v23|v24|v25|v26|v27)\b|\?v=(?:19|22|23|24|25|26|27)\b/.test(content)) {
+    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28)\b|\?v=(?:19|22|23|24|25|26|27|28)\b/.test(content)) {
       staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
@@ -1014,13 +1014,13 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v28'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v28\s*</.test(appJs), false, 'app.js must not render visible v28 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v29'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v29\s*</.test(appJs), false, 'app.js must not render visible v29 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v28 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v29 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
-  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v27 references in: ${staleVersionHits.join(', ')}`);
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v28 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });
 
@@ -1180,3 +1180,25 @@ test('v28: anonymous GoatCounter telemetry disables on localhost/file: and emits
   assert.equal(serialized.includes('SECRET_NAME'), false);
   assert.equal(serialized.includes('FOC-99'), false);
 });
+
+test('v29: Porró gauge SVG drops coreWedge/+1/+2/rainbow rim and game-engine detail.ca drops pisos/Barretina', () => {
+  for (const rel of ['public/js/app.js', 'public/js/tv-app.js']) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+    const start = src.indexOf('renderPorroGaugeSvg(');
+    assert.ok(start >= 0, `${rel} missing renderPorroGaugeSvg`);
+    const slice = src.slice(start, start + 4800);
+    assert.equal(slice.includes('coreWedge'), false, `${rel} should not render coreWedge`);
+    assert.equal(slice.includes('gradRimId'), false, `${rel} should not render rainbow outer rim`);
+    assert.equal(/>\+1</.test(slice), false, `${rel} should not render +1 wedge label`);
+    assert.equal(/>\+2</.test(slice), false, `${rel} should not render +2 wedge label`);
+    assert.equal(slice.includes('stroke-dasharray="4 3"'), true, `${rel} should render dashed center target line`);
+  }
+
+  const engine = fs.readFileSync(path.resolve(process.cwd(), 'public/js/game-engine.js'), 'utf8');
+  const detailBlocks = [...engine.matchAll(/detail:\s*\{[\s\S]*?\}/g)].map((m) => m[0]);
+  assert.ok(detailBlocks.length >= 10, 'Expected detail.ca result blocks in game-engine.js');
+  for (const blk of detailBlocks) {
+    assert.equal(/\bpisos?\b|\bBarretina\b|\bCastell\b/i.test(blk), false, `Leftover Castell/Barretina copy in: ${blk}`);
+  }
+});
+

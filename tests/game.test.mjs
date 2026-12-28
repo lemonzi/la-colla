@@ -45,6 +45,7 @@ import {
   encodeMqttSubscribe
 } from '../public/js/mqtt-relay.js';
 import {
+  isSoloTestMatch,
   isTelemetryEnabled,
   trackMatchEnd,
   trackMatchStart,
@@ -999,7 +1000,7 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28)\b|\?v=(?:19|22|23|24|25|26|27|28)\b/.test(content)) {
+    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28|v29)\b|\?v=(?:19|22|23|24|25|26|27|28|29)\b/.test(content)) {
       staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
@@ -1014,13 +1015,13 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v29'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v29\s*</.test(appJs), false, 'app.js must not render visible v29 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v30'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v30\s*</.test(appJs), false, 'app.js must not render visible v30 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v29 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v30 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
-  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v28 references in: ${staleVersionHits.join(', ')}`);
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v29 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });
 
@@ -1201,4 +1202,51 @@ test('v29: Porró gauge SVG drops coreWedge/+1/+2/rainbow rim and game-engine de
     assert.equal(/\bpisos?\b|\bBarretina\b|\bCastell\b/i.test(blk), false, `Leftover Castell/Barretina copy in: ${blk}`);
   }
 });
+
+test('v30: solo/bot test matches emit only event/solo/... paths and never pollute multiplayer metrics', () => {
+  const soloExplicit = createInitialState({ roomCode: 'S-1', playStyle: 'solo' });
+  addPlayer(soloExplicit, { id: 'p1', name: 'Laia' });
+  startGame(soloExplicit, { forceMode: 'caganer' });
+  assert.equal(isSoloTestMatch(soloExplicit), true);
+
+  // Even in a normal p2p/TV lobby, 1 human auto-filled with bots is a test match
+  const p2pSoloWithBots = createInitialState({ roomCode: 'P-1', playStyle: 'p2p' });
+  addPlayer(p2pSoloWithBots, { id: 'p1', name: 'Marc' });
+  startGame(p2pSoloWithBots, { forceMode: 'dites' });
+  assert.equal(isSoloTestMatch(p2pSoloWithBots), true);
+
+  // 2+ humans is a real multiplayer match
+  const multi = createInitialState({ roomCode: 'M-1', playStyle: 'p2p' });
+  addPlayer(multi, { id: 'p1', name: 'Laia' });
+  addPlayer(multi, { id: 'p2', name: 'Marc' });
+  startGame(multi, { forceMode: 'caganer' });
+  assert.equal(isSoloTestMatch(multi), false);
+
+  const calls = [];
+  const fakeGc = { count: (evt) => calls.push(evt) };
+  const prodLoc = { protocol: 'https:', hostname: 'lemonzi.github.io' };
+
+  trackMatchStart(
+    { hostType: 'tv', spice: 'raval', playerCount: 1, packs: ['girona', 'nadal'], isSolo: true },
+    { location: prodLoc, gc: fakeGc }
+  );
+  trackRoundStart('caganer', { isSolo: true }, { location: prodLoc, gc: fakeGc });
+  trackMatchEnd({ isSolo: true }, { location: prodLoc, gc: fakeGc });
+
+  const paths = calls.map((c) => c.path);
+  assert.deepEqual(paths, [
+    'event/solo/match-start',
+    'event/solo/host/tv',
+    'event/solo/spice/raval',
+    'event/solo/pack/girona',
+    'event/solo/pack/nadal',
+    'event/solo/mode/caganer',
+    'event/solo/match-end'
+  ]);
+  for (const p of paths) {
+    assert.equal(p.startsWith('event/solo/'), true, `Expected event/solo/ prefix, got: ${p}`);
+  }
+  assert.equal(paths.some((p) => p.includes('/players/')), false, 'Solo test matches must not emit event/players/*');
+});
+
 

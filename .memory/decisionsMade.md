@@ -103,3 +103,8 @@
   2. Remove remaining `pisos`/`Barretina`/`Castell` text from `detail.ca` round result messages in `game-engine.js` to match the simplified `v26` HUD (leaving internal state variables intact for test compatibility).
 - **Why**: Direct screenshot feedback showed the needle, `+2` text, and yellow `coreWedge` stripe clashing awkwardly on the dial, and leftover `pisos`/`Barretina` messages contradicted the removed meta-game HUD.
 
+## 2026-12-28 — `v30` Separate Solo/Bot Test Games in Telemetry (`event/solo/...`)
+- **Decision**: Add `isSoloTestMatch(state)` (`playStyle === 'solo'` OR `humans.length <= 1 && bots.length > 0`) and namespace every GoatCounter event from solo/bot games under `event/solo/...` (`match-start`, `host/*`, `spice/*`, `pack/*`, `mode/*`, `match-end`), omitting `event/players/*`. Count only human players for `event/players/*` on real matches.
+- **Why**: Previously, solo/bot test runs only changed the start event to `event/solo-start` while still logging `event/host/*`, `event/spice/*`, `event/players/*`, `event/pack/*`, `event/mode/*`, and `event/match-end` into the same buckets as real friend-group matches, and 1-human P2P/TV lobbies auto-filled with bots weren't separated at all.
+
+

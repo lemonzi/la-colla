@@ -21,7 +21,7 @@ import { CollaNetwork } from './p2p.js';
 import { buildRoomUrl, extractRoomId } from './sdp-codec.js';
 import { getSpriteSvg } from './sprites.js';
 import { FestaStage } from './stage-canvas.js';
-import { trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
+import { isSoloTestMatch, trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
 
 const MODE_NAMES_CA = {
   caganer: 'CAGANER',
@@ -125,7 +125,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v29 · Mode TV');
+    console.info('[LA COLLA] v30 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -425,21 +425,25 @@ class LaCollaTvApp {
             allowedModes: cmd.allowedModes || this.hostState.allowedModes,
             allowedPacks: requestedPacks.length > 0 ? requestedPacks : (this.hostState.allowedPacks || [...PACK_IDS])
           });
+          const solo = isSoloTestMatch(this.hostState);
+          const humanCount = this.hostState.players.filter((p) => !p.isBot).length;
           trackMatchStart({
             hostType: 'tv',
             spice: this.hostState.spice,
-            playerCount: this.hostState.players.length,
-            packs: this.hostState.allowedPacks
+            playerCount: humanCount || this.hostState.players.length,
+            packs: this.hostState.allowedPacks,
+            isSolo: solo
           });
-          if (this.hostState.round?.mode) trackRoundStart(this.hostState.round.mode);
+          if (this.hostState.round?.mode) trackRoundStart(this.hostState.round.mode, { isSolo: solo });
           this.syncJackboxViews();
         } else if (cmd.type === 'NEXT_ROUND') {
           sound.playTap();
           startNextRound(this.hostState);
+          const solo = isSoloTestMatch(this.hostState);
           if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
-            trackRoundStart(this.hostState.round.mode);
+            trackRoundStart(this.hostState.round.mode, { isSolo: solo });
           } else if (this.hostState.phase === 'game_over') {
-            trackMatchEnd();
+            trackMatchEnd({ isSolo: solo });
           }
           this.syncJackboxViews();
         }

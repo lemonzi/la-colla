@@ -38,34 +38,52 @@ export function trackEvent(path, title = '', deps = {}) {
   }
 }
 
+export function isSoloTestMatch(state) {
+  if (!state) return false;
+  if (state.playStyle === 'solo') return true;
+  const players = Array.isArray(state.players) ? state.players : [];
+  const humans = players.filter((p) => !p.isBot);
+  const bots = players.filter((p) => p.isBot);
+  return humans.length <= 1 && bots.length > 0;
+}
+
 export function trackMatchStart(
-  { hostType = 'phone', spice = 'correfoc', playerCount = 2, packs = [] } = {},
+  { hostType = 'phone', spice = 'correfoc', playerCount = 2, packs = [], isSolo = false } = {},
   deps = {}
 ) {
   const safeHost = slug(hostType) || 'phone';
   const safeSpice = slug(spice) || 'correfoc';
   const safePlayers = Math.max(1, Math.min(6, Number(playerCount) || 1));
+  const solo = Boolean(isSolo || safeHost === 'solo');
+  const prefix = solo ? 'event/solo' : 'event';
 
-  const mainEvent = safeHost === 'solo' ? 'event/solo-start' : 'event/match-start';
-  trackEvent(mainEvent, mainEvent, deps);
-  trackEvent(`event/host/${safeHost}`, `host:${safeHost}`, deps);
-  trackEvent(`event/spice/${safeSpice}`, `spice:${safeSpice}`, deps);
-  trackEvent(`event/players/${safePlayers}`, `players:${safePlayers}`, deps);
+  trackEvent(`${prefix}/match-start`, `${prefix}/match-start`, deps);
+  trackEvent(`${prefix}/host/${safeHost}`, `${solo ? 'solo-' : ''}host:${safeHost}`, deps);
+  trackEvent(`${prefix}/spice/${safeSpice}`, `${solo ? 'solo-' : ''}spice:${safeSpice}`, deps);
+  if (!solo) {
+    trackEvent(`event/players/${safePlayers}`, `players:${safePlayers}`, deps);
+  }
 
   if (Array.isArray(packs)) {
     const uniquePacks = [...new Set(packs.map(slug).filter(Boolean))];
     for (const p of uniquePacks) {
-      trackEvent(`event/pack/${p}`, `pack:${p}`, deps);
+      trackEvent(`${prefix}/pack/${p}`, `${solo ? 'solo-' : ''}pack:${p}`, deps);
     }
   }
 }
 
-export function trackRoundStart(mode, deps = {}) {
+export function trackRoundStart(mode, opts = {}, deps = opts) {
   const safeMode = slug(mode);
   if (!safeMode) return false;
-  return trackEvent(`event/mode/${safeMode}`, `mode:${safeMode}`, deps);
+  const isSolo = Boolean(opts?.isSolo);
+  const resolvedDeps = (deps && (deps.location || deps.gc)) ? deps : opts;
+  const prefix = isSolo ? 'event/solo' : 'event';
+  return trackEvent(`${prefix}/mode/${safeMode}`, `${isSolo ? 'solo-' : ''}mode:${safeMode}`, resolvedDeps);
 }
 
-export function trackMatchEnd(deps = {}) {
-  return trackEvent('event/match-end', 'match-end', deps);
+export function trackMatchEnd(opts = {}, deps = opts) {
+  const isSolo = Boolean(opts?.isSolo);
+  const resolvedDeps = (deps && (deps.location || deps.gc)) ? deps : opts;
+  const prefix = isSolo ? 'event/solo' : 'event';
+  return trackEvent(`${prefix}/match-end`, `${isSolo ? 'solo-' : ''}match-end`, resolvedDeps);
 }

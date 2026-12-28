@@ -73,6 +73,12 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
   - Removed leftover `+2 pisos al Castell!`, `+2 pisos!`, `+1 pis!`, and `Perdeu 1 Barretina.` strings from all `detail.ca` round result messages in `public/js/game-engine.js`, replacing them with clean Catalan outcomes (`Prova superada!`, `Clavat!`, `Punteria pura!`, `Molt a prop!`, `Molt bé!`, `Cap problema, a la propera cau!`).
   - Bumped cache-busting to **`v29`** (`sw.js`, `?v=29`, `console.info`, `p2p.js`), added a `v29` static/SVG regression test (`29/29` passing), rebuilt `dist/la-colla.html` (`665 KB`), audited Catalan copy, and verified visually on `390×844` mobile (clue & round-result Porró dial screenshots).
 
+- Shipped **`v30` — Separate Solo/Bot Test Telemetry (`event/solo/...`)**:
+  - Added `isSoloTestMatch(state)` in `public/js/telemetry.js` detecting both explicit `playStyle: 'solo'` AND normal phone/TV lobbies where 1 human starts a match auto-filled with bots (`humans.length <= 1 && bots.length > 0`).
+  - Routed all solo/bot test events cleanly to `event/solo/{match-start,host/*,spice/*,pack/*,mode/*,match-end}` (skipping `event/players/*`) so real multiplayer metrics (`event/...`) stay unpolluted. Also passed human-only `playerCount` for real matches.
+  - Bumped cache-busting to **`v30`** (`sw.js`, `?v=30`, `console.info`, `p2p.js`) and added `v30` unit test (`30/30` passing).
+
 ### Current State
-- Ready on `main` (`v29`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v29`, `29/29` unit tests passing, `665 KB` offline bundle, **356 total items** (**64 `nadal`**), live visual QA **PASS** (clean Porró dial on clue & round result views, zero `+1`/`+2` or `pisos`/`Barretina` copy, zero app JS errors).
+- Ready on `main` (`v30`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v30`, `30/30` unit tests passing, `666 KB` offline bundle, **356 total items** (**64 `nadal`**), live visual QA **PASS**.
+
 

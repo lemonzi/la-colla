@@ -30,7 +30,7 @@ import {
 } from './sdp-codec.js';
 import { getSpriteSvg } from './sprites.js';
 import { FestaStage } from './stage-canvas.js';
-import { trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
+import { isSoloTestMatch, trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
 
 const HOME_PRESETS = [
   {
@@ -348,7 +348,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v29');
+    console.info('[LA COLLA] v30');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -911,13 +911,16 @@ class LaCollaApp {
 
   recordGameStartTelemetry(hostType = 'phone') {
     if (!this.hostState) return;
+    const solo = isSoloTestMatch(this.hostState);
+    const humanCount = this.hostState.players.filter((p) => !p.isBot).length;
     trackMatchStart({
       hostType,
       spice: this.hostState.spice,
-      playerCount: this.hostState.players.length,
-      packs: this.hostState.allowedPacks
+      playerCount: humanCount || this.hostState.players.length,
+      packs: this.hostState.allowedPacks,
+      isSolo: solo
     });
-    if (this.hostState.round?.mode) trackRoundStart(this.hostState.round.mode);
+    if (this.hostState.round?.mode) trackRoundStart(this.hostState.round.mode, { isSolo: solo });
   }
 
   syncAllViews() {
@@ -1004,10 +1007,11 @@ class LaCollaApp {
         this.syncAllViews();
       } else if (cmd.type === 'NEXT_ROUND') {
         startNextRound(this.hostState);
+        const solo = isSoloTestMatch(this.hostState);
         if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
-          trackRoundStart(this.hostState.round.mode);
+          trackRoundStart(this.hostState.round.mode, { isSolo: solo });
         } else if (this.hostState.phase === 'game_over') {
-          trackMatchEnd();
+          trackMatchEnd({ isSolo: solo });
         }
         this.syncAllViews();
       }
@@ -1234,10 +1238,11 @@ class LaCollaApp {
             this.syncAllViews();
           } else if (msg.cmd.type === 'NEXT_ROUND') {
             startNextRound(this.hostState);
+            const solo = isSoloTestMatch(this.hostState);
             if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
-              trackRoundStart(this.hostState.round.mode);
+              trackRoundStart(this.hostState.round.mode, { isSolo: solo });
             } else if (this.hostState.phase === 'game_over') {
-              trackMatchEnd();
+              trackMatchEnd({ isSolo: solo });
             }
             this.syncAllViews();
           }

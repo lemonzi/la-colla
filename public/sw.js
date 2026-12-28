@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-colla-v20';
+const CACHE_NAME = 'la-colla-v21';
 const ASSETS = [
   './',
   './index.html',

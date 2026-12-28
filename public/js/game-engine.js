@@ -149,8 +149,15 @@ export function createInitialState({
   }
 
   if (playStyle === 'solo') {
+    const usedAvatars = new Set(players.map((p) => p.avatar));
+    const altAvatars = ['gegant', 'graller', 'drac', 'porro', 'calcot', 'iaia', 'enxaneta', 'diable'];
     for (const bot of BOT_ROSTER) {
-      players.push({ ...bot, isHost: false, connected: true, points: 0 });
+      let avatar = bot.avatar;
+      if (usedAvatars.has(avatar)) {
+        avatar = altAvatars.find((a) => !usedAvatars.has(a)) || avatar;
+      }
+      usedAvatars.add(avatar);
+      players.push({ ...bot, avatar, isHost: false, connected: true, points: 0 });
     }
   }
 
@@ -279,9 +286,16 @@ export function startGame(state, options = {}, rng = Math.random) {
 
   // Ensure at least 2 players (auto-add witty bots if host launches solo!)
   if (state.players.length < 2) {
+    const usedAvatars = new Set(state.players.map((p) => p.avatar));
+    const altAvatars = ['gegant', 'graller', 'drac', 'porro', 'calcot', 'iaia', 'enxaneta', 'diable'];
     for (const bot of BOT_ROSTER) {
       if (state.players.length >= 4) break;
-      state.players.push({ ...bot, isHost: false, connected: true, points: 0 });
+      let avatar = bot.avatar;
+      if (usedAvatars.has(avatar)) {
+        avatar = altAvatars.find((a) => !usedAvatars.has(a)) || avatar;
+      }
+      usedAvatars.add(avatar);
+      state.players.push({ ...bot, avatar, isHost: false, connected: true, points: 0 });
     }
   }
 
@@ -1245,7 +1259,9 @@ function checkPreuJustResolve(state, rng = Math.random) {
       deltaHeat: 10,
       headline: pickHeadline('preu_just_bullseye', rng),
       detail: {
-        ca: `Xifra real: ${answer}${unit}. ${closestNames} s’ha quedat a només un ${errorPct}% del rang! +2 pisos!`
+        ca: errorPct === 0
+          ? `Xifra real: ${answer}${unit}. ${closestNames} l’ha clavat EXACTAMENT! +2 pisos!`
+          : `Xifra real: ${answer}${unit}. ${closestNames} s’ha quedat a només un ${errorPct}% del rang! +2 pisos!`
       },
       revealData
     });
@@ -1410,13 +1426,19 @@ export function runBotStep(state, rng = Math.random) {
     if (r.subPhase === 'write') {
       const waitingBot = bots.find((b) => !r.submissions[b.id]);
       if (waitingBot) {
-        const usedTexts = new Set(Object.values(r.submissions));
+        const norm = (s) => String(s || '').trim().toLowerCase();
+        const usedTexts = new Set(Object.values(r.submissions).map(norm));
+        const fallbackDecoys = [
+          'Un costum antic que només recorden les iaies del barri',
+          'Expressió que es crida quan s’acaba el vermut massa d’hora',
+          'Excusa oficial per fer una migdiada llarga després de dinar',
+          'Objecte misteriós que sempre acaba perdut al fons del calaix'
+        ];
         const fakeList = (r.item.fakeHints || []).map((h) => t(h, state.lang)).filter(Boolean);
-        const fresh = fakeList.filter((txt) => !usedTexts.has(txt));
-        const pool = fresh.length > 0 ? fresh : fakeList;
-        const pick = pool.length > 0
-          ? pool[Math.floor(rng() * pool.length)]
-          : 'Un invent de sobretaula ben creïble';
+        const fresh = fakeList.filter((txt) => !usedTexts.has(norm(txt)));
+        const freshFallback = fallbackDecoys.filter((txt) => !usedTexts.has(norm(txt)));
+        const pool = fresh.length > 0 ? fresh : (freshFallback.length > 0 ? freshFallback : fallbackDecoys);
+        const pick = pool[Math.floor(rng() * pool.length)];
         applyPlayerAction(state, waitingBot.id, { type: 'DITES_SUBMIT', text: pick }, rng);
         return true;
       }

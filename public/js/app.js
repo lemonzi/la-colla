@@ -108,9 +108,15 @@ class LaCollaApp {
     this.spice = this.saved.spice || 'correfoc';
     this.selectedAvatar = this.saved.avatar || 'diable';
     this.playerName = this.saved.name || 'Jordi';
-    this.caganerRounds = 1;
-    this.selectedPacks = [...PACK_IDS];
-    this.selectedModes = [...DEFAULT_ALLOWED_MODES];
+    const savedPacks = Array.isArray(this.saved.allowedPacks)
+      ? this.saved.allowedPacks.filter((p) => PACK_IDS.includes(p))
+      : [];
+    const savedModes = Array.isArray(this.saved.allowedModes)
+      ? this.saved.allowedModes.filter((m) => MODE_ORDER.includes(m))
+      : [];
+    this.caganerRounds = Math.max(1, Math.min(4, Number(this.saved.caganerRounds) || 1));
+    this.selectedPacks = savedPacks.length > 0 ? savedPacks : [...PACK_IDS];
+    this.selectedModes = savedModes.length > 0 ? savedModes : [...DEFAULT_ALLOWED_MODES];
 
     this.screen = 'home'; // 'home' | 'lobby' | 'game'
     this.hostState = null;
@@ -162,6 +168,9 @@ class LaCollaApp {
 
     this.rulesDialog = document.getElementById('rules-dialog');
     this.rulesDialogBody = document.getElementById('rules-dialog-body');
+
+    this.settingsDialog = document.getElementById('settings-dialog');
+    this.settingsDialogBody = document.getElementById('settings-dialog-body');
 
     this.briefingDialog = document.getElementById('briefing-dialog');
     this.briefingDialogBody = document.getElementById('briefing-dialog-body');
@@ -358,8 +367,355 @@ class LaCollaApp {
     saveProfile({
       name: this.playerName,
       avatar: this.selectedAvatar,
-      spice: this.spice
+      spice: this.spice,
+      allowedPacks: this.selectedPacks,
+      allowedModes: this.selectedModes,
+      caganerRounds: this.caganerRounds
     });
+  }
+
+  getGeoSummaryText() {
+    const geoIds = ['barcelona', 'girona', 'banyoles', 'costa_brava'];
+    const labels = {
+      barcelona: 'Barcelona',
+      girona: 'Girona',
+      banyoles: 'Banyoles',
+      costa_brava: 'Costa Brava'
+    };
+    const active = geoIds.filter((id) => this.selectedPacks.includes(id));
+    if (active.length === 4) return 'Tot el territori';
+    if (active.length === 0) return 'Només temàtiques';
+    if (active.length === 1) return `Només ${labels[active[0]]}`;
+    if (active.length === 2) return `${labels[active[0]]} i ${labels[active[1]]}`;
+    return `${active.length} zones`;
+  }
+
+  getSpiceShortLabel() {
+    return t(SPICE_LEVELS.find((s) => s.id === this.spice)?.label, 'ca') || 'Correfoc';
+  }
+
+  syncSettingsLive() {
+    this.persistProfile();
+    const total = buildRoundQueue(this.selectedModes, this.caganerRounds).length;
+    const isHost = this.net.role === 'host';
+
+    // Actualitza el resum compacte a l'Inici
+    const homeInfo = this.root.querySelector('#home-config-info');
+    if (homeInfo) {
+      homeInfo.textContent = `${this.selectedModes.length}/${MODE_ORDER.length} proves · ${this.getGeoSummaryText()}`;
+    }
+
+    // Actualitza la targeta resum i el botó d'inici al Lobby
+    const startLbl = this.root.querySelector('#start-match-label');
+    if (startLbl) {
+      startLbl.textContent = `Encén el Correfoc! (${total} ${total === 1 ? 'ronda' : 'rondes'})`;
+    }
+    const pillsWrap = this.root.querySelector('#lobby-settings-pills');
+    if (pillsWrap) {
+      pillsWrap.innerHTML = `
+        <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves</span>
+        <span class="settings-summary-pill settings-summary-pill--geo">${escapeHtml(this.getGeoSummaryText())}</span>
+        <span class="settings-summary-pill">${this.selectedPacks.length}/7 baralles</span>
+        <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}</span>
+      `;
+    }
+
+    if (this.screen === 'lobby' && this.isRoomController()) {
+      if (!isHost) {
+        this.sendHostCommand({
+          type: 'SET_CONFIG',
+          allowedModes: this.selectedModes,
+          allowedPacks: this.selectedPacks,
+          caganerRounds: this.caganerRounds,
+          spice: this.spice
+        });
+      } else if (this.hostState) {
+        this.hostState.allowedModes = [...this.selectedModes];
+        this.hostState.allowedPacks = [...this.selectedPacks];
+        this.hostState.caganerRounds = this.caganerRounds;
+        this.hostState.spice = this.spice;
+        this.hostState.roundQueue = buildRoundQueue(this.selectedModes, this.caganerRounds);
+        this.hostState.totalRounds = this.hostState.roundQueue.length;
+        const tvView = buildTvView(this.hostState);
+        this.net.broadcastToTvs({ kind: 'TV_VIEW', view: tvView });
+        if (this.tvBc) try { this.tvBc.postMessage({ kind: 'TV_VIEW', view: tvView }); } catch {}
+        if (this.presentationConn?.state === 'connected') {
+          try { this.presentationConn.send(JSON.stringify({ kind: 'TV_VIEW', view: tvView })); } catch {}
+        }
+      }
+    }
+  }
+
+  openSettingsDialog() {
+    if (!this.settingsDialog || !this.settingsDialogBody) return;
+    const iconEl = document.getElementById('settings-banner-icon');
+    if (iconEl) iconEl.innerHTML = getSpriteSvg('spark', { size: 22 });
+
+    const GEO_IDS = ['barcelona', 'girona', 'banyoles', 'costa_brava'];
+    const THEME_IDS = ['sobretaula', 'festa', 'nadal'];
+    const geoPacks = PACKS.filter((p) => GEO_IDS.includes(p.id));
+    const themePacks = PACKS.filter((p) => THEME_IDS.includes(p.id));
+
+    const MODE_SHORT_DESC = {
+      caganer: 'Una pista i un dial del Porró per clavar el punt secret.',
+      coartada: 'Pistes diferents i 65 s per quadrar una sola excusa.',
+      tio: 'Ordres creuades a crits i botó PINYA! simultani.',
+      rauxa: 'Dilemes de colla per endevinar què faria qui és al Foc.',
+      dites: 'Inventa definicions falses per a dites i mots catalans.',
+      bomba: 'Repte ràpid: crida una paraula i passa la bomba!',
+      qui_colla: 'Vota qui de la colla encaixa en situacions ben nostres.',
+      preu_just: 'Estima xifres i preus locals de prop amb el dial.'
+    };
+
+    const renderPackCard = (p) => {
+      const on = this.selectedPacks.includes(p.id);
+      return `
+        <button type="button" class="settings-pack-card ${on ? 'is-on' : ''}" data-pack="${p.id}" data-cfg-pack="${p.id}" aria-pressed="${on ? 'true' : 'false'}">
+          ${getSpriteSvg(`pack_${p.id}`, { size: 18 })}
+          <span class="settings-pack-body">
+            <span class="settings-pack-name">${escapeHtml(t(p.label, 'ca'))}</span>
+            <span class="settings-pack-tag">${escapeHtml(t(p.tagline, 'ca'))}</span>
+          </span>
+          <span class="settings-check-mini" aria-hidden="true">✓</span>
+        </button>
+      `;
+    };
+
+    const sameSet = (a, b) => a.length === b.length && b.every((x) => a.includes(x));
+    const activeGeo = GEO_IDS.filter((id) => this.selectedPacks.includes(id));
+
+    this.settingsDialogBody.innerHTML = `
+      <section class="settings-section">
+        <div class="settings-sec-head">
+          <h2 class="settings-sec-title">Àmbit geogràfic</h2>
+          <span class="settings-sec-count" id="cfg-geo-count">${activeGeo.length}/4 zones</span>
+        </div>
+        <div class="preset-row" role="group" aria-label="Dreceres de territori">
+          <button type="button" class="preset-chip ${sameSet(activeGeo, GEO_IDS) ? 'is-on' : ''}" data-geo-preset="all">Tot</button>
+          <button type="button" class="preset-chip ${sameSet(activeGeo, ['girona', 'banyoles', 'costa_brava']) ? 'is-on' : ''}" data-geo-preset="girones">Girona · Banyoles · CB</button>
+          <button type="button" class="preset-chip ${sameSet(activeGeo, ['banyoles']) ? 'is-on' : ''}" data-geo-preset="banyoles">Banyoles</button>
+          <button type="button" class="preset-chip ${sameSet(activeGeo, ['barcelona']) ? 'is-on' : ''}" data-geo-preset="bcn">Només BCN</button>
+        </div>
+        <div class="settings-pack-grid">${geoPacks.map(renderPackCard).join('')}</div>
+      </section>
+
+      <section class="settings-section">
+        <div class="settings-sec-head">
+          <h2 class="settings-sec-title">Baralles temàtiques</h2>
+          <span class="settings-sec-count" id="cfg-theme-count">${THEME_IDS.filter((id) => this.selectedPacks.includes(id)).length}/3</span>
+        </div>
+        <div class="settings-pack-grid">${themePacks.map(renderPackCard).join('')}</div>
+      </section>
+
+      <section class="settings-section">
+        <div class="settings-sec-head">
+          <h2 class="settings-sec-title">Quins jocs volem?</h2>
+          <span class="settings-sec-count" id="cfg-modes-count">${this.selectedModes.length}/${MODE_ORDER.length}</span>
+        </div>
+        <div class="preset-row" role="group" aria-label="Dreceres de jocs">
+          <button type="button" class="preset-chip ${sameSet(this.selectedModes, MODE_ORDER) ? 'is-on' : ''}" data-mode-preset="all">Tots (8)</button>
+          <button type="button" class="preset-chip ${sameSet(this.selectedModes, ['dites', 'bomba', 'qui_colla', 'preu_just']) ? 'is-on' : ''}" data-mode-preset="new4">Els 4 nous</button>
+          <button type="button" class="preset-chip ${sameSet(this.selectedModes, ['caganer', 'coartada', 'tio', 'rauxa']) ? 'is-on' : ''}" data-mode-preset="classic">Clàssics (4)</button>
+          <button type="button" class="preset-chip ${sameSet(this.selectedModes, DEFAULT_ALLOWED_MODES) ? 'is-on' : ''}" data-mode-preset="default">Ràpida (5)</button>
+        </div>
+        <div class="settings-mode-list">
+          ${MODE_ORDER.map((id) => {
+            const on = this.selectedModes.includes(id);
+            return `
+              <button type="button" class="settings-mode-row ${on ? 'is-on' : ''}" data-cfg-mode="${id}" aria-pressed="${on ? 'true' : 'false'}">
+                <span class="settings-mode-left">
+                  <span class="settings-mode-ico">${getSpriteSvg(id, { size: 19 })}</span>
+                  <span class="settings-mode-text">
+                    <span class="settings-mode-name">${escapeHtml(t(MODE_META[id]?.title, 'ca') || id)}</span>
+                    <span class="settings-mode-desc">${escapeHtml(MODE_SHORT_DESC[id] || '')}</span>
+                  </span>
+                </span>
+                <span class="settings-check" aria-hidden="true">✓</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <div class="settings-sec-head">
+          <h2 class="settings-sec-title">Nivell de rauxa</h2>
+          <span class="field-hint" id="cfg-spice-tagline">${escapeHtml(t(SPICE_LEVELS.find((s) => s.id === this.spice)?.tagline, 'ca'))}</span>
+        </div>
+        <div class="spice-grid">
+          ${SPICE_LEVELS.map((sp) => `
+            <button type="button" class="spice-btn ${this.spice === sp.id ? 'selected' : ''}" data-cfg-spice="${sp.id}" aria-pressed="${this.spice === sp.id ? 'true' : 'false'}">${escapeHtml(t(sp.label, 'ca'))}</button>
+          `).join('')}
+        </div>
+      </section>
+
+      <section class="settings-section" id="cfg-caganer-section" ${this.selectedModes.includes('caganer') ? '' : 'hidden'}>
+        <div class="caganer-rounds-row">
+          <span class="field-label" style="margin:0;">Rondes d’El Caganer</span>
+          <div class="rounds-stepper" role="group" aria-label="Nombre de rondes d’El Caganer">
+            ${[1, 2, 3, 4].map((n) => `
+              <button type="button" class="round-num-btn ${this.caganerRounds === n ? 'selected' : ''}" data-cfg-cag-rounds="${n}" aria-pressed="${this.caganerRounds === n ? 'true' : 'false'}">${n}</button>
+            `).join('')}
+          </div>
+        </div>
+      </section>
+    `;
+
+    const refreshDialogBadges = () => {
+      const aGeo = GEO_IDS.filter((id) => this.selectedPacks.includes(id));
+      const aTheme = THEME_IDS.filter((id) => this.selectedPacks.includes(id));
+      const geoCnt = this.settingsDialogBody.querySelector('#cfg-geo-count');
+      if (geoCnt) geoCnt.textContent = `${aGeo.length}/4 zones`;
+      const thCnt = this.settingsDialogBody.querySelector('#cfg-theme-count');
+      if (thCnt) thCnt.textContent = `${aTheme.length}/3`;
+      const mdCnt = this.settingsDialogBody.querySelector('#cfg-modes-count');
+      if (mdCnt) mdCnt.textContent = `${this.selectedModes.length}/${MODE_ORDER.length}`;
+      const cagSec = this.settingsDialogBody.querySelector('#cfg-caganer-section');
+      if (cagSec) cagSec.hidden = !this.selectedModes.includes('caganer');
+
+      this.settingsDialogBody.querySelectorAll('[data-cfg-pack]').forEach((b) => {
+        const on = this.selectedPacks.includes(b.dataset.cfgPack);
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      this.settingsDialogBody.querySelectorAll('[data-cfg-mode]').forEach((b) => {
+        const on = this.selectedModes.includes(b.dataset.cfgMode);
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      const geoPresets = {
+        all: GEO_IDS,
+        girones: ['girona', 'banyoles', 'costa_brava'],
+        banyoles: ['banyoles'],
+        bcn: ['barcelona']
+      };
+      this.settingsDialogBody.querySelectorAll('[data-geo-preset]').forEach((b) => {
+        b.classList.toggle('is-on', sameSet(aGeo, geoPresets[b.dataset.geoPreset] || []));
+      });
+      const modePresets = {
+        all: MODE_ORDER,
+        new4: ['dites', 'bomba', 'qui_colla', 'preu_just'],
+        classic: ['caganer', 'coartada', 'tio', 'rauxa'],
+        default: DEFAULT_ALLOWED_MODES
+      };
+      this.settingsDialogBody.querySelectorAll('[data-mode-preset]').forEach((b) => {
+        b.classList.toggle('is-on', sameSet(this.selectedModes, modePresets[b.dataset.modePreset] || []));
+      });
+
+      const total = buildRoundQueue(this.selectedModes, this.caganerRounds).length;
+      const doneBtn = document.getElementById('settings-dialog-done');
+      if (doneBtn) doneBtn.textContent = `Fet! (${total} ${total === 1 ? 'ronda' : 'rondes'})`;
+    };
+
+    refreshDialogBadges();
+
+    this.settingsDialogBody.querySelectorAll('[data-cfg-pack]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.cfgPack;
+        const on = this.selectedPacks.includes(id);
+        if (on && this.selectedPacks.length <= 1) {
+          this.showToast('Deixa com a mínim 1 baralla activa!');
+          return;
+        }
+        sound.playTap();
+        this.selectedPacks = on
+          ? this.selectedPacks.filter((p) => p !== id)
+          : [...this.selectedPacks, id];
+        refreshDialogBadges();
+        this.syncSettingsLive();
+      });
+    });
+
+    this.settingsDialogBody.querySelectorAll('[data-geo-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playTap();
+        const key = btn.dataset.geoPreset;
+        const targetGeo = key === 'all'
+          ? GEO_IDS
+          : key === 'girones'
+            ? ['girona', 'banyoles', 'costa_brava']
+            : key === 'banyoles'
+              ? ['banyoles']
+              : ['barcelona'];
+        const keptThemes = this.selectedPacks.filter((p) => THEME_IDS.includes(p));
+        this.selectedPacks = [...targetGeo, ...keptThemes];
+        refreshDialogBadges();
+        this.syncSettingsLive();
+      });
+    });
+
+    this.settingsDialogBody.querySelectorAll('[data-cfg-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.cfgMode;
+        const on = this.selectedModes.includes(id);
+        if (on && this.selectedModes.length <= 1) {
+          this.showToast('Deixa com a mínim 1 joc actiu!');
+          return;
+        }
+        sound.playTap();
+        this.selectedModes = on
+          ? this.selectedModes.filter((m) => m !== id)
+          : [...this.selectedModes, id];
+        refreshDialogBadges();
+        this.syncSettingsLive();
+      });
+    });
+
+    this.settingsDialogBody.querySelectorAll('[data-mode-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playTap();
+        const key = btn.dataset.modePreset;
+        this.selectedModes = key === 'all'
+          ? [...MODE_ORDER]
+          : key === 'new4'
+            ? ['dites', 'bomba', 'qui_colla', 'preu_just']
+            : key === 'classic'
+              ? ['caganer', 'coartada', 'tio', 'rauxa']
+              : [...DEFAULT_ALLOWED_MODES];
+        refreshDialogBadges();
+        this.syncSettingsLive();
+      });
+    });
+
+    this.settingsDialogBody.querySelectorAll('[data-cfg-spice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playTap();
+        this.spice = btn.dataset.cfgSpice;
+        this.settingsDialogBody.querySelectorAll('[data-cfg-spice]').forEach((b) => {
+          const on = b.dataset.cfgSpice === this.spice;
+          b.classList.toggle('selected', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        const spObj = SPICE_LEVELS.find((s) => s.id === this.spice);
+        const tagEl = this.settingsDialogBody.querySelector('#cfg-spice-tagline');
+        if (tagEl && spObj) tagEl.textContent = t(spObj.tagline, 'ca');
+        // També sincronitza els botons de la pantalla d'Inici si estan muntats
+        this.root.querySelectorAll('[data-spice]').forEach((b) => {
+          const on = b.dataset.spice === this.spice;
+          b.classList.toggle('selected', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        const homeTag = this.root.querySelector('#spice-tagline');
+        if (homeTag && spObj) homeTag.textContent = t(spObj.tagline, 'ca');
+        this.syncSettingsLive();
+      });
+    });
+
+    this.settingsDialogBody.querySelectorAll('[data-cfg-cag-rounds]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playTap();
+        this.caganerRounds = Number(btn.dataset.cfgCagRounds) || 1;
+        this.settingsDialogBody.querySelectorAll('[data-cfg-cag-rounds]').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('selected', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        refreshDialogBadges();
+        this.syncSettingsLive();
+      });
+    });
+
+    if (!this.settingsDialog.open) this.settingsDialog.showModal();
   }
 
   updateSoundButton() {
@@ -1392,6 +1748,11 @@ class LaCollaApp {
           <div class="spice-grid">${spiceHtml}</div>
         </div>
 
+        <div class="home-config-row">
+          <span class="home-config-info" id="home-config-info">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${escapeHtml(this.getGeoSummaryText())}</span>
+          <button type="button" class="settings-open-btn" id="btn-home-settings" style="padding:5px 10px;font-size:0.74rem;">${getSpriteSvg('spark', { size: 13 })} Ajusta</button>
+        </div>
+
         <div class="btn-stack">
           <button type="button" class="btn btn-primary" id="btn-host-qr">
             ${getSpriteSvg('qr', { size: 19 })} Crear Sala
@@ -1409,7 +1770,7 @@ class LaCollaApp {
         ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
           <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
         ` : ''}
-        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v20</span>
+        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v21</span>
       </div>
     `;
 
@@ -1441,6 +1802,10 @@ class LaCollaApp {
       });
     });
 
+    this.root.querySelector('#btn-home-settings')?.addEventListener('click', () => {
+      sound.playTap();
+      this.openSettingsDialog();
+    });
     this.root.querySelector('#btn-host-qr').addEventListener('click', () => this.launchHostQr());
     this.root.querySelector('#btn-join-qr').addEventListener('click', () => this.launchJoinQr());
     this.root.querySelector('#btn-solo-play').addEventListener('click', () => this.launchSoloPlay());
@@ -1472,27 +1837,6 @@ class LaCollaApp {
         ${p.isBot ? '<span class="tag">BOT</span>' : ''}
       </div>
     `).join('');
-
-    const modeChips = MODE_ORDER.map((id) => {
-      const on = this.selectedModes.includes(id);
-      const label = MODE_SHORT_LABELS[id] || t(MODE_META[id]?.title, 'ca') || id;
-      return `
-        <button type="button" class="mode-pill ${on ? 'is-on' : ''}" data-mode-toggle="${id}" aria-pressed="${on ? 'true' : 'false'}">
-          <span class="mode-pill-left">${getSpriteSvg(id, { size: 18 })} <span>${escapeHtml(label)}</span></span>
-          <span class="mode-check" aria-hidden="true">✓</span>
-        </button>
-      `;
-    }).join('');
-
-    const packChips = PACKS.map((p) => {
-      const on = this.selectedPacks.includes(p.id);
-      return `
-        <button type="button" class="pack-chip ${on ? 'is-on' : ''}" data-pack="${p.id}" data-pack-toggle="${p.id}" aria-pressed="${on ? 'true' : 'false'}">
-          ${getSpriteSvg(`pack_${p.id}`, { size: 15 })}
-          <span>${escapeHtml(t(p.label, 'ca'))}</span>
-        </button>
-      `;
-    }).join('');
 
     const roomUrl = buildRoomUrl(v.roomCode);
 
@@ -1542,23 +1886,19 @@ class LaCollaApp {
               </button>
             ` : ''}
 
-            <div class="field-group">
-              <span class="field-label">Proves actives (${this.selectedModes.length}/8)</span>
-              <div class="mode-pills-grid" role="group" aria-label="Proves actives">${modeChips}</div>
-            </div>
-
-            <div class="field-group">
-              <span class="field-label">Baralles (territori i tema)</span>
-              <div class="pack-chip-grid" role="group" aria-label="Baralles de territori i tema">${packChips}</div>
-            </div>
-
-            <div class="caganer-rounds-row" id="caganer-rounds-row" ${this.selectedModes.includes('caganer') ? '' : 'hidden'}>
-              <span class="field-label" style="margin:0;">Rondes d’El Caganer</span>
-              <div class="rounds-stepper" role="group" aria-label="Nombre de rondes d'El Caganer">
-                ${[1, 2, 3, 4].map((n) => `
-                  <button type="button" class="round-num-btn ${this.caganerRounds === n ? 'selected' : ''}" data-cag-rounds="${n}" aria-pressed="${this.caganerRounds === n ? 'true' : 'false'}">${n}</button>
-                `).join('')}
+            <div class="settings-summary-card">
+              <div class="settings-summary-copy">
+                <span class="settings-summary-title">Configuració de la partida</span>
+                <div class="settings-summary-meta" id="lobby-settings-pills">
+                  <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves</span>
+                  <span class="settings-summary-pill settings-summary-pill--geo">${escapeHtml(this.getGeoSummaryText())}</span>
+                  <span class="settings-summary-pill">${this.selectedPacks.length}/7 baralles</span>
+                  <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}</span>
+                </div>
               </div>
+              <button type="button" class="settings-open-btn" id="btn-lobby-settings">
+                ${getSpriteSvg('spark', { size: 15 })} Ajusta
+              </button>
             </div>
 
             <button type="button" class="btn btn-primary btn-full" id="btn-start-match">
@@ -1624,97 +1964,9 @@ class LaCollaApp {
     }
 
     if (isController) {
-      const syncLobbyConfig = () => {
-        const total = buildRoundQueue(this.selectedModes, this.caganerRounds).length;
-        const lbl = this.root.querySelector('#start-match-label');
-        if (lbl) lbl.textContent = `Encén el Correfoc! (${total} ${total === 1 ? 'ronda' : 'rondes'})`;
-        const cagRow = this.root.querySelector('#caganer-rounds-row');
-        if (cagRow) cagRow.hidden = !this.selectedModes.includes('caganer');
-
-        this.root.querySelectorAll('.field-label').forEach((el) => {
-          if (el.textContent.startsWith('Proves actives')) {
-            el.textContent = `Proves actives (${this.selectedModes.length}/${MODE_ORDER.length})`;
-          }
-        });
-
-        if (!isHost) {
-          this.sendHostCommand({
-            type: 'SET_CONFIG',
-            allowedModes: this.selectedModes,
-            allowedPacks: this.selectedPacks,
-            caganerRounds: this.caganerRounds
-          });
-        } else if (this.hostState) {
-          this.hostState.allowedModes = [...this.selectedModes];
-          this.hostState.allowedPacks = [...this.selectedPacks];
-          this.hostState.caganerRounds = this.caganerRounds;
-          this.hostState.roundQueue = buildRoundQueue(this.selectedModes, this.caganerRounds);
-          this.hostState.totalRounds = this.hostState.roundQueue.length;
-          const tvView = buildTvView(this.hostState);
-          this.net.broadcastToTvs({ kind: 'TV_VIEW', view: tvView });
-          if (this.tvBc) try { this.tvBc.postMessage({ kind: 'TV_VIEW', view: tvView }); } catch {}
-          if (this.presentationConn?.state === 'connected') {
-            try { this.presentationConn.send(JSON.stringify({ kind: 'TV_VIEW', view: tvView })); } catch {}
-          }
-        }
-      };
-
-      this.root.querySelectorAll('[data-mode-toggle]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.modeToggle;
-          const active = this.selectedModes.includes(id);
-          if (active && this.selectedModes.length <= 1) {
-            this.showToast('Deixa com a mínim 1 prova activa!');
-            return;
-          }
-          sound.playTap();
-          if (active) {
-            this.selectedModes = this.selectedModes.filter((m) => m !== id);
-            btn.setAttribute('aria-pressed', 'false');
-            btn.classList.remove('is-on');
-          } else {
-            this.selectedModes = [...this.selectedModes, id];
-            btn.setAttribute('aria-pressed', 'true');
-            btn.classList.add('is-on');
-          }
-          syncLobbyConfig();
-        });
-      });
-
-      this.root.querySelectorAll('[data-pack-toggle]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.packToggle;
-          const active = this.selectedPacks.includes(id);
-          if (active && this.selectedPacks.length <= 1) {
-            this.showToast('Deixa com a mínim 1 baralla activa!');
-            return;
-          }
-          sound.playTap();
-          if (active) {
-            this.selectedPacks = this.selectedPacks.filter((p) => p !== id);
-            btn.setAttribute('aria-pressed', 'false');
-            btn.classList.remove('is-on');
-          } else {
-            this.selectedPacks = [...this.selectedPacks, id];
-            btn.setAttribute('aria-pressed', 'true');
-            btn.classList.add('is-on');
-          }
-          syncLobbyConfig();
-        });
-      });
-
-      const cagBtns = this.root.querySelectorAll('[data-cag-rounds]');
-      cagBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          sound.playTap();
-          this.caganerRounds = Number(btn.dataset.cagRounds) || 1;
-          cagBtns.forEach((b) => {
-            const on = b === btn;
-            b.classList.toggle('selected', on);
-            b.setAttribute('aria-pressed', on ? 'true' : 'false');
-          });
-          syncLobbyConfig();
-        });
+      this.root.querySelector('#btn-lobby-settings')?.addEventListener('click', () => {
+        sound.playTap();
+        this.openSettingsDialog();
       });
 
       this.root.querySelector('#btn-start-match')?.addEventListener('click', () => {
@@ -2728,7 +2980,7 @@ class LaCollaApp {
           <span class="dites-option-letter">${letters[idx] || idx + 1}</span>
           <span style="min-width:0;flex:1;">
             <span>${escapeHtml(opt.text)}</span>
-            ${isMine ? '<span class="tag" style="margin-left:6px;">LA TEVA</span>' : ''}
+            ${isMine ? '<span class="dites-own-pill">LA TEVA</span>' : ''}
           </span>
         </button>
       `;

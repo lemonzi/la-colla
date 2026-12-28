@@ -17,7 +17,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./styles.css?v=20">
+  <link rel="stylesheet" href="./styles.css?v=21">
 </head>
 <body>
   <div class="senyera-bar" aria-hidden="true"></div>
@@ -121,8 +121,30 @@
     <div class="dialog-inner" id="briefing-dialog-body"></div>
   </dialog>
 
+  <!-- Diàleg modal natiu: Configuració de la partida (territori, baralles i proves) -->
+  <dialog id="settings-dialog" class="rules-dialog settings-dialog" closedby="any" aria-labelledby="settings-dialog-title">
+    <div class="rules-dialog-shell">
+      <div class="rules-banner settings-banner">
+        <div class="card-banner-left">
+          <span class="card-medallion" id="settings-banner-icon"></span>
+          <div>
+            <h1 id="settings-dialog-title" class="rules-banner-title">Configura la partida</h1>
+            <div class="rules-banner-sub">Territori, baralles, proves i rauxa</div>
+          </div>
+        </div>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-pill icon-pill-sq" aria-label="Tancar">✕</button>
+        </form>
+      </div>
+      <div id="settings-dialog-body" class="rules-scroll"></div>
+      <form method="dialog" class="rules-footer">
+        <button type="submit" value="ok" class="btn btn-primary btn-full" id="settings-dialog-done">Fet!</button>
+      </form>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20"></script>
+  <script type="module" src="./js/app.js?v=21"></script>
 </body>
 </html>

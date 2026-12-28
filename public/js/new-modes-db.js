@@ -617,7 +617,7 @@ export const BOMBA_PROMPTS_DB = [
     spice: 'correfoc',
     pack: 'banyoles',
     category: { ca: 'Proves "oficials" que existeix el Monstre de Banyoles' },
-    examples: [{ ca: 'Una onada rara' }, { ca: 'Un tronc sospitós' }]
+    examples: [{ ca: 'Una onada estranya' }, { ca: 'Un tronc sospitós' }]
   },
   {
     id: 'bm11',

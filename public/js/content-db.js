@@ -374,7 +374,7 @@ export const CAGANER_SPECTRUMS_DB = [
     spice: 'vermut',
     pack: 'barcelona',
     left: { ca: 'Català de soca-rel certificat' },
-    right: { ca: 'Estranger acabat d’aterrar a El Prat' },
+    right: { ca: 'Estranger acabat d’aterrar al Prat' },
     hints: {
       ca: [
         'Dir "déu n’hi do" per qualsevol tragèdia',
@@ -1243,7 +1243,7 @@ export const COARTADA_CASES_DB = [
     spice: 'correfoc',
     pack: 'festa',
     headline: { ca: 'LA SARDANA DEL SEGLE: 14 HORES DE PUNTS I UNA ROTLLANA EN UNA ROTONDA!' },
-    brief: { ca: 'Heu tallat la carretera principal del poble a la matinada fent una rotllana gegant amb cons d’obra i un altaveu de boda.' },
+    brief: { ca: 'Heu tallat la carretera principal del poble a la matinada fent una rotllana gegant amb cons d’obra i un altaveu de casament.' },
     clues: [
       { ca: 'Digueu que intentàveu batre un rècord Guinness municipal.' },
       { ca: 'El GPS us va fer "donar una volta extra" a la rotonda.' },
@@ -1780,7 +1780,7 @@ export const RAUXA_DILEMMAS_DB = [
     id: 'rx1',
     spice: 'vermut',
     pack: 'barcelona',
-    prompt: { ca: 'Et cau un calçot socarrimat dins el gin-tònic del teu cap en una terrassa pija de l’Eixample. Què fas de veritat?' },
+    prompt: { ca: 'Et cau un calçot socarrimat dins el gin-tònic del teu cap en una terrassa selecta de l’Eixample. Què fas de veritat?' },
     options: [
       { ca: 'Pescar-lo amb els dits i menjar-te’l amb dignitat' },
       { ca: 'Dir que és "alta cuina fumada" i brindar' },
@@ -1807,7 +1807,7 @@ export const RAUXA_DILEMMAS_DB = [
     prompt: { ca: 'En ple Correfoc, una espurna et crema la jaqueta preferida davant del teu crush. Com reacciones?' },
     options: [
       { ca: 'Fer-te el dur mentre fas fum com un calçot' },
-      { ca: 'Treure’t la jaqueta en pla pel·lícula èpica' },
+      { ca: 'Treure’t la jaqueta com en una pel·lícula èpica' },
       { ca: 'Tirar-te la cervesa per sobre i dir que és un bateig' },
       { ca: 'Cridar en falset i amagar-te darrere un desconegut' }
     ]
@@ -1878,8 +1878,8 @@ export const RAUXA_DILEMMAS_DB = [
     pack: 'sobretaula',
     prompt: { ca: 'Envies per error un àudio de 2 minuts criticant el dinar familiar... al propi grup de la família! Què fas?' },
     options: [
-      { ca: 'Esborrar-lo en 0,3 segons i fingir que t’han hackejat' },
-      { ca: 'Enviar 15 stickers de gats perquè quedi enterrat' },
+      { ca: 'Esborrar-lo en 0,3 segons i fingir que t’han piratejat el compte' },
+      { ca: 'Enviar 15 adhesius de gats perquè quedi enterrat' },
       { ca: 'Trucar a la iaia plorant i comprar-li unes postres' },
       { ca: 'Sortir del grup i comprar un bitllet cap a Menorca' }
     ]
@@ -2188,7 +2188,7 @@ export const RAUXA_DILEMMAS_DB = [
     id: 'rx35',
     spice: 'vermut',
     pack: 'sobretaula',
-    prompt: { ca: 'S’apunta al sopar un conegut que no beu ni menja quasi res, però quan arriba el compte vol posar la seva propina exacta de 10 cèntims. Què fas?' },
+    prompt: { ca: 'S’apunta al sopar un conegut que no beu ni menja gairebé res, però quan arriba el compte vol posar la seva propina exacta de 10 cèntims. Què fas?' },
     options: [
       { ca: 'Donar-li un toc subtil rient: "deixa-ho que ja ho cobreixo"' },
       { ca: 'Fer-li la mirada catalana d’observació històrica' },
@@ -2205,7 +2205,7 @@ export const RAUXA_DILEMMAS_DB = [
       { ca: 'Zero contacte: miro cap a l’altre costat com un monjo' },
       { ca: 'Obrir només la primera pàgina "per veure si hi surto"' },
       { ca: 'Donar-li la volta perquè no em tempti més' },
-      { ca: 'Tancar-lo amb un post-it que posi "no he mirat, ho juro"' }
+      { ca: 'Tancar-lo amb una nota groga que digui "no he mirat, ho juro"' }
     ]
   },
   {
@@ -2224,7 +2224,7 @@ export const RAUXA_DILEMMAS_DB = [
     id: 'rx38',
     spice: 'correfoc',
     pack: 'girona',
-    prompt: { ca: 'Un grup d’escolars et grava mentre intentes fer el petó al Cul de la Lleona i quasi rellisques. Quina és la teva reacció?' },
+    prompt: { ca: 'Un grup d’escolars et grava mentre intentes fer el petó al Cul de la Lleona i gairebé rellisques. Quina és la teva reacció?' },
     options: [
       { ca: 'Acabar el petó amb salutació teatral com si fos un xou' },
       { ca: 'Marxar caminant ràpid mirant el mòbil molt seriós' },
@@ -2366,7 +2366,7 @@ export const ROUND_HEADLINES_DB = {
     'BON SENY! PROU A PROP!',
     'FREGANT LA DIANA! CASTELL AMUNT!',
     'NO ESTÀ GENS MALAMENT, COLLA!',
-    'QUASI CLAVAT! PASSA EL VERMUT!',
+    'GAIREBÉ CLAVAT! PASSA EL VERMUT!',
     'BEN ENFILAT! SEGUEIX EL RITME!'
   ],
   caganer_miss: [
@@ -2433,7 +2433,7 @@ export const ROUND_HEADLINES_DB = {
     'BONA LECTURA DEL PERSONATGE!',
     'LA MAJORIA HO HA VIST VENIR!',
     'PROU CLAR! LA COLLA US TÉ FITXATS!',
-    'QUASI UN PLE! MOLT BEN LLEGIT!'
+    'GAIREBÉ UN PLE! MOLT BEN LLEGIT!'
   ],
   rauxa_fail: [
     'DESCOBERTS! NO US CONEIXEU GENS!',

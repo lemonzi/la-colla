@@ -1,7 +1,8 @@
 import { renderQrToCanvas } from '../vendor/qr-lib.js';
 import { sound } from './audio.js';
-import { AVATARS, MODE_META, t } from './content.js';
+import { AVATARS, MODE_META, PACKS, PACK_IDS, t } from './content.js';
 import {
+  DEFAULT_ALLOWED_MODES,
   addPlayer,
   applyPlayerAction,
   buildPlayerView,
@@ -24,15 +25,44 @@ const MODE_NAMES_CA = {
   caganer: 'CAGANER',
   tio: 'TIÓ',
   coartada: 'COARTADA',
-  rauxa: 'RAUXA'
+  rauxa: 'RAUXA',
+  dites: 'DITES',
+  bomba: 'BOMBA',
+  qui_colla: 'QUI DE LA COLLA',
+  preu_just: 'PREU JUST'
 };
 
 const MODE_LABELS = [
   { id: 'caganer', icon: 'caganer', label: 'Caganer' },
-  { id: 'tio', icon: 'tio', label: 'Caga Tió' },
   { id: 'coartada', icon: 'coartada', label: 'Coartada' },
-  { id: 'rauxa', icon: 'rauxa', label: 'Rauxa' }
+  { id: 'tio', icon: 'tio', label: 'Caga Tió' },
+  { id: 'rauxa', icon: 'rauxa', label: 'Rauxa' },
+  { id: 'dites', icon: 'dites', label: 'Dites i Mots' },
+  { id: 'bomba', icon: 'bomba', label: 'Passa la Bomba' },
+  { id: 'qui_colla', icon: 'qui_colla', label: 'Qui de la Colla' },
+  { id: 'preu_just', icon: 'preu_just', label: 'El Preu Just' }
 ];
+
+const FUSE_LABELS_CA = {
+  calm: 'Metxa llarga',
+  warm: 'Espurnes!',
+  panic: 'A punt de petar!'
+};
+
+function formatNumCa(value, step = 1) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value ?? '');
+  const s = String(step ?? 1);
+  const decimals = s.includes('.') ? s.split('.')[1].length : 0;
+  try {
+    return num.toLocaleString('ca-ES', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: decimals
+    });
+  } catch {
+    return decimals > 0 ? num.toFixed(decimals) : String(Math.round(num));
+  }
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -249,6 +279,8 @@ class LaCollaTvApp {
         lang: 'ca',
         spice: 'correfoc',
         caganerRounds: 1,
+        allowedModes: [...DEFAULT_ALLOWED_MODES],
+        allowedPacks: [...PACK_IDS],
         playStyle: 'tv'
       });
       this.startHostLoops();
@@ -336,9 +368,16 @@ class LaCollaTvApp {
         const sender = this.hostState.players.find((p) => p.id === from);
         if (!sender?.isHost) return;
         const cmd = msg.cmd;
-        if (cmd.type === 'SET_MODES') {
+        if (cmd.type === 'SET_MODES' || cmd.type === 'SET_CONFIG') {
           if (Array.isArray(cmd.allowedModes) && cmd.allowedModes.length > 0) {
             this.hostState.allowedModes = cmd.allowedModes;
+          }
+          if (Array.isArray(cmd.allowedPacks) && cmd.allowedPacks.length > 0) {
+            const validPacks = cmd.allowedPacks.filter((id) => PACK_IDS.includes(id));
+            if (validPacks.length > 0) this.hostState.allowedPacks = validPacks;
+          }
+          if (cmd.spice) {
+            this.hostState.spice = cmd.spice;
           }
           if (cmd.caganerRounds !== undefined) {
             this.hostState.caganerRounds = Math.max(1, Math.min(4, Number(cmd.caganerRounds) || 1));
@@ -348,11 +387,15 @@ class LaCollaTvApp {
           this.syncJackboxViews();
         } else if (cmd.type === 'START_GAME') {
           sound.playGrallaFanfare();
+          const requestedPacks = Array.isArray(cmd.allowedPacks) && cmd.allowedPacks.length > 0
+            ? cmd.allowedPacks.filter((id) => PACK_IDS.includes(id))
+            : [];
           startGame(this.hostState, {
             spice: cmd.spice || this.hostState.spice,
             lang: 'ca',
             caganerRounds: cmd.caganerRounds ?? this.hostState.caganerRounds,
-            allowedModes: cmd.allowedModes || this.hostState.allowedModes
+            allowedModes: cmd.allowedModes || this.hostState.allowedModes,
+            allowedPacks: requestedPacks.length > 0 ? requestedPacks : (this.hostState.allowedPacks || [...PACK_IDS])
           });
           this.syncJackboxViews();
         } else if (cmd.type === 'NEXT_ROUND') {
@@ -616,7 +659,10 @@ class LaCollaTvApp {
     const roomUrl = buildRoomUrl(v.roomCode);
     const activeModes = Array.isArray(v.allowedModes) && v.allowedModes.length > 0
       ? v.allowedModes
-      : MODE_LABELS.map((m) => m.id);
+      : DEFAULT_ALLOWED_MODES;
+    const activePacks = Array.isArray(v.allowedPacks) && v.allowedPacks.length > 0
+      ? v.allowedPacks
+      : PACK_IDS;
 
     const playersHtml = v.players.length > 0
       ? v.players.map((p) => `
@@ -634,7 +680,12 @@ class LaCollaTvApp {
 
     const modesHtml = MODE_LABELS
       .filter((m) => activeModes.includes(m.id))
-      .map((m) => `<span class="tv-mode-badge">${getSpriteSvg(m.icon, { size: 20 })} ${m.label}</span>`)
+      .map((m) => `<span class="tv-mode-badge">${getSpriteSvg(m.icon, { size: 20 })} ${escapeHtml(m.label)}</span>`)
+      .join('');
+
+    const packsHtml = PACKS
+      .filter((p) => activePacks.includes(p.id))
+      .map((p) => `<span class="tv-pack-badge" data-pack="${escapeHtml(p.id)}">${getSpriteSvg(`pack_${p.id}`, { size: 16 })} ${escapeHtml(t(p.label, 'ca'))}</span>`)
       .join('');
 
     this.root.innerHTML = `
@@ -669,9 +720,15 @@ class LaCollaTvApp {
 
           <div class="tv-players-grid">${playersHtml}</div>
 
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            <span class="field-label">PROVES ACTIVES</span>
-            <div class="tv-modes-row">${modesHtml}</div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <span class="field-label">PROVES ACTIVES (${activeModes.length})</span>
+              <div class="tv-modes-row">${modesHtml}</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <span class="field-label">BARALLES ACTIVES (${activePacks.length}/${PACKS.length})</span>
+              <div class="tv-packs-row">${packsHtml}</div>
+            </div>
           </div>
         </section>
       </div>
@@ -701,6 +758,14 @@ class LaCollaTvApp {
         (r.predictedIds || []).forEach((pid) => readySet.add(pid));
       } else if (r.mode === 'tio' && r.pinyaEvent?.active) {
         Object.keys(r.pinyaEvent.holders || {}).forEach((pid) => readySet.add(pid));
+      } else if (r.mode === 'dites' && r.subPhase === 'write') {
+        (r.submittedIds || []).forEach((pid) => readySet.add(pid));
+      } else if (r.mode === 'dites' && r.subPhase === 'vote') {
+        (r.votedIds || []).forEach((pid) => readySet.add(pid));
+      } else if (r.mode === 'qui_colla' && r.subPhase === 'vote') {
+        (r.votedIds || []).forEach((pid) => readySet.add(pid));
+      } else if (r.mode === 'preu_just' && r.subPhase === 'guess') {
+        (r.lockedIds || []).forEach((pid) => readySet.add(pid));
       }
     }
 
@@ -748,7 +813,10 @@ class LaCollaTvApp {
     if (v.phase === 'round_result' && v.lastResult) {
       const res = v.lastResult;
       const deltaLabel = `${res.deltaTier >= 0 ? `+${res.deltaTier}` : res.deltaTier} ${Math.abs(res.deltaTier) === 1 ? 'PIS' : 'PISOS'}`;
+      const boardTint = ['dites', 'bomba', 'qui_colla', 'preu_just'].includes(res.mode) ? ` tv-board-${res.mode}` : '';
+      const playerById = (id) => v.players.find((p) => p.id === id);
       let extra = '';
+
       if (res.mode === 'caganer' && res.revealData) {
         extra = `
           ${this.renderPorroGaugeSvg({ target: res.revealData.target, needle: res.revealData.average, uid: 'tvres' })}
@@ -759,10 +827,120 @@ class LaCollaTvApp {
       } else if (res.mode === 'rauxa' && res.revealData) {
         const chosenOpt = res.revealData.dilemma.options[res.revealData.hotSeatChoice];
         extra = `<div class="tv-clue-banner">${escapeHtml(res.revealData.hotSeatName)}: «${escapeHtml(t(chosenOpt, 'ca'))}»</div>`;
+      } else if (res.mode === 'dites' && res.revealData) {
+        const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+        const rd = res.revealData;
+        const optsHtml = (rd.options || []).map((opt, idx) => {
+          const author = opt.isReal ? 'DEFINICIÓ REAL' : (playerById(opt.authorId)?.name || 'INVENTADA');
+          const voterNames = (opt.votes || []).map((vid) => playerById(vid)?.name || vid);
+          const votesTxt = voterNames.length > 0 ? `Vots: ${voterNames.join(', ')}` : 'Cap vot';
+          return `
+            <div class="tv-dites-option ${opt.isReal ? 'is-real' : ''}" style="align-items:flex-start;padding:10px 14px;">
+              <span class="opt-letter">${opt.isReal ? '✓' : (letters[idx] || '·')}</span>
+              <div style="min-width:0;display:flex;flex-direction:column;gap:3px;">
+                <span style="font-size:clamp(0.9rem,1.2vw,1.08rem);">${escapeHtml(opt.text)}</span>
+                <span style="font-family:var(--font-mono);font-size:0.74rem;color:var(--ink-soft);">
+                  ${escapeHtml(author)} · ${escapeHtml(votesTxt)}
+                </span>
+              </div>
+            </div>
+          `;
+        }).join('');
+        extra = `
+          <div class="tv-dites-card" style="padding:12px 18px;gap:4px;">
+            <span class="tv-dites-kind" style="background:var(--pine);font-size:0.72rem;padding:2px 10px;">
+              ${rd.item?.kind === 'dita' ? 'DITA REAL' : 'SIGNIFICAT REAL'}
+            </span>
+            <div style="font-family:var(--font-display);font-size:clamp(1.05rem,1.65vw,1.4rem);font-weight:800;color:var(--ink);">
+              ${escapeHtml(t(rd.item?.prompt, 'ca'))} → ${escapeHtml(t(rd.answer, 'ca'))}
+            </div>
+          </div>
+          <div class="tv-dites-options" style="gap:9px;">${optsHtml}</div>
+        `;
+      } else if (res.mode === 'bomba' && res.revealData) {
+        const rd = res.revealData;
+        const exploded = Boolean(rd.explodedOnId);
+        const holderPlayer = exploded ? playerById(rd.explodedOnId) : null;
+        const holderAvatar = AVATARS.find((a) => a.id === holderPlayer?.avatar) || AVATARS[0];
+        const examplesHtml = (rd.prompt?.examples || [])
+          .map((ex) => `<span class="tv-bomba-example">${escapeHtml(t(ex, 'ca'))}</span>`)
+          .join('');
+        extra = `
+          <div class="tv-bomba-holder ${exploded ? 'is-panic' : ''}">
+            <div class="tv-bomba-holder-left">
+              <div class="tv-hotseat-avatar">${getSpriteSvg(exploded ? holderAvatar.id : 'bomba', { size: 42 })}</div>
+              <div style="min-width:0;">
+                <div class="tv-kicker" style="color:${exploded ? 'var(--vermilion)' : 'var(--pine)'};">
+                  ${exploded ? `HA PETAT A ${escapeHtml((rd.explodedOnName || 'LA COLLA').toUpperCase())}!` : 'BOMBA DESACTIVADA!'}
+                </div>
+                <div style="font-family:var(--font-display);font-size:clamp(1.2rem,1.9vw,1.65rem);font-weight:800;color:var(--ink);">
+                  ${escapeHtml(t(rd.prompt?.category, 'ca'))}
+                </div>
+                <div class="tv-bomba-examples" style="justify-content:flex-start;margin-top:6px;">${examplesHtml}</div>
+              </div>
+            </div>
+            <div class="tv-bomba-counter">${rd.passCount} / ${rd.targetPasses}</div>
+          </div>
+        `;
+      } else if (res.mode === 'qui_colla' && res.revealData) {
+        const rd = res.revealData;
+        const winners = new Set(rd.winnerIds || []);
+        const total = Math.max(1, Number(rd.total) || v.players.length || 1);
+        const cardsHtml = v.players.map((p) => {
+          const count = Number(rd.tally?.[p.id] || 0);
+          const pct = Math.round((count / total) * 100);
+          const isWin = winners.has(p.id) && count > 0;
+          return `
+            <div class="tv-qui-card ${isWin ? 'is-winner' : ''}" style="padding:10px 14px;">
+              <div class="tv-qui-card-head">
+                <div class="tv-player-avatar" style="width:38px;height:38px;">${getSpriteSvg(p.avatar, { size: 24 })}</div>
+                <div style="min-width:0;flex:1;">
+                  <div class="tv-player-name" style="font-size:1.05rem;">${escapeHtml(p.name)}</div>
+                  <div class="tv-player-role">${count} ${count === 1 ? 'VOT' : 'VOTS'}${isWin ? ' · GUANYADOR' : ''}</div>
+                </div>
+              </div>
+              <div class="tv-qui-tally-bar"><div class="tv-qui-tally-fill" style="width:${pct}%;"></div></div>
+            </div>
+          `;
+        }).join('');
+        extra = `
+          <div class="tv-qui-prompt" style="padding:12px 18px;font-size:clamp(1.1rem,1.7vw,1.45rem);">${escapeHtml(t(rd.prompt, 'ca'))}</div>
+          <div class="tv-qui-grid">${cardsHtml}</div>
+        `;
+      } else if (res.mode === 'preu_just' && res.revealData) {
+        const rd = res.revealData;
+        const closestSet = new Set(rd.closestIds || []);
+        const step = rd.item?.step ?? 1;
+        const unit = rd.unit ? ` ${escapeHtml(rd.unit)}` : '';
+        const answerFmt = formatNumCa(rd.answer, step);
+        const cardsHtml = v.players.map((p) => {
+          const g = rd.guesses?.[p.id];
+          const valFmt = g ? formatNumCa(g.value, step) : '—';
+          const isClosest = closestSet.has(p.id);
+          return `
+            <div class="tv-preu-result-card ${isClosest ? 'is-closest' : ''}">
+              <div style="display:flex;align-items:center;gap:8px;">
+                ${getSpriteSvg(p.avatar, { size: 22 })}
+                <strong style="font-family:var(--font-display);font-size:1rem;">${escapeHtml(p.name)}</strong>
+              </div>
+              <div style="font-family:var(--font-mono);font-size:1.15rem;font-weight:700;">${escapeHtml(valFmt)}${unit}</div>
+              <span class="tv-player-role">${isClosest ? 'MÉS PROPER ✓' : `A ${formatNumCa(Math.abs((g?.value ?? rd.answer) - rd.answer), step)}${unit}`}</span>
+            </div>
+          `;
+        }).join('');
+        const noteTxt = rd.note ? t(rd.note, 'ca') : '';
+        extra = `
+          <div class="tv-preu-answer-box" style="padding:10px 20px;">
+            ${escapeHtml(answerFmt)}${unit}
+          </div>
+          ${noteTxt ? `<div class="tv-clue-banner" style="background:var(--card-warm);font-size:clamp(0.95rem,1.35vw,1.15rem);padding:10px 16px;">${escapeHtml(noteTxt)}</div>` : ''}
+          <div class="tv-preu-results">${cardsHtml}</div>
+        `;
       }
+
       return `
-        <section class="tv-board">
-          <div style="display:flex;flex-direction:column;gap:10px;">
+        <section class="tv-board${boardTint}">
+          <div style="display:flex;flex-direction:column;gap:8px;">
             <span class="result-badge ${res.success ? 'win' : 'fail'}" style="font-size:0.95rem;padding:6px 16px;">
               ${res.success ? 'CASTELL AMUNT!' : 'EL CASTELL TREMOLA!'} • ${deltaLabel}
             </span>
@@ -806,13 +984,16 @@ class LaCollaTvApp {
     const r = v.round;
     if (!r) return `<section class="tv-board"><h2 class="tv-title">Preparant ronda…</h2></section>`;
 
-    // ---- PRE-TIMER BRIEFING SCREEN FOR TIMED GAMES (Coartada & Caga Tió!) ----
+    // ---- PRE-TIMER BRIEFING SCREEN FOR TIMED GAMES (Coartada, Caga Tió & Passa la Bomba!) ----
     if (r.subPhase === 'briefing') {
       const meta = MODE_META[r.mode] || {};
       const steps = meta.briefingSteps || [];
+      const boardTint = ['dites', 'bomba', 'qui_colla', 'preu_just'].includes(r.mode) ? ` tv-board-${r.mode}` : '';
       const durationSec = r.mode === 'coartada'
         ? Math.round((r.prepDurationMs || 65000) / 1000)
-        : Math.round((r.blitzDurationMs || 42000) / 1000);
+        : (r.mode === 'tio'
+          ? Math.round((r.blitzDurationMs || 42000) / 1000)
+          : (meta.durationSec || 36));
       const stepsHtml = steps.map((s, idx) => `
         <li class="briefing-step" style="font-size:clamp(1rem,1.45vw,1.25rem);padding:12px 16px;">
           <span class="briefing-num">${idx + 1}</span>
@@ -820,7 +1001,7 @@ class LaCollaTvApp {
         </li>
       `).join('');
       return `
-        <section class="tv-board">
+        <section class="tv-board${boardTint}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div class="tv-kicker">${getSpriteSvg(meta.icon || r.mode, { size: 26 })} INSTRUCCIONS • ${escapeHtml(t(meta.title, 'ca')).toUpperCase()}</div>
             <span class="briefing-clock" style="font-size:1.3rem;padding:6px 14px;">${durationSec}s</span>
@@ -973,6 +1154,182 @@ class LaCollaTvApp {
           </div>
           <h2 class="tv-title">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
           <div class="tv-options-grid">${optsHtml}</div>
+        </section>
+      `;
+    }
+
+    // ---- MODE 5: DITES I MOTS (zero answer, isReal, authorId!) ----
+    if (r.mode === 'dites') {
+      const kindLabel = r.kind === 'dita' ? 'DITA POPULAR' : 'MOT CURIÓS';
+      const activeTotal = v.players.filter((p) => p.connected !== false).length || v.players.length;
+      if (r.subPhase === 'write') {
+        const submittedSet = new Set(r.submittedIds || []);
+        const statusGrid = v.players.map((p) => {
+          const done = submittedSet.has(p.id);
+          return `
+            <div class="tv-player-card ${done ? 'is-ready' : ''}">
+              <div class="tv-player-avatar">${getSpriteSvg(p.avatar, { size: 28 })}</div>
+              <div style="min-width:0;">
+                <div class="tv-player-name">${escapeHtml(p.name)}</div>
+                <div class="tv-player-role">${done ? 'ENVIADA ✓' : 'ESCRIVINT…'}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        return `
+          <section class="tv-board tv-board-dites">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+              <div class="tv-kicker">${getSpriteSvg('dites', { size: 24 })} DITES I MOTS</div>
+              <span class="tv-round-pill">${submittedSet.size}/${activeTotal} ENVIADES</span>
+            </div>
+            <div class="tv-dites-card">
+              <span class="tv-dites-kind">${kindLabel}</span>
+              <h2 class="tv-dites-prompt">${escapeHtml(t(r.prompt, 'ca'))}</h2>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <p class="tv-subtitle" style="text-align:center;color:var(--ink);">
+                Inventeu una definició o final creïble al mòbil per despistar la colla!
+              </p>
+              <div class="tv-players-grid">${statusGrid}</div>
+            </div>
+          </section>
+        `;
+      }
+
+      const votedCount = (r.votedIds || []).length;
+      const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+      const optsHtml = (r.options || []).map((opt, idx) => `
+        <div class="tv-dites-option">
+          <span class="opt-letter">${letters[idx] || '·'}</span>
+          <span>${escapeHtml(opt.text)}</span>
+        </div>
+      `).join('');
+      return `
+        <section class="tv-board tv-board-dites">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div class="tv-kicker">${getSpriteSvg('dites', { size: 24 })} TROBEU LA REAL!</div>
+            <span class="tv-round-pill">${votedCount}/${activeTotal} HAN VOTAT</span>
+          </div>
+          <div class="tv-dites-card" style="padding:14px 20px;">
+            <span class="tv-dites-kind">${kindLabel}</span>
+            <h2 class="tv-dites-prompt" style="font-size:clamp(1.35rem,2.3vw,2rem);">${escapeHtml(t(r.prompt, 'ca'))}</h2>
+          </div>
+          <div class="tv-dites-options">${optsHtml}</div>
+        </section>
+      `;
+    }
+
+    // ---- MODE 6: PASSA LA BOMBA! (zero endsAt / exact countdown!) ----
+    if (r.mode === 'bomba') {
+      const fuseState = ['calm', 'warm', 'panic'].includes(r.fuseState) ? r.fuseState : 'calm';
+      const fuseLabel = FUSE_LABELS_CA[fuseState] || 'Metxa encesa';
+      const fusePillBg = fuseState === 'panic'
+        ? 'var(--vermilion)'
+        : (fuseState === 'warm' ? 'var(--saffron)' : 'var(--pine)');
+      const fusePillFg = fuseState === 'warm' ? 'var(--ink)' : '#FFFFFF';
+      const holder = v.players.find((p) => p.id === r.holderId);
+      const holderAvatar = AVATARS.find((a) => a.id === holder?.avatar) || AVATARS[0];
+      const examplesHtml = (r.prompt?.examples || [])
+        .map((ex) => `<span class="tv-bomba-example">${escapeHtml(t(ex, 'ca'))}</span>`)
+        .join('');
+      return `
+        <section class="tv-board tv-board-bomba">
+          <div class="tv-bomba-arena">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                <div class="tv-kicker">${getSpriteSvg('bomba', { size: 26 })} PASSA LA BOMBA!</div>
+                <span class="tv-round-pill" style="background:${fusePillBg};color:${fusePillFg};">${escapeHtml(fuseLabel)}</span>
+              </div>
+              <div class="tv-bomba-fuse-track" role="status" aria-label="${escapeHtml(fuseLabel)}">
+                <div class="tv-bomba-fuse-fill tv-bomba-fuse-${fuseState}"></div>
+              </div>
+            </div>
+
+            <div class="tv-bomba-category">
+              <span class="field-label">CATEGORIA</span>
+              <h2>${escapeHtml(t(r.prompt?.category, 'ca'))}</h2>
+              ${examplesHtml ? `<div class="tv-bomba-examples">${examplesHtml}</div>` : ''}
+            </div>
+
+            <div class="tv-bomba-holder ${fuseState === 'panic' ? 'is-panic' : ''}">
+              <div class="tv-bomba-holder-left">
+                <div class="tv-hotseat-avatar" style="width:78px;height:78px;">${getSpriteSvg(holderAvatar.id, { size: 50 })}</div>
+                <div style="min-width:0;">
+                  <div class="field-label" style="color:var(--vermilion);">SOSTÉ LA BOMBA</div>
+                  <h2 class="tv-title" style="font-size:clamp(1.8rem,3.2vw,2.8rem);">${escapeHtml(holder?.name || 'La Colla')}</h2>
+                  <div class="tv-subtitle">Digues una resposta en veu alta i passa-la!</div>
+                </div>
+              </div>
+              <div class="tv-bomba-counter" aria-label="Passades fetes">${r.passCount ?? 0} / ${r.targetPasses ?? 0}</div>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    // ---- MODE 7: QUI DE LA COLLA…? (zero individual votes!) ----
+    if (r.mode === 'qui_colla') {
+      const votedSet = new Set(r.votedIds || []);
+      const activeTotal = v.players.filter((p) => p.connected !== false).length || v.players.length;
+      const cardsHtml = v.players.map((p) => {
+        const done = votedSet.has(p.id);
+        return `
+          <div class="tv-qui-card" style="${done ? 'background:#C7F2DA;border-color:var(--pine);' : ''}">
+            <div class="tv-qui-card-head">
+              <div class="tv-player-avatar">${getSpriteSvg(p.avatar, { size: 28 })}</div>
+              <div style="min-width:0;">
+                <div class="tv-player-name">${escapeHtml(p.name)}</div>
+                <div class="tv-player-role">${done ? 'HA VOTAT ✓' : 'PENSANT…'}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      return `
+        <section class="tv-board tv-board-qui_colla">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div class="tv-kicker">${getSpriteSvg('qui_colla', { size: 24 })} QUI DE LA COLLA…?</div>
+            <span class="tv-round-pill">${votedSet.size}/${activeTotal} HAN VOTAT</span>
+          </div>
+          <div class="tv-qui-prompt">${escapeHtml(t(r.prompt, 'ca'))}</div>
+          <div class="tv-qui-grid">${cardsHtml}</div>
+        </section>
+      `;
+    }
+
+    // ---- MODE 8: EL PREU JUST (zero answer, note, or player guesses!) ----
+    if (r.mode === 'preu_just') {
+      const lockedSet = new Set(r.lockedIds || []);
+      const activeTotal = v.players.filter((p) => p.connected !== false).length || v.players.length;
+      const item = r.item || {};
+      const unitTxt = item.unit ? ` ${escapeHtml(item.unit)}` : '';
+      const minFmt = formatNumCa(item.min, item.step);
+      const maxFmt = formatNumCa(item.max, item.step);
+      const cardsHtml = v.players.map((p) => {
+        const done = lockedSet.has(p.id);
+        return `
+          <div class="tv-qui-card" style="${done ? 'background:#C7F2DA;border-color:var(--pine);' : ''}">
+            <div class="tv-qui-card-head">
+              <div class="tv-player-avatar">${getSpriteSvg(p.avatar, { size: 28 })}</div>
+              <div style="min-width:0;">
+                <div class="tv-player-name">${escapeHtml(p.name)}</div>
+                <div class="tv-player-role">${done ? 'BLOQUEJAT ✓' : 'AJUSTANT…'}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      return `
+        <section class="tv-board tv-board-preu_just">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div class="tv-kicker">${getSpriteSvg('preu_just', { size: 24 })} EL PREU JUST</div>
+            <span class="tv-round-pill">${lockedSet.size}/${activeTotal} BLOQUEJATS</span>
+          </div>
+          <div class="tv-preu-card">
+            <h2 class="tv-preu-question">${escapeHtml(t(item.question, 'ca'))}</h2>
+            <span class="tv-preu-range">${escapeHtml(minFmt)} – ${escapeHtml(maxFmt)}${unitTxt}</span>
+          </div>
+          <div class="tv-qui-grid">${cardsHtml}</div>
         </section>
       `;
     }

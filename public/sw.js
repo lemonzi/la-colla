@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-colla-v19';
+const CACHE_NAME = 'la-colla-v20';
 const ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,7 @@ const ASSETS = [
   './js/content.js',
   './js/game-engine.js',
   './js/mqtt-relay.js',
+  './js/new-modes-db.js',
   './js/p2p.js',
   './js/qr-scanner.js',
   './js/sdp-codec.js',

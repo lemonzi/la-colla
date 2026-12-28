@@ -533,6 +533,419 @@ body.tv-body {
   margin-top: 4px;
 }
 
+/* Active Baralles (Packs) badge strip in TV Lobby */
+.tv-packs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.tv-pack-badge {
+  background: var(--card);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-sm);
+  border-radius: 999px;
+  padding: 5px 12px 5px 9px;
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.tv-pack-badge[data-pack="barcelona"] { background: #FFE8E5; }
+.tv-pack-badge[data-pack="girona"] { background: #FFF0B8; }
+.tv-pack-badge[data-pack="banyoles"] { background: #DCEBFF; }
+.tv-pack-badge[data-pack="costa_brava"] { background: #E4F7EE; }
+.tv-pack-badge[data-pack="sobretaula"] { background: #F5E1EE; }
+.tv-pack-badge[data-pack="festa"] { background: #FFF0B8; }
+.tv-pack-badge[data-pack="nadal"] { background: #E4F7EE; }
+
+/* TV Mode Banner Tints */
+.tv-board-dites {
+  background: #F4F8FF;
+  border-top: 10px solid var(--cobalt);
+}
+
+.tv-board-bomba {
+  background: #FFF6EE;
+  border-top: 10px solid var(--vermilion);
+}
+
+.tv-board-qui_colla {
+  background: #FFF9E6;
+  border-top: 10px solid var(--saffron);
+}
+
+.tv-board-preu_just {
+  background: #F2FAF6;
+  border-top: 10px solid var(--pine);
+}
+
+/* ==========================================================================
+   TV 16:9 — DITES I MOTS
+   ========================================================================== */
+
+.tv-dites-card {
+  background: #FFFDF6;
+  border: 3px solid var(--ink);
+  border-left: 10px solid var(--cobalt);
+  box-shadow: var(--shadow-md);
+  border-radius: 20px;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tv-dites-kind {
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--cobalt);
+  color: #FFFFFF;
+  border: 2px solid var(--ink);
+}
+
+.tv-dites-prompt {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.6rem, 2.8vw, 2.45rem);
+  font-weight: 900;
+  line-height: 1.18;
+  color: var(--ink);
+}
+
+.tv-dites-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tv-dites-option {
+  background: #FFFFFF;
+  border: 2.5px solid var(--ink);
+  box-shadow: var(--shadow-sm);
+  border-radius: 16px;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(0.95rem, 1.35vw, 1.18rem);
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.28;
+}
+
+.tv-dites-option.is-real {
+  background: #C7F2DA;
+  border-color: var(--pine);
+}
+
+.tv-dites-option .opt-letter {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--cobalt);
+  color: #FFFFFF;
+  border: 2px solid var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.tv-dites-option.is-real .opt-letter {
+  background: var(--pine);
+}
+
+/* ==========================================================================
+   TV 16:9 — LA BOMBA
+   ========================================================================== */
+
+.tv-bomba-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  justify-content: space-between;
+}
+
+.tv-bomba-fuse-track {
+  width: 100%;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 3px solid var(--ink);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.tv-bomba-fuse-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  border-radius: 999px;
+  transition: transform 0.35s ease, background-color 0.35s ease;
+}
+
+.tv-bomba-fuse-calm {
+  background: var(--pine);
+}
+
+.tv-bomba-fuse-warm {
+  background: var(--saffron);
+}
+
+.tv-bomba-fuse-panic {
+  background: var(--vermilion);
+}
+
+.tv-bomba-fuse-track .tv-bomba-fuse-calm { transform: scaleX(1); }
+.tv-bomba-fuse-track .tv-bomba-fuse-warm { transform: scaleX(0.6); }
+.tv-bomba-fuse-track .tv-bomba-fuse-panic { transform: scaleX(0.28); }
+
+.tv-bomba-category {
+  background: var(--card);
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow-md);
+  border-radius: 20px;
+  padding: 18px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tv-bomba-category h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 2.9vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.12;
+  color: var(--ink);
+}
+
+.tv-bomba-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.tv-bomba-example {
+  font-size: clamp(0.95rem, 1.3vw, 1.15rem);
+  font-weight: 700;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--card-warm);
+  border: 2px solid var(--ink);
+  color: var(--ink-soft);
+}
+
+.tv-bomba-holder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: var(--saffron-soft);
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow-md);
+  border-radius: 22px;
+  padding: 16px 22px;
+}
+
+.tv-bomba-holder.is-panic {
+  background: #FFE5E2;
+  border-color: var(--vermilion);
+}
+
+.tv-bomba-holder-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tv-bomba-counter {
+  font-family: var(--font-mono);
+  font-size: clamp(1.4rem, 2.4vw, 2.1rem);
+  font-weight: 700;
+  padding: 8px 18px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--saffron);
+  border: 2.5px solid var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tv-bomba-holder.is-panic .tv-hotseat-avatar {
+    animation: tv-bomba-breathe 0.95s ease-in-out infinite;
+  }
+}
+
+@keyframes tv-bomba-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+/* ==========================================================================
+   TV 16:9 — QUI DE LA COLLA
+   ========================================================================== */
+
+.tv-qui-prompt {
+  background: var(--saffron-soft);
+  border: 3px solid var(--ink);
+  border-left: 10px solid var(--cobalt);
+  box-shadow: var(--shadow-md);
+  border-radius: 20px;
+  padding: 20px 26px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.7vw, 2.35rem);
+  font-weight: 800;
+  line-height: 1.18;
+  color: var(--ink);
+}
+
+.tv-qui-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.tv-qui-card {
+  background: var(--card-warm);
+  border: 2.5px solid var(--ink);
+  box-shadow: var(--shadow-sm);
+  border-radius: 18px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tv-qui-card.is-winner {
+  background: var(--saffron);
+  border-width: 3px;
+  box-shadow: var(--shadow-md);
+}
+
+.tv-qui-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tv-qui-tally-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  overflow: hidden;
+}
+
+.tv-qui-tally-fill {
+  height: 100%;
+  background: var(--cobalt);
+  border-radius: 999px;
+}
+
+.tv-qui-card.is-winner .tv-qui-tally-fill {
+  background: var(--vermilion);
+}
+
+/* ==========================================================================
+   TV 16:9 — EL PREU JUST
+   ========================================================================== */
+
+.tv-preu-card {
+  background: #FFFDF6;
+  border: 3px solid var(--ink);
+  border-left: 10px solid var(--pine);
+  box-shadow: var(--shadow-md);
+  border-radius: 20px;
+  padding: 20px 26px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tv-preu-question {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.6vw, 2.3rem);
+  font-weight: 800;
+  line-height: 1.18;
+  color: var(--ink);
+}
+
+.tv-preu-range {
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: clamp(1rem, 1.5vw, 1.3rem);
+  font-weight: 700;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: var(--pine);
+  color: #FFFFFF;
+  border: 2.5px solid var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-preu-answer-box {
+  background: var(--ink);
+  color: var(--saffron);
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow-md);
+  border-radius: 18px;
+  padding: 14px 24px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: clamp(1.8rem, 3.4vw, 2.9rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-preu-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.tv-preu-result-card {
+  background: var(--card-warm);
+  border: 2.5px solid var(--ink);
+  box-shadow: var(--shadow-sm);
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-preu-result-card.is-closest {
+  background: #C7F2DA;
+  border-color: var(--pine);
+}
+
 /* Responsive fallback for narrower windows or vertical tablets */
 @media (max-width: 900px) {
   body.tv-body {
@@ -546,7 +959,8 @@ body.tv-body {
   .tv-stage-panel {
     min-height: 240px;
   }
-  .tv-options-grid {
+  .tv-options-grid,
+  .tv-dites-options {
     grid-template-columns: 1fr;
   }
 }

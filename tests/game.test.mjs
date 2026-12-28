@@ -1,14 +1,27 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
+  BOMBA_PROMPTS_DB,
   CAGANER_SPECTRUMS,
   COARTADA_CASES,
+  DITES_DB,
+  MODE_META,
+  PACKS,
+  PACK_IDS,
+  PREU_JUST_DB,
+  QUI_COLLA_DB,
   RAUXA_DILEMMAS,
   ROUND_HEADLINES,
-  TIO_CONTROLS
+  TIO_CONTROLS,
+  filterByPacks
 } from '../public/js/content.js';
 import {
+  BOMBA_DURATION_MS,
   COARTADA_PREP_MS,
+  DEFAULT_ALLOWED_MODES,
+  MODE_ORDER,
   TIO_BLITZ_MS,
   addPlayer,
   applyPlayerAction,
@@ -18,6 +31,7 @@ import {
   createInitialState,
   removeOrMarkOffline,
   replacePlayerId,
+  runBotStep,
   startGame,
   startNextRound,
   tickHostTimers
@@ -455,4 +469,533 @@ test('MQTT 3.1.1 packet encoder & streaming parser handle large fragmented Catal
   assert.deepEqual(JSON.parse(decoded[0].payload), JSON.parse(bigPayload));
   assert.equal(decoded[1].topic, 'lacolla/v1/porro42-a7k2/tv');
   assert.deepEqual(JSON.parse(decoded[1].payload), { ok: true });
+});
+
+const EXPECTED_PACK_IDS = ['barcelona', 'girona', 'banyoles', 'costa_brava', 'sobretaula', 'festa', 'nadal'];
+const VALID_SPICES = new Set(['vermut', 'correfoc', 'raval']);
+
+function countByPack(items) {
+  const counts = Object.fromEntries(EXPECTED_PACK_IDS.map((p) => [p, 0]));
+  for (const item of items) {
+    if (item.pack in counts) counts[item.pack] += 1;
+  }
+  return counts;
+}
+
+function assertUniqueIds(list, label) {
+  const ids = new Set();
+  for (const item of list) {
+    assert.ok(typeof item.id === 'string' && item.id.length > 0, `${label}: missing id`);
+    assert.equal(ids.has(item.id), false, `${label}: duplicate id ${item.id}`);
+    ids.add(item.id);
+  }
+}
+
+test('PACKS, MODE_ORDER, DEFAULT_ALLOWED_MODES and MODE_META expose the full 8-mode / 7-pack contract', () => {
+  assert.deepEqual(PACK_IDS, EXPECTED_PACK_IDS);
+  assert.equal(PACKS.length, 7);
+  for (const p of PACKS) {
+    assert.ok(p.label?.ca && p.tagline?.ca, `Missing ca label/tagline on pack ${p.id}`);
+  }
+
+  assert.deepEqual(MODE_ORDER, [
+    'caganer',
+    'coartada',
+    'tio',
+    'rauxa',
+    'dites',
+    'bomba',
+    'qui_colla',
+    'preu_just'
+  ]);
+  assert.deepEqual(DEFAULT_ALLOWED_MODES, ['caganer', 'dites', 'bomba', 'qui_colla', 'preu_just']);
+
+  for (const modeId of MODE_ORDER) {
+    const meta = MODE_META[modeId];
+    assert.ok(meta, `Missing MODE_META for ${modeId}`);
+    assert.equal(meta.icon, modeId, `MODE_META.${modeId}.icon must equal mode id`);
+    assert.ok(meta.title?.ca && meta.subtitle?.ca, `Missing ca title/subtitle on MODE_META.${modeId}`);
+  }
+  assert.ok(Array.isArray(MODE_META.bomba.briefingSteps) && MODE_META.bomba.briefingSteps.length >= 2);
+  assert.ok(typeof MODE_META.bomba.durationSec === 'number' && MODE_META.bomba.durationSec > 0);
+});
+
+test('Strict content-db.js pack & spice schema validation covers all 7 packs', () => {
+  const datasets = [
+    ['CAGANER_SPECTRUMS', CAGANER_SPECTRUMS],
+    ['COARTADA_CASES', COARTADA_CASES],
+    ['TIO_CONTROLS', TIO_CONTROLS],
+    ['RAUXA_DILEMMAS', RAUXA_DILEMMAS]
+  ];
+
+  for (const [label, list] of datasets) {
+    assertUniqueIds(list, label);
+    for (const item of list) {
+      assert.ok(PACK_IDS.includes(item.pack), `${label}: invalid pack "${item.pack}" on ${item.id}`);
+      if (label !== 'TIO_CONTROLS') {
+        assert.ok(VALID_SPICES.has(item.spice), `${label}: invalid spice "${item.spice}" on ${item.id}`);
+      }
+    }
+    const counts = countByPack(list);
+    for (const packId of EXPECTED_PACK_IDS) {
+      assert.ok(counts[packId] >= 1, `${label}: expected >= 1 item in pack "${packId}", got ${counts[packId]}`);
+    }
+  }
+
+  // Ensure Girona, Banyoles, and Costa Brava have real coverage (not token singletons)
+  const coreCombined = [...CAGANER_SPECTRUMS, ...COARTADA_CASES, ...TIO_CONTROLS, ...RAUXA_DILEMMAS];
+  const combinedCounts = countByPack(coreCombined);
+  for (const packId of EXPECTED_PACK_IDS) {
+    assert.ok(
+      combinedCounts[packId] >= 10,
+      `content-db combined: expected >= 10 items in "${packId}", got ${combinedCounts[packId]}`
+    );
+  }
+
+  const requiredNewHeadlineKeys = [
+    'dites_win',
+    'dites_tricked',
+    'dites_fail',
+    'bomba_win',
+    'bomba_boom',
+    'qui_colla_consensus',
+    'qui_colla_split',
+    'preu_just_bullseye',
+    'preu_just_close',
+    'preu_just_miss'
+  ];
+  for (const key of requiredNewHeadlineKeys) {
+    assert.ok(Array.isArray(ROUND_HEADLINES[key]) && ROUND_HEADLINES[key].length >= 4, `Missing headlines for ${key}`);
+  }
+});
+
+test('Strict new-modes-db.js schema validation (DITES, BOMBA, QUI_COLLA, PREU_JUST)', () => {
+  // DITES_DB >= 32, 3 fakeHints
+  assert.ok(DITES_DB.length >= 32, `Expected DITES_DB >= 32, got ${DITES_DB.length}`);
+  assertUniqueIds(DITES_DB, 'DITES_DB');
+  for (const item of DITES_DB) {
+    assert.ok(VALID_SPICES.has(item.spice), `DITES_DB: invalid spice ${item.spice} on ${item.id}`);
+    assert.ok(PACK_IDS.includes(item.pack), `DITES_DB: invalid pack ${item.pack} on ${item.id}`);
+    assert.ok(['dita', 'mot'].includes(item.kind), `DITES_DB: invalid kind ${item.kind} on ${item.id}`);
+    assert.ok(item.prompt?.ca && item.answer?.ca, `DITES_DB: missing prompt/answer on ${item.id}`);
+    assert.equal(item.fakeHints?.length, 3, `DITES_DB: expected 3 fakeHints on ${item.id}`);
+    for (const h of item.fakeHints) {
+      assert.ok(typeof h?.ca === 'string' && h.ca.trim().length > 0, `DITES_DB: empty fakeHint on ${item.id}`);
+    }
+  }
+
+  // BOMBA_PROMPTS_DB >= 32, 2 examples
+  assert.ok(BOMBA_PROMPTS_DB.length >= 32, `Expected BOMBA_PROMPTS_DB >= 32, got ${BOMBA_PROMPTS_DB.length}`);
+  assertUniqueIds(BOMBA_PROMPTS_DB, 'BOMBA_PROMPTS_DB');
+  for (const item of BOMBA_PROMPTS_DB) {
+    assert.ok(VALID_SPICES.has(item.spice), `BOMBA_PROMPTS_DB: invalid spice ${item.spice} on ${item.id}`);
+    assert.ok(PACK_IDS.includes(item.pack), `BOMBA_PROMPTS_DB: invalid pack ${item.pack} on ${item.id}`);
+    assert.ok(item.category?.ca, `BOMBA_PROMPTS_DB: missing category on ${item.id}`);
+    assert.equal(item.examples?.length, 2, `BOMBA_PROMPTS_DB: expected 2 examples on ${item.id}`);
+    for (const ex of item.examples) {
+      assert.ok(typeof ex?.ca === 'string' && ex.ca.trim().length > 0, `BOMBA_PROMPTS_DB: empty example on ${item.id}`);
+    }
+  }
+
+  // QUI_COLLA_DB >= 36
+  assert.ok(QUI_COLLA_DB.length >= 36, `Expected QUI_COLLA_DB >= 36, got ${QUI_COLLA_DB.length}`);
+  assertUniqueIds(QUI_COLLA_DB, 'QUI_COLLA_DB');
+  for (const item of QUI_COLLA_DB) {
+    assert.ok(VALID_SPICES.has(item.spice), `QUI_COLLA_DB: invalid spice ${item.spice} on ${item.id}`);
+    assert.ok(PACK_IDS.includes(item.pack), `QUI_COLLA_DB: invalid pack ${item.pack} on ${item.id}`);
+    assert.ok(item.prompt?.ca, `QUI_COLLA_DB: missing prompt on ${item.id}`);
+  }
+
+  // PREU_JUST_DB >= 28, answer within [min, max]
+  assert.ok(PREU_JUST_DB.length >= 28, `Expected PREU_JUST_DB >= 28, got ${PREU_JUST_DB.length}`);
+  assertUniqueIds(PREU_JUST_DB, 'PREU_JUST_DB');
+  for (const item of PREU_JUST_DB) {
+    assert.ok(VALID_SPICES.has(item.spice), `PREU_JUST_DB: invalid spice ${item.spice} on ${item.id}`);
+    assert.ok(PACK_IDS.includes(item.pack), `PREU_JUST_DB: invalid pack ${item.pack} on ${item.id}`);
+    assert.ok(item.question?.ca && item.note?.ca, `PREU_JUST_DB: missing question/note on ${item.id}`);
+    assert.equal(typeof item.unit, 'string', `PREU_JUST_DB: missing unit on ${item.id}`);
+    assert.ok(item.unit.trim().length > 0, `PREU_JUST_DB: empty unit on ${item.id}`);
+    assert.ok(Number.isFinite(item.min) && Number.isFinite(item.max) && item.min < item.max, `PREU_JUST_DB: bad range on ${item.id}`);
+    assert.ok(Number.isFinite(item.step) && item.step > 0, `PREU_JUST_DB: bad step on ${item.id}`);
+    assert.ok(
+      Number.isFinite(item.answer) && item.answer >= item.min && item.answer <= item.max,
+      `PREU_JUST_DB: answer ${item.answer} out of [${item.min}, ${item.max}] on ${item.id}`
+    );
+  }
+
+  // Full 7-pack coverage inside every new-mode dataset
+  for (const [label, list] of [
+    ['DITES_DB', DITES_DB],
+    ['BOMBA_PROMPTS_DB', BOMBA_PROMPTS_DB],
+    ['QUI_COLLA_DB', QUI_COLLA_DB],
+    ['PREU_JUST_DB', PREU_JUST_DB]
+  ]) {
+    const counts = countByPack(list);
+    for (const packId of EXPECTED_PACK_IDS) {
+      assert.ok(counts[packId] >= 3, `${label}: expected >= 3 items in pack "${packId}", got ${counts[packId]}`);
+    }
+  }
+});
+
+test('filterByPacks filters strictly, falls back safely on empty/unmatched input, and wires through engine views', () => {
+  const sample = [
+    { id: '1', pack: 'girona' },
+    { id: '2', pack: 'banyoles' },
+    { id: '3', pack: 'costa_brava' }
+  ];
+
+  assert.deepEqual(filterByPacks(sample, ['girona']).map((x) => x.id), ['1']);
+  assert.deepEqual(filterByPacks(sample, ['girona', 'banyoles']).map((x) => x.id), ['1', '2']);
+  assert.deepEqual(filterByPacks(sample, []).map((x) => x.id), ['1', '2', '3']);
+  assert.deepEqual(filterByPacks(sample, null).map((x) => x.id), ['1', '2', '3']);
+  assert.deepEqual(filterByPacks(sample, ['nonexistent_pack']).map((x) => x.id), ['1', '2', '3']);
+
+  const state = createInitialState({
+    roomCode: 'GIR-1',
+    hostPlayer: { id: 'p1', name: 'Núria', avatar: 'diable' },
+    playStyle: 'p2p',
+    allowedPacks: ['girona']
+  });
+  assert.deepEqual(state.allowedPacks, ['girona']);
+  assert.deepEqual(state.allowedModes, ['caganer', 'dites', 'bomba', 'qui_colla', 'preu_just']);
+  assert.deepEqual(buildPlayerView(state, 'p1').allowedPacks, ['girona']);
+  assert.deepEqual(buildTvView(state).allowedPacks, ['girona']);
+
+  startGame(state, { forceMode: 'dites', allowedPacks: ['banyoles'] }, () => 0.1);
+  assert.deepEqual(state.allowedPacks, ['banyoles']);
+  assert.equal(state.round.item.pack, 'banyoles');
+});
+
+test('Mode 5 (Dites i Mots) transitions write -> vote, blocks self-vote, hides secrets, and reveals fools', () => {
+  const state = createInitialState({
+    roomCode: 'DIT-1',
+    hostPlayer: { id: 'p1', name: 'Laia', avatar: 'diable' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Oriol', avatar: 'gegant' });
+  addPlayer(state, { id: 'p3', name: 'Marta', avatar: 'iaia' });
+
+  startGame(state, { forceMode: 'dites', totalRounds: 2 }, () => 0.1);
+  assert.equal(state.round.mode, 'dites');
+  assert.equal(state.round.subPhase, 'write');
+
+  const p1WriteView = buildPlayerView(state, 'p1');
+  assert.equal('answer' in p1WriteView.round, false);
+  assert.equal(p1WriteView.round.fakeHints.length, 3);
+
+  applyPlayerAction(state, 'p1', { type: 'DITES_SUBMIT', text: 'Menjar calçots amb forquilla' });
+  assert.equal(state.round.subPhase, 'write', 'Must wait for all players to submit');
+  applyPlayerAction(state, 'p2', { type: 'DITES_SUBMIT', text: 'Dormir amb mitjons mullats' });
+  applyPlayerAction(state, 'p3', { type: 'DITES_SUBMIT', text: 'Fer cua al Barri Vell' });
+  assert.equal(state.round.subPhase, 'vote');
+
+  const p1VoteView = buildPlayerView(state, 'p1');
+  assert.equal(p1VoteView.round.options.length, 4);
+  for (const opt of p1VoteView.round.options) {
+    assert.equal('isReal' in opt, false);
+    assert.equal('authorId' in opt, false);
+  }
+  const ownOption = state.round.options.find((o) => o.authorId === 'p1');
+  const realOption = state.round.options.find((o) => o.isReal);
+  const p2Option = state.round.options.find((o) => o.authorId === 'p2');
+  assert.ok(ownOption && realOption && p2Option);
+
+  // Self-vote must be ignored
+  applyPlayerAction(state, 'p1', { type: 'DITES_VOTE', optionId: ownOption.id });
+  assert.equal(state.round.votes.p1, undefined, 'Must not allow voting own submission');
+
+  applyPlayerAction(state, 'p1', { type: 'DITES_VOTE', optionId: realOption.id });
+  applyPlayerAction(state, 'p2', { type: 'DITES_VOTE', optionId: realOption.id });
+  applyPlayerAction(state, 'p3', { type: 'DITES_VOTE', optionId: p2Option.id });
+
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, true);
+  assert.ok(state.lastResult.revealData.answer);
+  assert.equal(state.lastResult.revealData.correctIds.length, 2);
+  assert.equal(state.lastResult.revealData.options.length, 4);
+  assert.ok(state.lastResult.revealData.options.some((o) => o.isReal));
+  assert.equal(state.lastResult.revealData.fooledBy.p2, 1);
+});
+
+test('Mode 6 (La Bomba) pauses in briefing, guards holder passes, wins at targetPasses, and handles explosion/fuseState', () => {
+  const state = createInitialState({
+    roomCode: 'BOM-1',
+    hostPlayer: { id: 'p1', name: 'Pol', avatar: 'graller' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Berta', avatar: 'porro' });
+  addPlayer(state, { id: 'p3', name: 'Quim', avatar: 'drac' });
+
+  startGame(state, { forceMode: 'bomba', totalRounds: 3 }, () => 0.2);
+  assert.equal(state.round.subPhase, 'briefing');
+  assert.equal(state.round.endsAt, null);
+  assert.equal(state.round.targetPasses, Math.max(5, state.players.length * 2));
+  assert.equal(tickHostTimers(state, Date.now() + 999999), false, 'Timer must stay paused in briefing');
+
+  applyPlayerAction(state, 'p1', { type: 'ROUND_START_TIMER' });
+  assert.equal(state.round.subPhase, 'active');
+  assert.ok(typeof state.round.endsAt === 'number');
+  assert.equal(buildPlayerView(state, 'p1').round.fuseState, 'calm');
+  assert.equal('endsAt' in buildPlayerView(state, 'p1').round, false);
+
+  // Non-holder pass must be ignored
+  const initialHolder = state.round.holderId;
+  const nonHolder = state.players.find((p) => p.id !== initialHolder).id;
+  applyPlayerAction(state, nonHolder, { type: 'BOMBA_PASS' });
+  assert.equal(state.round.passCount, 0);
+
+  // Valid passes up to targetPasses win the round
+  while (state.phase === 'playing') {
+    const holder = state.round.holderId;
+    const next = state.players.find((p) => p.id !== holder).id;
+    applyPlayerAction(state, holder, { type: 'BOMBA_PASS', targetId: next });
+  }
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, true);
+  assert.equal(state.lastResult.revealData.passCount, state.lastResult.revealData.targetPasses);
+
+  // Test fuseState transitions + explosion losing 1 barretina (< half passes)
+  startNextRound(state, 'bomba', () => 0.5);
+  applyPlayerAction(state, 'p1', { type: 'ROUND_START_TIMER' });
+  const barretinesBefore = state.barretines;
+  const duration = state.round.durationMs || BOMBA_DURATION_MS;
+  state.round.endsAt = Date.now() + Math.floor(duration * 0.45);
+  tickHostTimers(state, Date.now());
+  assert.equal(buildPlayerView(state, 'p1').round.fuseState, 'warm');
+
+  state.round.endsAt = Date.now() + Math.floor(duration * 0.15);
+  tickHostTimers(state, Date.now());
+  assert.equal(buildPlayerView(state, 'p1').round.fuseState, 'panic');
+
+  const boomHolder = state.round.holderId;
+  tickHostTimers(state, state.round.endsAt + 10);
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, false);
+  assert.equal(state.lastResult.revealData.explodedOnId, boomHolder);
+  assert.equal(state.barretines, barretinesBefore - 1);
+
+  // Test explosion with >= half passes spares barretina
+  startNextRound(state, 'bomba', () => 0.7);
+  applyPlayerAction(state, 'p1', { type: 'ROUND_START_TIMER' });
+  const barretinesMid = state.barretines;
+  const half = Math.ceil(state.round.targetPasses / 2);
+  for (let i = 0; i < half; i++) {
+    applyPlayerAction(state, state.round.holderId, { type: 'BOMBA_PASS' });
+  }
+  tickHostTimers(state, state.round.endsAt + 10);
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, true, 'Reaching half of targetPasses saves the round pels pèls');
+  assert.equal(state.lastResult.deltaTier, 1);
+  assert.equal(state.barretines, barretinesMid, 'Reaching half of targetPasses should spare the barretina');
+});
+
+test('Mode 7 (Qui de la Colla?) awards +1 Castell on >= 50% consensus and handles splits', () => {
+  const state = createInitialState({
+    roomCode: 'QUI-1',
+    hostPlayer: { id: 'p1', name: 'Aina', avatar: 'diable' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Jordi', avatar: 'gegant' });
+  addPlayer(state, { id: 'p3', name: 'Clàudia', avatar: 'iaia' });
+
+  // Consensus case (2/3 >= 50%)
+  startGame(state, { forceMode: 'qui_colla', totalRounds: 2 }, () => 0.3);
+  const startTier = state.castellTier;
+  applyPlayerAction(state, 'p1', { type: 'QUI_COLLA_VOTE', targetId: 'p2' });
+  applyPlayerAction(state, 'p2', { type: 'QUI_COLLA_VOTE', targetId: 'p2' });
+  assert.equal(state.phase, 'playing', 'Wait for all players');
+  applyPlayerAction(state, 'p3', { type: 'QUI_COLLA_VOTE', targetId: 'p1' });
+
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, true);
+  assert.deepEqual(state.lastResult.revealData.winnerIds, ['p2']);
+  assert.equal(state.castellTier, startTier + 1);
+  assert.ok(state.lastResult.revealData.consensusRatio >= 0.5);
+
+  // Split case (1/3 each < 50%)
+  startNextRound(state, 'qui_colla', () => 0.6);
+  const tierBeforeSplit = state.castellTier;
+  applyPlayerAction(state, 'p1', { type: 'QUI_COLLA_VOTE', targetId: 'p2' });
+  applyPlayerAction(state, 'p2', { type: 'QUI_COLLA_VOTE', targetId: 'p3' });
+  applyPlayerAction(state, 'p3', { type: 'QUI_COLLA_VOTE', targetId: 'p1' });
+
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, false);
+  assert.equal(state.lastResult.revealData.winnerIds.length, 3);
+  assert.equal(state.castellTier, tierBeforeSplit);
+});
+
+test('Mode 8 (El Preu Just) hides answer/note during play, clamps/snaps steps, and scores accuracy tiers', () => {
+  const state = createInitialState({
+    roomCode: 'PRE-1',
+    hostPlayer: { id: 'p1', name: 'Marc', avatar: 'diable' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Sara', avatar: 'gegant' });
+
+  // Bullseye (<= 12% of range => +2 Castell)
+  startGame(state, { forceMode: 'preu_just', totalRounds: 3 }, () => 0.1);
+  const { min, max, step, answer } = state.round.item;
+  const range = max - min;
+  const pView = buildPlayerView(state, 'p1');
+  assert.equal('answer' in pView.round.item, false);
+  assert.equal('note' in pView.round.item, false);
+
+  // Clamp beyond max
+  applyPlayerAction(state, 'p1', { type: 'PREU_JUST_SLIDE', value: max + 999999, lock: false });
+  assert.equal(state.round.guesses.p1.value, max);
+  // Clamp below min
+  applyPlayerAction(state, 'p1', { type: 'PREU_JUST_SLIDE', value: min - 999999, lock: false });
+  assert.equal(state.round.guesses.p1.value, min);
+  // Snap to step
+  if (step > 1) {
+    applyPlayerAction(state, 'p1', { type: 'PREU_JUST_SLIDE', value: min + step * 0.6, lock: false });
+    assert.equal((state.round.guesses.p1.value - min) % step, 0);
+  }
+
+  const tier0 = state.castellTier;
+  applyPlayerAction(state, 'p1', { type: 'PREU_JUST_SLIDE', value: answer, lock: true });
+  applyPlayerAction(state, 'p2', { type: 'PREU_JUST_SLIDE', value: answer, lock: true });
+  assert.equal(state.phase, 'round_result');
+  assert.equal(state.lastResult.success, true);
+  assert.equal(state.lastResult.deltaTier, 2);
+  assert.equal(state.castellTier, tier0 + 2);
+  assert.equal(state.lastResult.revealData.answer, answer);
+  assert.ok(state.lastResult.revealData.note);
+
+  // Close (between 12% and 28% => +1 Castell)
+  startNextRound(state, 'preu_just', () => 0.25);
+  const it2 = state.round.item;
+  const r2 = it2.max - it2.min;
+  const dir2 = it2.answer + r2 * 0.2 <= it2.max ? 1 : -1;
+  const closeVal = it2.answer + dir2 * r2 * 0.2;
+  const tier1 = state.castellTier;
+  applyPlayerAction(state, 'p1', { type: 'PREU_JUST_SLIDE', value: closeVal, lock: true });
+  applyPlayerAction(state, 'p2', { type: 'PREU_JUST_SLIDE', value: closeVal, lock: true });
+  assert.equal(state.lastResult.deltaTier, 1);
+  assert.equal(state.castellTier, tier1 + 1);
+
+  // Miss (> 28% => -1 barretina)
+  startNextRound(state, 'preu_just', () => 0.5);
+  const it3 = state.round.item;
+  const farVal = Math.abs(it3.max - it3.answer) >= Math.abs(it3.min - it3.answer) ? it3.max : it3.min;
+  const barretinesBefore = state.barretines;
+  applyPlayerAction(state, 'p1', { type: 'PREU_JUST_SLIDE', value: farVal, lock: true });
+  applyPlayerAction(state, 'p2', { type: 'PREU_JUST_SLIDE', value: farVal, lock: true });
+  assert.equal(state.lastResult.success, false);
+  assert.equal(state.barretines, barretinesBefore - 1);
+  assert.ok(range > 0);
+});
+
+test('Zero-spoiler guarantee on buildTvView for all 4 new modes', () => {
+  const state = createInitialState({
+    roomCode: 'ZSP-1',
+    hostPlayer: { id: 'p1', name: 'Pau', avatar: 'diable' },
+    playStyle: 'p2p'
+  });
+  addPlayer(state, { id: 'p2', name: 'Gemma', avatar: 'gegant' });
+
+  // dites (write & vote)
+  startGame(state, { forceMode: 'dites', totalRounds: 4 }, () => 0.15);
+  const tvDitesWrite = buildTvView(state).round;
+  assert.equal('answer' in tvDitesWrite, false);
+  assert.equal('fakeHints' in tvDitesWrite, false);
+  assert.equal('isReal' in tvDitesWrite, false);
+  assert.equal('authorId' in tvDitesWrite, false);
+
+  applyPlayerAction(state, 'p1', { type: 'DITES_SUBMIT', text: 'Broma 1' });
+  applyPlayerAction(state, 'p2', { type: 'DITES_SUBMIT', text: 'Broma 2' });
+  const tvDitesVote = buildTvView(state).round;
+  assert.equal(tvDitesVote.subPhase, 'vote');
+  assert.equal('answer' in tvDitesVote, false);
+  assert.equal(tvDitesVote.options.length, 3);
+  for (const opt of tvDitesVote.options) {
+    assert.deepEqual(Object.keys(opt).sort(), ['id', 'text']);
+    assert.equal('isReal' in opt, false);
+    assert.equal('authorId' in opt, false);
+    assert.equal('isMine' in opt, false);
+  }
+
+  // bomba (briefing & active)
+  startNextRound(state, 'bomba', () => 0.25);
+  const tvBombaBrief = buildTvView(state).round;
+  assert.equal('endsAt' in tvBombaBrief, false);
+  assert.equal('durationMs' in tvBombaBrief, false);
+  applyPlayerAction(state, 'p1', { type: 'ROUND_START_TIMER' });
+  const tvBombaActive = buildTvView(state).round;
+  assert.equal('endsAt' in tvBombaActive, false);
+  assert.equal('durationMs' in tvBombaActive, false);
+  assert.ok(['calm', 'warm', 'panic'].includes(tvBombaActive.fuseState));
+
+  // qui_colla (during voting)
+  startNextRound(state, 'qui_colla', () => 0.35);
+  applyPlayerAction(state, 'p1', { type: 'QUI_COLLA_VOTE', targetId: 'p2' });
+  const tvQui = buildTvView(state).round;
+  assert.equal('votes' in tvQui, false);
+  assert.deepEqual(tvQui.votedIds, ['p1']);
+  assert.equal(tvQui.voteCount, 1);
+
+  // preu_just (during guessing)
+  startNextRound(state, 'preu_just', () => 0.45);
+  applyPlayerAction(state, 'p1', { type: 'PREU_JUST_SLIDE', value: state.round.item.min, lock: true });
+  const tvPreu = buildTvView(state).round;
+  assert.equal('answer' in tvPreu, false);
+  assert.equal('note' in tvPreu, false);
+  assert.equal('answer' in tvPreu.item, false);
+  assert.equal('note' in tvPreu.item, false);
+  assert.equal('guesses' in tvPreu, false);
+  assert.deepEqual(tvPreu.lockedIds, ['p1']);
+});
+
+test('Solo Bot Colla supports all 4 new modes cleanly', () => {
+  for (const mode of ['dites', 'bomba', 'qui_colla', 'preu_just']) {
+    const state = createInitialState({
+      roomCode: `BOT-${mode}`,
+      hostPlayer: { id: 'p1', name: 'Àlex', avatar: 'diable' },
+      playStyle: 'solo'
+    });
+    startGame(state, { forceMode: mode, totalRounds: 1 }, () => 0.3);
+    assert.ok(state.players.some((p) => p.isBot), `Expected bots in solo ${mode}`);
+    if (mode === 'bomba') {
+      applyPlayerAction(state, 'p1', { type: 'ROUND_START_TIMER' });
+    }
+    const acted = runBotStep(state, () => 0.4);
+    if (mode === 'dites' || mode === 'qui_colla' || mode === 'preu_just') {
+      assert.equal(acted, true, `Expected bot to act in solo ${mode}`);
+    } else if (mode === 'bomba') {
+      // Bot acts whenever it holds the bomb
+      const holder = state.players.find((p) => p.id === state.round.holderId);
+      assert.equal(acted, Boolean(holder?.isBot));
+    }
+  }
+});
+
+test('Static hygiene: zero v19 leftovers and zero unexpected non-Latin script characters in public/', () => {
+  const publicDir = path.resolve(process.cwd(), 'public');
+  const walk = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === 'vendor' ? [] : walk(full);
+      return /\.(js|mjs|css|html|json)$/.test(entry.name) ? [full] : [];
+    });
+
+  const nonLatinScriptRe =
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Thai}]/gu;
+
+  const v19Hits = [];
+  const scriptHits = [];
+  for (const file of walk(publicDir)) {
+    const rel = path.relative(process.cwd(), file);
+    const content = fs.readFileSync(file, 'utf8');
+    if (/\bv19\b|\?v=19\b/.test(content)) {
+      v19Hits.push(rel);
+    }
+    const bad = content.match(nonLatinScriptRe);
+    if (bad) {
+      scriptHits.push(`${rel}: ${[...new Set(bad)].join('')}`);
+    }
+  }
+
+  assert.deepEqual(v19Hits, [], `Found leftover v19 references in: ${v19Hits.join(', ')}`);
+  assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });

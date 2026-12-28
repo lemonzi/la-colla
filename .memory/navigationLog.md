@@ -10,12 +10,15 @@
   - `p2p.js` — Star-topology WebRTC DataChannel host/guest mesh + `BroadcastChannel` 2-tab demo + Solo mode.
   - `qr-scanner.js` — Live rear-camera scanner (`BarcodeDetector` + bundled `jsQR` fallback) + image file decoder.
   - `game-engine.js` — Authoritative host state machine, privacy-preserving `buildPlayerView`, Bot Colla AI.
-  - `content.js` — Bilingual (`en` / `ca`) Catalan decks across 3 Rauxa spice tiers.
+  - `content-db.js` & `new-modes-db.js` — 328 100%-Catalan items across 7 packs (`barcelona`, `girona`, `banyoles`, `costa_brava`, `sobretaula`, `festa`, `nadal`) and 8 game modes.
+  - `content.js` — `PACKS`, `MODE_META`, `filterByPacks`, `filterBySpice`, and headline helpers.
+  - `mqtt-relay.js` — Zero-dependency MQTT 3.1.1 over WSS relay with dual broker failover.
+  - `tv-app.js` — Zero-spoiler 16:9 Living-Room TV Mode (`public/tv.html`, `public/tv/index.html`, `public/tv.css`).
   - `stage-canvas.js` — 60fps Canvas 2D Barcelona skyline, reactive *Castell* tower, and Correfoc sparks.
-  - `sprites.js` & `audio.js` — Zero-emoji Catalan SVG icons & procedural Web Audio soundscape.
+  - `sprites.js` & `audio.js` — Zero-emoji Catalan risograph SVG icons (8 modes + 7 packs + personas) & procedural Web Audio.
 - **Build & Test**:
-  - `npm test` — Node unit tests (`tests/game.test.mjs`) for SDP packing & all 4 party modes.
-  - `npm run build` — Rebuilds `public/vendor/qr-lib.js` and standalone offline `dist/la-colla.html`.
+  - `npm test` — 24 Node unit tests (`tests/game.test.mjs`) for SDP, MQTT, all 8 modes, `filterByPacks`, schema integrity, and TV zero-spoiler checks.
+  - `npm run build` — Rebuilds `public/vendor/qr-lib.js` and standalone offline `dist/la-colla.html` (618 KB).
   - `npm start` — Runs local Express server on `http://localhost:8080`.
 - **Deployment**:
-  - `.github/workflows/pages.yml` — Static GitHub Pages deploy of `public/` (HTTPS required for real phone cameras).
+  - `.github/workflows/pages.yml` — Static GitHub Pages deploy of `public/` (`sw.js` `la-colla-v20`).

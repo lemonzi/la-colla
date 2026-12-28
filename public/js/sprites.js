@@ -125,6 +125,84 @@ const PATHS = {
     <rect x="2.5" y="4.5" width="19" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/>
     <path d="M8 20.5 H16 M12 17.5 V20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     <path d="M5.5 14.5 A3 3 0 0 1 8.5 17.5 M5.5 11.5 A6 6 0 0 1 11.5 17.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  `,
+  dites: `
+    <path d="M3.5 6.5 Q3.5 4.2 5.8 4.2 H15.8 Q18.1 4.2 18.1 6.5 V13.6 Q18.1 15.9 15.8 15.9 H9.4 L5.2 19.6 V15.9 H5.8 Q3.5 15.9 3.5 13.6 Z" fill="#FFF0B8" stroke="#16121A" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M6.8 8.6 H13.2 M6.8 11.8 H11.4" stroke="#16121A" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M13.6 15.6 L19.8 6.8 Q21 5 21.8 6.4 Q20.8 9.8 16.4 15.4 L13.8 16.8 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M12.9 17.9 L14.4 16.1" stroke="#E03A2B" stroke-width="2" stroke-linecap="round"/>
+  `,
+  bomba: `
+    <path d="M14.2 7.2 Q15.2 3.8 18.2 4.2" fill="none" stroke="#16121A" stroke-width="2" stroke-linecap="round"/>
+    <path d="M19.2 2.1 L20.1 4.2 L22.2 4.6 L20.4 6 L20.9 8.1 L19 6.9 L17.1 8 L17.6 5.9 L16 4.4 L18.1 4.1 Z" fill="#F5B700" stroke="#16121A" stroke-width="1.3" stroke-linejoin="round"/>
+    <circle cx="19" cy="5.2" r="1.1" fill="#E03A2B"/>
+    <rect x="9.3" y="6.3" width="4.4" height="3.2" rx="1" fill="#E03A2B" stroke="#16121A" stroke-width="1.6"/>
+    <circle cx="10.8" cy="14.2" r="6.8" fill="#16121A" stroke="#16121A" stroke-width="1.8"/>
+    <path d="M4.8 13.8 H16.8" stroke="#E03A2B" stroke-width="2.2"/>
+    <path d="M7.6 11.2 Q9.2 9.8 11.2 10" fill="none" stroke="#FFFBF2" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="7.4" cy="16.4" r="1.1" fill="#F5B700"/>
+  `,
+  qui_colla: `
+    <circle cx="8" cy="8.5" r="2.8" fill="#1957A6" stroke="#16121A" stroke-width="1.7"/>
+    <path d="M3.2 18.8 C3.4 14.4 5.4 12.6 8 12.6 C10.6 12.6 12.6 14.4 12.8 18.8 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <circle cx="15.8" cy="7.8" r="2.7" fill="#FAD7B0" stroke="#16121A" stroke-width="1.7"/>
+    <path d="M11.6 18.8 C11.8 14.2 13.5 12.2 15.8 12.2 C18.2 12.2 19.9 14.2 20.1 18.8 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <circle cx="18.2" cy="16.4" r="4.3" fill="#F5B700" stroke="#16121A" stroke-width="1.6"/>
+    <path d="M16.9 15 C16.9 13.8 19.5 13.8 19.5 15.1 C19.5 16 18.2 16.1 18.2 17" fill="none" stroke="#16121A" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="18.2" cy="18.6" r="0.85" fill="#16121A"/>
+  `,
+  preu_just: `
+    <path d="M4.2 12.4 L11.4 5.2 Q12.2 4.4 13.4 4.4 H18.2 Q19.6 4.4 19.6 5.8 V10.6 Q19.6 11.8 18.8 12.6 L11.6 19.8 Q10.4 21 9.1 19.7 L4.2 14.8 Q3 13.6 4.2 12.4 Z" fill="#197A54" stroke="#16121A" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="16.3" cy="7.8" r="1.6" fill="#FFFBF2" stroke="#16121A" stroke-width="1.4"/>
+    <circle cx="10.2" cy="13.8" r="3.4" fill="#F5B700" stroke="#16121A" stroke-width="1.5"/>
+    <path d="M9.1 14.9 L11.3 12.7" stroke="#16121A" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M18.8 4.9 Q21.5 2.4 21.8 5.2" fill="none" stroke="#16121A" stroke-width="1.5" stroke-linecap="round"/>
+  `,
+  pack_barcelona: `
+    <rect x="3.5" y="16.5" width="17" height="4" rx="1" fill="#F5B700" stroke="#16121A" stroke-width="1.6"/>
+    <path d="M6 16.5 L7.5 6.8 L9.2 4 L10.8 6.8 L11.5 16.5 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M12.5 16.5 L13.2 7.8 L14.8 4.8 L16.5 7.8 L18 16.5 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="9.1" cy="10.8" r="1" fill="#FFFBF2"/>
+    <circle cx="14.9" cy="11.2" r="1" fill="#FFFBF2"/>
+  `,
+  pack_girona: `
+    <rect x="3.2" y="6.2" width="5.4" height="10.4" rx="0.8" fill="#E03A2B" stroke="#16121A" stroke-width="1.5"/>
+    <rect x="8.6" y="4.5" width="6.2" height="12.1" rx="0.8" fill="#F5B700" stroke="#16121A" stroke-width="1.5"/>
+    <rect x="14.8" y="7" width="6" height="9.6" rx="0.8" fill="#E07A2B" stroke="#16121A" stroke-width="1.5"/>
+    <path d="M2.8 17 Q7.5 14.8 12 17 Q16.5 19.2 21.2 17 V20.5 H2.8 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M5.6 10.2 H6.4 M11.3 8.8 H12.1 M17.4 10.8 H18.2" stroke="#FFFBF2" stroke-width="1.6" stroke-linecap="round"/>
+  `,
+  pack_banyoles: `
+    <circle cx="17.8" cy="6.2" r="2.6" fill="#F5B700" stroke="#16121A" stroke-width="1.5"/>
+    <path d="M4.2 13.8 H19.2 L16.8 16.4 H6.4 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M10.5 13.8 L12.5 8.2 L15 13.8 Z" fill="#FFFBF2" stroke="#16121A" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M2.8 16.8 Q6 14.8 9.2 16.8 Q12.4 18.8 15.6 16.8 Q18.8 14.8 21.2 16.8 V20.5 H2.8 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+  `,
+  pack_costa_brava: `
+    <circle cx="16.8" cy="6.4" r="3" fill="#F5B700" stroke="#16121A" stroke-width="1.5"/>
+    <path d="M2.8 16.8 L6.2 9.2 L11.5 11.4 L14.4 16.8 Z" fill="#C49A6C" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M7.2 9.8 L8.4 6.2 M5.6 7.4 Q8.4 5 11.2 7" fill="none" stroke="#197A54" stroke-width="2" stroke-linecap="round"/>
+    <path d="M2.8 16.4 Q6.4 14.4 10 16.4 Q13.6 18.4 17.2 16.4 Q19.4 15.2 21.2 16.4 V20.5 H2.8 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+  `,
+  pack_sobretaula: `
+    <path d="M7 6.5 H17 L15.8 16.2 Q15.4 18.8 12 18.8 Q8.6 18.8 8.2 16.2 Z" fill="#FFFBF2" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M8.1 11.2 H15.9 L15.4 15.8 Q15 18 12 18 Q9 18 8.6 15.8 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.4"/>
+    <circle cx="14.2" cy="9.2" r="2.8" fill="#F5B700" stroke="#16121A" stroke-width="1.4"/>
+    <path d="M5 19.6 H19" stroke="#16121A" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="10.2" cy="14.2" r="1.2" fill="#197A54" stroke="#16121A" stroke-width="1"/>
+  `,
+  pack_festa: `
+    <path d="M3 6.2 Q12 9.4 21 6.2" fill="none" stroke="#16121A" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M4.5 6.8 L7 12.2 L9.4 7.7 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M9.7 7.8 L12 13.2 L14.4 7.8 Z" fill="#F5B700" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M14.7 7.6 L17.1 12.2 L19.5 6.8 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M12 15 L13.1 17.5 L15.8 17.8 L13.8 19.5 L14.3 22 L12 20.6 L9.7 22 L10.2 19.5 L8.2 17.8 L10.9 17.5 Z" fill="#E03A2B" stroke="#16121A" stroke-width="1.3" stroke-linejoin="round"/>
+  `,
+  pack_nadal: `
+    <path d="M12 3.2 L14.1 8.1 L19.4 8.5 L15.3 11.9 L16.6 17.2 L12 14.3 L7.4 17.2 L8.7 11.9 L4.6 8.5 L9.9 8.1 Z" fill="#F5B700" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M6.4 17.8 Q8.2 15.2 11.2 17.2 Q10.2 20.4 6.4 19.8 Z" fill="#197A54" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M17.6 17.8 Q15.8 15.2 12.8 17.2 Q13.8 20.4 17.6 19.8 Z" fill="#197A54" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
+    <circle cx="12" cy="18.2" r="2.1" fill="#E03A2B" stroke="#16121A" stroke-width="1.4"/>
   `
 };
 

@@ -1,7 +1,9 @@
 import { renderQrToCanvas } from '../vendor/qr-lib.js';
 import { sound } from './audio.js';
-import { AVATARS, MODE_META, SPICE_LEVELS, UI_STRINGS, t } from './content.js';
+import { AVATARS, MODE_META, PACKS, PACK_IDS, SPICE_LEVELS, UI_STRINGS, t } from './content.js';
 import {
+  DEFAULT_ALLOWED_MODES,
+  MODE_ORDER,
   addPlayer,
   applyPlayerAction,
   buildPlayerView,
@@ -34,8 +36,38 @@ const MODE_NAMES_CA = {
   caganer: 'CAGANER',
   tio: 'TIÓ',
   coartada: 'COARTADA',
-  rauxa: 'RAUXA'
+  rauxa: 'RAUXA',
+  dites: 'DITES',
+  bomba: 'BOMBA',
+  qui_colla: 'QUI?',
+  preu_just: 'PREU JUST'
 };
+
+const MODE_SHORT_LABELS = {
+  caganer: 'Caganer',
+  coartada: 'Coartada',
+  tio: 'Caga Tió',
+  rauxa: 'Rauxa',
+  dites: 'Dites',
+  bomba: 'La Bomba',
+  qui_colla: 'Qui…?',
+  preu_just: 'Preu Just'
+};
+
+function getStepDecimals(step) {
+  const str = String(step ?? 1);
+  const idx = str.indexOf('.');
+  return idx >= 0 ? str.length - idx - 1 : 0;
+}
+
+function formatPreuValue(val, step = 1) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return '0';
+  const decimals = getStepDecimals(step);
+  return decimals > 0
+    ? num.toFixed(decimals).replace('.', ',')
+    : Math.round(num).toLocaleString('ca-ES');
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -77,7 +109,8 @@ class LaCollaApp {
     this.selectedAvatar = this.saved.avatar || 'diable';
     this.playerName = this.saved.name || 'Jordi';
     this.caganerRounds = 1;
-    this.selectedModes = ['caganer', 'tio', 'coartada', 'rauxa'];
+    this.selectedPacks = [...PACK_IDS];
+    this.selectedModes = [...DEFAULT_ALLOWED_MODES];
 
     this.screen = 'home'; // 'home' | 'lobby' | 'game'
     this.hostState = null;
@@ -96,7 +129,12 @@ class LaCollaApp {
     this.caganerClueDraft = '';
     this.caganerDialDraft = 50;
     this.showCaganerHints = false;
+    this.ditesDraft = '';
+    this.ditesHintIdx = 0;
+    this.preuDraft = null;
     this.activeGuessRenderKey = '';
+    this.activeDitesWriteKey = '';
+    this.activePreuRenderKey = '';
     this.activeBriefingKey = '';
     this.tabRoomDraft = 'FOC-42';
 
@@ -413,24 +451,33 @@ class LaCollaApp {
     return this.net.role === 'host' || Boolean(this.view?.isController);
   }
 
+  applyHostConfigCommand(cmd) {
+    if (!this.hostState || !cmd) return;
+    if (Array.isArray(cmd.allowedModes) && cmd.allowedModes.length > 0) {
+      this.hostState.allowedModes = [...cmd.allowedModes];
+    }
+    if (Array.isArray(cmd.allowedPacks) && cmd.allowedPacks.length > 0) {
+      this.hostState.allowedPacks = [...cmd.allowedPacks];
+    }
+    if (cmd.caganerRounds !== undefined) {
+      this.hostState.caganerRounds = Math.max(1, Math.min(4, Number(cmd.caganerRounds) || 1));
+    }
+    this.hostState.roundQueue = buildRoundQueue(this.hostState.allowedModes, this.hostState.caganerRounds);
+    this.hostState.totalRounds = this.hostState.roundQueue.length;
+  }
+
   sendHostCommand(cmd) {
     if (this.net.role === 'host' && this.hostState) {
-      if (cmd.type === 'SET_MODES') {
-        if (Array.isArray(cmd.allowedModes) && cmd.allowedModes.length > 0) {
-          this.hostState.allowedModes = cmd.allowedModes;
-        }
-        if (cmd.caganerRounds !== undefined) {
-          this.hostState.caganerRounds = Math.max(1, Math.min(4, Number(cmd.caganerRounds) || 1));
-        }
-        this.hostState.roundQueue = buildRoundQueue(this.hostState.allowedModes, this.hostState.caganerRounds);
-        this.hostState.totalRounds = this.hostState.roundQueue.length;
+      if (cmd.type === 'SET_CONFIG' || cmd.type === 'SET_MODES') {
+        this.applyHostConfigCommand(cmd);
         this.syncAllViews();
       } else if (cmd.type === 'START_GAME') {
         startGame(this.hostState, {
           spice: cmd.spice || this.spice,
           lang: 'ca',
           caganerRounds: cmd.caganerRounds ?? this.caganerRounds,
-          allowedModes: cmd.allowedModes || this.selectedModes
+          allowedModes: cmd.allowedModes || this.selectedModes,
+          allowedPacks: cmd.allowedPacks || this.selectedPacks
         });
         this.syncAllViews();
       } else if (cmd.type === 'NEXT_ROUND') {
@@ -524,6 +571,9 @@ class LaCollaApp {
     if (Array.isArray(view.allowedModes) && view.allowedModes.length > 0 && this.net.role !== 'host') {
       this.selectedModes = [...view.allowedModes];
     }
+    if (Array.isArray(view.allowedPacks) && view.allowedPacks.length > 0 && this.net.role !== 'host') {
+      this.selectedPacks = [...view.allowedPacks];
+    }
     if (view.caganerRounds && this.net.role !== 'host') {
       this.caganerRounds = view.caganerRounds;
     }
@@ -538,7 +588,12 @@ class LaCollaApp {
       this.caganerClueDraft = '';
       this.caganerDialDraft = 50;
       this.showCaganerHints = false;
+      this.ditesDraft = '';
+      this.ditesHintIdx = 0;
+      this.preuDraft = null;
       this.activeGuessRenderKey = '';
+      this.activeDitesWriteKey = '';
+      this.activePreuRenderKey = '';
     }
 
     if (view.fxEvent && view.fxEvent.seq > this.lastFxSeq) {
@@ -627,6 +682,26 @@ class LaCollaApp {
       } else if (msg.kind === 'ACTION' && msg.action) {
         applyPlayerAction(this.hostState, from, msg.action);
         this.syncAllViews();
+      } else if (msg.kind === 'HOST_CMD' && msg.cmd) {
+        const sender = this.hostState.players.find((p) => p.id === from);
+        if (sender?.isHost) {
+          if (msg.cmd.type === 'SET_CONFIG' || msg.cmd.type === 'SET_MODES') {
+            this.applyHostConfigCommand(msg.cmd);
+            this.syncAllViews();
+          } else if (msg.cmd.type === 'START_GAME') {
+            startGame(this.hostState, {
+              spice: msg.cmd.spice || this.hostState.spice,
+              lang: 'ca',
+              caganerRounds: msg.cmd.caganerRounds ?? this.hostState.caganerRounds,
+              allowedModes: msg.cmd.allowedModes || this.hostState.allowedModes,
+              allowedPacks: msg.cmd.allowedPacks || this.hostState.allowedPacks
+            });
+            this.syncAllViews();
+          } else if (msg.cmd.type === 'NEXT_ROUND') {
+            startNextRound(this.hostState);
+            this.syncAllViews();
+          }
+        }
       }
     } else {
       if (msg.kind === 'STATE_VIEW' && msg.view) {
@@ -665,6 +740,8 @@ class LaCollaApp {
         lang: 'ca',
         spice: this.spice,
         caganerRounds: this.caganerRounds,
+        allowedModes: this.selectedModes,
+        allowedPacks: this.selectedPacks,
         playStyle: 'p2p'
       });
       this.ensureTvBroadcastChannel(roomCode);
@@ -687,6 +764,8 @@ class LaCollaApp {
       lang: 'ca',
       spice: this.spice,
       caganerRounds: this.caganerRounds,
+      allowedModes: this.selectedModes,
+      allowedPacks: this.selectedPacks,
       playStyle: 'p2p'
     });
     this.startHostLoops();
@@ -729,13 +808,16 @@ class LaCollaApp {
       lang: 'ca',
       spice: this.spice,
       caganerRounds: this.caganerRounds,
+      allowedModes: this.selectedModes,
+      allowedPacks: this.selectedPacks,
       playStyle: 'solo'
     });
     startGame(this.hostState, {
       spice: this.spice,
       lang: 'ca',
       caganerRounds: this.caganerRounds,
-      allowedModes: this.selectedModes
+      allowedModes: this.selectedModes,
+      allowedPacks: this.selectedPacks
     });
     this.startHostLoops();
     this.syncAllViews();
@@ -768,6 +850,8 @@ class LaCollaApp {
         lang: 'ca',
         spice: this.spice,
         caganerRounds: this.caganerRounds,
+        allowedModes: this.selectedModes,
+        allowedPacks: this.selectedPacks,
         playStyle: 'p2p'
       });
       this.startHostLoops();
@@ -997,7 +1081,7 @@ class LaCollaApp {
 
       <div class="rules-section">
         <div class="rules-sec-head">
-          <span class="rules-sec-title">Les 4 proves</span>
+          <span class="rules-sec-title">Les 8 proves</span>
         </div>
         <div class="rules-modes-list">
           <div class="rules-mode-card">
@@ -1008,6 +1092,50 @@ class LaCollaApp {
                 <span class="rules-mode-tag">0–100</span>
               </div>
               <p>Un jugador veu la diana secreta i dona una pista; la colla clava l’agulla al dial.</p>
+            </div>
+          </div>
+
+          <div class="rules-mode-card">
+            <span class="rules-mode-ico rules-mode-ico--dites">${getSpriteSvg('dites', { size: 21 })}</span>
+            <div class="rules-mode-copy">
+              <div class="rules-mode-top">
+                <strong>Dites i Mots</strong>
+                <span class="rules-mode-tag">ENGANY</span>
+              </div>
+              <p>Inventa una definició creïble per despistar la colla i endevina la resposta autèntica.</p>
+            </div>
+          </div>
+
+          <div class="rules-mode-card">
+            <span class="rules-mode-ico rules-mode-ico--bomba">${getSpriteSvg('bomba', { size: 21 })}</span>
+            <div class="rules-mode-copy">
+              <div class="rules-mode-top">
+                <strong>Passa la Bomba!</strong>
+                <span class="rules-mode-tag">RÀPID</span>
+              </div>
+              <p>Digues una paraula de la categoria en veu alta i passa la bomba abans que peti la metxa.</p>
+            </div>
+          </div>
+
+          <div class="rules-mode-card">
+            <span class="rules-mode-ico rules-mode-ico--qui_colla">${getSpriteSvg('qui_colla', { size: 21 })}</span>
+            <div class="rules-mode-copy">
+              <div class="rules-mode-top">
+                <strong>Qui de la Colla…?</strong>
+                <span class="rules-mode-tag">CONSENS</span>
+              </div>
+              <p>Voteu en secret qui encaixa millor amb la pregunta. Si coincidiu, la colla suma pis.</p>
+            </div>
+          </div>
+
+          <div class="rules-mode-card">
+            <span class="rules-mode-ico rules-mode-ico--preu_just">${getSpriteSvg('preu_just', { size: 21 })}</span>
+            <div class="rules-mode-copy">
+              <div class="rules-mode-top">
+                <strong>El Preu Just</strong>
+                <span class="rules-mode-tag">ESTIMA</span>
+              </div>
+              <p>Calculeu a ull preus, distàncies i xifres de casa nostra. Com més a prop, més punts.</p>
             </div>
           </div>
 
@@ -1058,6 +1186,11 @@ class LaCollaApp {
     }
     this.activeBriefingKey = '';
     this.activeGuessRenderKey = '';
+    this.activeDitesWriteKey = '';
+    this.activePreuRenderKey = '';
+    this.ditesDraft = '';
+    this.ditesHintIdx = 0;
+    this.preuDraft = null;
     if (this.tvBc) {
       try { this.tvBc.close(); } catch {}
       this.tvBc = null;
@@ -1156,7 +1289,9 @@ class LaCollaApp {
     const steps = meta.briefingSteps || [];
     const durationSec = r.mode === 'coartada'
       ? Math.round((r.prepDurationMs || 65000) / 1000)
-      : Math.round((r.blitzDurationMs || 42000) / 1000);
+      : r.mode === 'bomba'
+        ? (meta.durationSec || 36)
+        : Math.round((r.blitzDurationMs || 42000) / 1000);
     const stepsHtml = steps.map((s, idx) => `
       <li class="briefing-step">
         <span class="briefing-num">${idx + 1}</span>
@@ -1166,7 +1301,9 @@ class LaCollaApp {
 
     const caseTeaser = r.mode === 'coartada' && r.kase
       ? `<div class="briefing-teaser"><strong>CAS:</strong> ${escapeHtml(t(r.kase.headline, 'ca'))}</div>`
-      : '';
+      : (r.mode === 'bomba' && r.prompt
+        ? `<div class="briefing-teaser"><strong>CATEGORIA:</strong> ${escapeHtml(t(r.prompt.category, 'ca'))}</div>`
+        : '');
 
     this.briefingDialogBody.innerHTML = `
       <div class="briefing-header">
@@ -1175,13 +1312,13 @@ class LaCollaApp {
           <div class="section-kicker">INSTRUCCIONS • ABANS DEL TEMPS</div>
           <h1 id="briefing-dialog-title" class="briefing-title">${escapeHtml(t(meta.title, 'ca'))}</h1>
         </div>
-        <span class="briefing-clock">${durationSec}s</span>
+        <span class="briefing-clock">${r.mode === 'bomba' ? `~${durationSec}s` : `${durationSec}s`}</span>
       </div>
       ${caseTeaser}
       <ol class="briefing-steps">${stepsHtml}</ol>
       ${isController ? `
         <button type="button" class="btn btn-primary btn-full" id="btn-briefing-start" autofocus>
-          ${getSpriteSvg('flame', { size: 19 })} Comença el temps! (${durationSec}s)
+          ${getSpriteSvg('flame', { size: 19 })} Comença el temps! (${r.mode === 'bomba' ? `~${durationSec}s` : `${durationSec}s`})
         </button>
       ` : `
         <div class="briefing-wait">
@@ -1205,9 +1342,13 @@ class LaCollaApp {
     this.updateHud();
     if (this.screen === 'home') {
       this.activeGuessRenderKey = '';
+      this.activeDitesWriteKey = '';
+      this.activePreuRenderKey = '';
       this.renderHome();
     } else if (this.screen === 'lobby') {
       this.activeGuessRenderKey = '';
+      this.activeDitesWriteKey = '';
+      this.activePreuRenderKey = '';
       this.renderLobby();
     } else {
       this.renderGame();
@@ -1268,7 +1409,7 @@ class LaCollaApp {
         ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
           <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
         ` : ''}
-        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v19</span>
+        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v20</span>
       </div>
     `;
 
@@ -1332,17 +1473,23 @@ class LaCollaApp {
       </div>
     `).join('');
 
-    const modeChips = [
-      { id: 'caganer', icon: 'caganer', label: 'Caganer' },
-      { id: 'tio', icon: 'tio', label: 'Caga Tió' },
-      { id: 'coartada', icon: 'coartada', label: 'Coartada' },
-      { id: 'rauxa', icon: 'rauxa', label: 'Rauxa' }
-    ].map((m) => {
-      const on = this.selectedModes.includes(m.id);
+    const modeChips = MODE_ORDER.map((id) => {
+      const on = this.selectedModes.includes(id);
+      const label = MODE_SHORT_LABELS[id] || t(MODE_META[id]?.title, 'ca') || id;
       return `
-        <button type="button" class="mode-pill" data-mode-toggle="${m.id}" aria-pressed="${on ? 'true' : 'false'}">
-          <span class="mode-pill-left">${getSpriteSvg(m.icon, { size: 18 })} ${m.label}</span>
+        <button type="button" class="mode-pill ${on ? 'is-on' : ''}" data-mode-toggle="${id}" aria-pressed="${on ? 'true' : 'false'}">
+          <span class="mode-pill-left">${getSpriteSvg(id, { size: 18 })} <span>${escapeHtml(label)}</span></span>
           <span class="mode-check" aria-hidden="true">✓</span>
+        </button>
+      `;
+    }).join('');
+
+    const packChips = PACKS.map((p) => {
+      const on = this.selectedPacks.includes(p.id);
+      return `
+        <button type="button" class="pack-chip ${on ? 'is-on' : ''}" data-pack="${p.id}" data-pack-toggle="${p.id}" aria-pressed="${on ? 'true' : 'false'}">
+          ${getSpriteSvg(`pack_${p.id}`, { size: 15 })}
+          <span>${escapeHtml(t(p.label, 'ca'))}</span>
         </button>
       `;
     }).join('');
@@ -1396,8 +1543,13 @@ class LaCollaApp {
             ` : ''}
 
             <div class="field-group">
-              <span class="field-label">Proves actives</span>
+              <span class="field-label">Proves actives (${this.selectedModes.length}/8)</span>
               <div class="mode-pills-grid" role="group" aria-label="Proves actives">${modeChips}</div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Baralles (territori i tema)</span>
+              <div class="pack-chip-grid" role="group" aria-label="Baralles de territori i tema">${packChips}</div>
             </div>
 
             <div class="caganer-rounds-row" id="caganer-rounds-row" ${this.selectedModes.includes('caganer') ? '' : 'hidden'}>
@@ -1479,14 +1631,22 @@ class LaCollaApp {
         const cagRow = this.root.querySelector('#caganer-rounds-row');
         if (cagRow) cagRow.hidden = !this.selectedModes.includes('caganer');
 
+        this.root.querySelectorAll('.field-label').forEach((el) => {
+          if (el.textContent.startsWith('Proves actives')) {
+            el.textContent = `Proves actives (${this.selectedModes.length}/${MODE_ORDER.length})`;
+          }
+        });
+
         if (!isHost) {
           this.sendHostCommand({
-            type: 'SET_MODES',
+            type: 'SET_CONFIG',
             allowedModes: this.selectedModes,
+            allowedPacks: this.selectedPacks,
             caganerRounds: this.caganerRounds
           });
         } else if (this.hostState) {
           this.hostState.allowedModes = [...this.selectedModes];
+          this.hostState.allowedPacks = [...this.selectedPacks];
           this.hostState.caganerRounds = this.caganerRounds;
           this.hostState.roundQueue = buildRoundQueue(this.selectedModes, this.caganerRounds);
           this.hostState.totalRounds = this.hostState.roundQueue.length;
@@ -1511,9 +1671,33 @@ class LaCollaApp {
           if (active) {
             this.selectedModes = this.selectedModes.filter((m) => m !== id);
             btn.setAttribute('aria-pressed', 'false');
+            btn.classList.remove('is-on');
           } else {
             this.selectedModes = [...this.selectedModes, id];
             btn.setAttribute('aria-pressed', 'true');
+            btn.classList.add('is-on');
+          }
+          syncLobbyConfig();
+        });
+      });
+
+      this.root.querySelectorAll('[data-pack-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.packToggle;
+          const active = this.selectedPacks.includes(id);
+          if (active && this.selectedPacks.length <= 1) {
+            this.showToast('Deixa com a mínim 1 baralla activa!');
+            return;
+          }
+          sound.playTap();
+          if (active) {
+            this.selectedPacks = this.selectedPacks.filter((p) => p !== id);
+            btn.setAttribute('aria-pressed', 'false');
+            btn.classList.remove('is-on');
+          } else {
+            this.selectedPacks = [...this.selectedPacks, id];
+            btn.setAttribute('aria-pressed', 'true');
+            btn.classList.add('is-on');
           }
           syncLobbyConfig();
         });
@@ -1539,7 +1723,8 @@ class LaCollaApp {
           type: 'START_GAME',
           spice: this.spice,
           caganerRounds: this.caganerRounds,
-          allowedModes: this.selectedModes
+          allowedModes: this.selectedModes,
+          allowedPacks: this.selectedPacks
         });
       });
     }
@@ -1563,6 +1748,10 @@ class LaCollaApp {
     else if (r.mode === 'coartada') this.renderCoartada(v, r);
     else if (r.mode === 'tio') this.renderTio(v, r);
     else if (r.mode === 'rauxa') this.renderRauxa(v, r);
+    else if (r.mode === 'dites') this.renderDitesRound(v, r);
+    else if (r.mode === 'bomba') this.renderBombaRound(v, r);
+    else if (r.mode === 'qui_colla') this.renderQuiCollaRound(v, r);
+    else if (r.mode === 'preu_just') this.renderPreuJustRound(v, r);
   }
 
   renderPorroGaugeSvg({ target = null, needle = null, pins = [], uid = 'mob' }) {
@@ -2422,11 +2611,485 @@ class LaCollaApp {
     });
   }
 
+  // ---- PROVA 5: DITES I MOTS ----
+  renderDitesRound(v, r) {
+    const round = r || v.round;
+    const isWrite = round.subPhase === 'write';
+    const kindLabel = round.kind === 'dita' ? 'DITA POPULAR' : 'MOT CURIÓS';
+    const promptTxt = t(round.prompt, 'ca');
+    const submittedIds = round.submittedIds || [];
+    const votedIds = round.votedIds || [];
+
+    if (isWrite) {
+      this.activePreuRenderKey = '';
+      const hasSubmitted = Boolean(round.mySubmission);
+      const writeKey = `${v.roundIndex}:dites:write:${hasSubmitted ? 'done' : 'edit'}`;
+
+      if (!hasSubmitted && this.activeDitesWriteKey === writeKey && this.root.querySelector('#dites-input')) {
+        const dotsWrap = this.root.querySelector('#dites-submit-dots');
+        if (dotsWrap) {
+          dotsWrap.innerHTML = v.players.map((p) =>
+            `<span class="progress-dot ${submittedIds.includes(p.id) ? 'done' : ''}" title="${escapeHtml(p.name)}"></span>`
+          ).join('');
+          dotsWrap.setAttribute('aria-label', `${submittedIds.length} de ${v.players.length} han enviat`);
+        }
+        return;
+      }
+
+      this.activeDitesWriteKey = writeKey;
+      const dotsHtml = v.players.map((p) =>
+        `<span class="progress-dot ${submittedIds.includes(p.id) ? 'done' : ''}" title="${escapeHtml(p.name)}"></span>`
+      ).join('');
+      const hasHints = Array.isArray(round.fakeHints) && round.fakeHints.length > 0;
+
+      this.root.innerHTML = `
+        <section class="panel panel-framed">
+          <div class="card-banner card-banner--dites" data-mode="dites">
+            <div class="card-banner-left">
+              <span class="card-medallion">${getSpriteSvg('dites', { size: 22 })}</span>
+              <div>
+                <div class="card-banner-title">Dites i Mots</div>
+                <div class="card-banner-sub">${hasSubmitted ? 'Esperant la colla' : 'Inventa una trampa'}</div>
+              </div>
+            </div>
+            <div class="progress-dots" id="dites-submit-dots" aria-label="${submittedIds.length} de ${v.players.length} han enviat">${dotsHtml}</div>
+          </div>
+
+          <div class="panel-body">
+            <div class="dites-card">
+              <span class="dites-kind-pill">${escapeHtml(kindLabel)}</span>
+              <p class="dites-prompt">${escapeHtml(promptTxt)}</p>
+            </div>
+
+            ${hasSubmitted ? `
+              <div class="clue-card" style="text-align:center;">
+                <div class="field-label">La teva definició</div>
+                <strong style="color:var(--ink);">«${escapeHtml(round.mySubmission)}»</strong>
+              </div>
+              <p class="muted" style="text-align:center;">Esperant que la resta de la colla enviï la seva… (${submittedIds.length}/${v.players.length})</p>
+            ` : `
+              <p class="game-lead">Escriu un significat o final ben creïble per despistar la colla. Després votareu quina és la de veritat!</p>
+              <textarea id="dites-input" class="dites-textarea" maxlength="140" rows="3" placeholder="Ex: allò que dius quan et deixes les claus a dins i el pa encara és calent…" aria-label="La teva definició inventada">${escapeHtml(this.ditesDraft)}</textarea>
+              ${hasHints ? `
+                <button type="button" class="hint-reveal-btn" id="btn-dites-quick-idea">
+                  ${getSpriteSvg('spark', { size: 15 })}
+                  <span>Idea ràpida</span>
+                </button>
+              ` : ''}
+              <button type="button" class="btn btn-primary btn-full" id="btn-dites-submit">
+                ${getSpriteSvg('dites', { size: 18 })} Enviar definició
+              </button>
+            `}
+          </div>
+        </section>
+      `;
+
+      const inp = this.root.querySelector('#dites-input');
+      if (inp) {
+        inp.addEventListener('input', () => {
+          this.ditesDraft = inp.value;
+        });
+        this.root.querySelector('#btn-dites-quick-idea')?.addEventListener('click', () => {
+          sound.playTap();
+          const hints = round.fakeHints || [];
+          if (!hints.length) return;
+          const pick = t(hints[this.ditesHintIdx % hints.length], 'ca');
+          this.ditesHintIdx += 1;
+          this.ditesDraft = pick;
+          inp.value = pick;
+          inp.focus();
+        });
+        this.root.querySelector('#btn-dites-submit')?.addEventListener('click', () => {
+          const text = inp.value.trim();
+          if (!text) {
+            this.showToast('Escriu una definició abans d’enviar!');
+            return;
+          }
+          sound.playSparkBurst();
+          this.ditesDraft = '';
+          this.sendAction({ type: 'DITES_SUBMIT', text });
+        });
+      }
+      return;
+    }
+
+    // Subfase de votació (sense revelar mai quina és la real!)
+    this.activeDitesWriteKey = '';
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    const dotsHtml = v.players.map((p) =>
+      `<span class="progress-dot ${votedIds.includes(p.id) ? 'done' : ''}" title="${escapeHtml(p.name)}"></span>`
+    ).join('');
+    const optsHtml = (round.options || []).map((opt, idx) => {
+      const isSelected = round.myVote === opt.id;
+      const isMine = Boolean(opt.isMine);
+      const disabled = Boolean(round.myVote) || isMine;
+      return `
+        <button type="button" class="dites-option ${isSelected ? 'is-selected' : ''} ${isMine ? 'is-own' : ''}" data-dites-opt="${escapeHtml(opt.id)}" ${disabled ? 'disabled' : ''}>
+          <span class="dites-option-letter">${letters[idx] || idx + 1}</span>
+          <span style="min-width:0;flex:1;">
+            <span>${escapeHtml(opt.text)}</span>
+            ${isMine ? '<span class="tag" style="margin-left:6px;">LA TEVA</span>' : ''}
+          </span>
+        </button>
+      `;
+    }).join('');
+
+    this.root.innerHTML = `
+      <section class="panel panel-framed">
+        <div class="card-banner card-banner--dites" data-mode="dites">
+          <div class="card-banner-left">
+            <span class="card-medallion">${getSpriteSvg('dites', { size: 22 })}</span>
+            <div>
+              <div class="card-banner-title">Dites i Mots</div>
+              <div class="card-banner-sub">${round.myVote ? 'Vot registrat' : 'Tria la real!'}</div>
+            </div>
+          </div>
+          <div class="progress-dots" aria-label="${votedIds.length} de ${v.players.length} han votat">${dotsHtml}</div>
+        </div>
+
+        <div class="panel-body">
+          <div class="dites-card">
+            <span class="dites-kind-pill">${escapeHtml(kindLabel)}</span>
+            <p class="dites-prompt">${escapeHtml(promptTxt)}</p>
+          </div>
+          <p class="game-lead">${round.myVote ? 'Esperant que voti la resta de la colla…' : 'Quina creus que és la resposta de veritat? No pots votar la teva!'}</p>
+          <div class="dites-options">${optsHtml}</div>
+        </div>
+      </section>
+    `;
+
+    this.root.querySelectorAll('[data-dites-opt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        sound.playTap();
+        this.sendAction({ type: 'DITES_VOTE', optionId: btn.dataset.ditesOpt });
+      });
+    });
+  }
+
+  // ---- PROVA 6: PASSA LA BOMBA! ----
+  renderBombaRound(v, r) {
+    const round = r || v.round;
+    if (round.subPhase === 'briefing') {
+      const secs = MODE_META.bomba?.durationSec || 36;
+      this.root.innerHTML = `
+        <section class="panel panel-framed">
+          <div class="card-banner card-banner--bomba" data-mode="bomba">
+            <div class="card-banner-left">
+              <span class="card-medallion">${getSpriteSvg('bomba', { size: 22 })}</span>
+              <div>
+                <div class="card-banner-title">Passa la Bomba!</div>
+                <div class="card-banner-sub">Prepareu la llengua ràpida</div>
+              </div>
+            </div>
+            <span class="card-pill card-pill--timer">~${secs}s</span>
+          </div>
+          <div class="panel-body">
+            <p class="muted" style="text-align:center;">La metxa està parada fins que el Cap de Colla premi <strong>Comença el temps!</strong></p>
+          </div>
+        </section>
+      `;
+      return;
+    }
+
+    const fuseState = round.fuseState === 'panic' || round.fuseState === 'warm' ? round.fuseState : 'calm';
+    const fuseLabels = {
+      calm: 'METXA LLARGA',
+      warm: 'S’ESCALFA LA METXA!',
+      panic: 'CORRE! A PUNT DE PETAR!'
+    };
+    const holder = v.players.find((p) => p.id === round.holderId);
+    const holderAv = AVATARS.find((a) => a.id === holder?.avatar) || AVATARS[0];
+    const isHolder = round.holderId === v.viewerId;
+    const categoryTxt = t(round.prompt?.category, 'ca');
+    const examplesHtml = (round.prompt?.examples || []).slice(0, 2).map((ex) =>
+      `<span class="bomba-example-chip">ex. ${escapeHtml(t(ex, 'ca'))}</span>`
+    ).join('');
+    const otherPlayers = v.players.filter((p) => p.id !== v.viewerId && p.connected !== false);
+    const targetsHtml = otherPlayers.map((p) => `
+      <button type="button" class="bomba-target-chip" data-bomba-target="${escapeHtml(p.id)}">
+        ${getSpriteSvg(p.avatar, { size: 15 })}
+        <span>${escapeHtml(p.name)}</span>
+      </button>
+    `).join('');
+
+    this.root.innerHTML = `
+      <section class="panel panel-framed">
+        <div class="card-banner card-banner--bomba" data-mode="bomba">
+          <div class="card-banner-left">
+            <span class="card-medallion">${getSpriteSvg('bomba', { size: 22 })}</span>
+            <div>
+              <div class="card-banner-title">Passa la Bomba!</div>
+              <div class="card-banner-sub">${isHolder ? 'Et toca dir paraula!' : `La té ${escapeHtml(holder?.name || 'algú')}`}</div>
+            </div>
+          </div>
+          <span class="card-pill card-pill--ink">${round.passCount} / ${round.targetPasses}</span>
+        </div>
+
+        <div class="panel-body">
+          <div class="bomba-arena bomba-fuse-${fuseState}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="bomba-fuse-status bomba-fuse-${fuseState}">${escapeHtml(fuseLabels[fuseState])}</span>
+              <span class="console-val-tag">PASSADES ${round.passCount}/${round.targetPasses}</span>
+            </div>
+            <div class="bomba-fuse-track" aria-hidden="true">
+              <div class="bomba-fuse-bar bomba-fuse-${fuseState}"></div>
+            </div>
+
+            <div class="bomba-category-box">
+              <div class="field-label" style="margin:0;">Categoria en veu alta</div>
+              <h2 class="bomba-category-title">${escapeHtml(categoryTxt)}</h2>
+              ${examplesHtml ? `<div class="bomba-examples">${examplesHtml}</div>` : ''}
+            </div>
+
+            <div class="bomba-holder-row">
+              <span class="bomba-bomb-badge" style="color:${fuseState === 'panic' ? '#FFFFFF' : holderAv.color};">
+                ${getSpriteSvg(isHolder ? 'bomba' : (holder?.avatar || 'bomba'), { size: 24 })}
+              </span>
+              <div class="bomba-holder-copy">
+                <strong>${isHolder ? 'TENS LA BOMBA!' : `La té ${escapeHtml(holder?.name || 'la colla')}`}</strong>
+                <span>${isHolder ? 'Digues una paraula i passa-la corrents!' : 'Escolta i prepara’t per si t’arriba!'}</span>
+              </div>
+            </div>
+
+            ${isHolder ? `
+              <button type="button" class="bomba-pass-btn" id="btn-bomba-pass-next">
+                ${getSpriteSvg('bomba', { size: 24 })} PASSA LA BOMBA!
+              </button>
+              ${otherPlayers.length > 1 ? `
+                <div class="bomba-targets-row" aria-label="Passa a un company concret">
+                  ${targetsHtml}
+                </div>
+              ` : ''}
+            ` : `
+              <p class="muted" style="text-align:center;margin:2px 0 0;">Sense espòilers de temps: aguanteu la tensió!</p>
+            `}
+          </div>
+        </div>
+      </section>
+    `;
+
+    this.root.querySelector('#btn-bomba-pass-next')?.addEventListener('click', () => {
+      sound.playTioKnock();
+      this.sendAction({ type: 'BOMBA_PASS' });
+    });
+
+    this.root.querySelectorAll('[data-bomba-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playTioKnock();
+        this.sendAction({ type: 'BOMBA_PASS', targetId: btn.dataset.bombaTarget });
+      });
+    });
+  }
+
+  // ---- PROVA 7: QUI DE LA COLLA…? ----
+  renderQuiCollaRound(v, r) {
+    const round = r || v.round;
+    const votedIds = round.votedIds || [];
+    const hasVoted = Boolean(round.myVote);
+    const dotsHtml = v.players.map((p) =>
+      `<span class="progress-dot ${votedIds.includes(p.id) ? 'done' : ''}" title="${escapeHtml(p.name)}"></span>`
+    ).join('');
+
+    const playersHtml = v.players.map((p) => {
+      const av = AVATARS.find((a) => a.id === p.avatar) || AVATARS[0];
+      const selected = round.myVote === p.id;
+      return `
+        <button type="button" class="qui-player-btn ${selected ? 'is-selected' : ''}" data-qui-target="${escapeHtml(p.id)}" ${hasVoted ? 'disabled' : ''}>
+          <span class="sticker-circle" style="border-color:${av.color};">${getSpriteSvg(p.avatar, { size: 22 })}</span>
+          <span class="qui-player-btn-name">${escapeHtml(p.name)}</span>
+        </button>
+      `;
+    }).join('');
+
+    this.root.innerHTML = `
+      <section class="panel panel-framed">
+        <div class="card-banner card-banner--qui_colla" data-mode="qui_colla">
+          <div class="card-banner-left">
+            <span class="card-medallion">${getSpriteSvg('qui_colla', { size: 22 })}</span>
+            <div>
+              <div class="card-banner-title">Qui de la Colla…?</div>
+              <div class="card-banner-sub">${hasVoted ? 'Vot secret enviat' : 'Vota sense dubtar'}</div>
+            </div>
+          </div>
+          <div class="progress-dots" aria-label="${votedIds.length} de ${v.players.length} han votat">${dotsHtml}</div>
+        </div>
+
+        <div class="panel-body">
+          <div class="qui-prompt-card">${escapeHtml(t(round.prompt, 'ca'))}</div>
+          <p class="game-lead">${hasVoted ? 'Esperant el veredicte de la resta de la colla…' : 'Si com a mínim la meitat coincidiu, pugeu un pis al Castell!'}</p>
+          <div class="qui-grid">${playersHtml}</div>
+        </div>
+      </section>
+    `;
+
+    this.root.querySelectorAll('[data-qui-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        sound.playSparkBurst();
+        this.sendAction({ type: 'QUI_COLLA_VOTE', targetId: btn.dataset.quiTarget });
+      });
+    });
+  }
+
+  // ---- PROVA 8: EL PREU JUST ----
+  renderPreuJustRound(v, r) {
+    const round = r || v.round;
+    const item = round.item || {};
+    const min = Number.isFinite(Number(item.min)) ? Number(item.min) : 0;
+    const max = Number.isFinite(Number(item.max)) ? Number(item.max) : 100;
+    const step = Number(item.step) > 0 ? Number(item.step) : 1;
+    const decimals = getStepDecimals(step);
+    const bigStepRaw = step * 5;
+    const bigStep = decimals > 0 ? Number(bigStepRaw.toFixed(decimals)) : Math.round(bigStepRaw);
+    const unit = item.unit || '';
+    const myGuess = round.myGuess || { value: min, locked: false };
+    const isLocked = Boolean(myGuess.locked);
+    const lockedIds = round.lockedIds || [];
+
+    const clampStep = (raw) => {
+      const n = Number(raw);
+      const clamped = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : min;
+      const snapped = min + Math.round((clamped - min) / step) * step;
+      const rounded = decimals > 0 ? Number(snapped.toFixed(decimals)) : Math.round(snapped);
+      return Math.max(min, Math.min(max, rounded));
+    };
+
+    const currentVal = isLocked
+      ? clampStep(myGuess.value)
+      : (this.preuDraft !== null ? clampStep(this.preuDraft) : clampStep(myGuess.value));
+    this.preuDraft = currentVal;
+
+    const preuKey = `${v.roundIndex}:${item.id}`;
+    if (this.activePreuRenderKey === preuKey && this.root.querySelector('#preu-range')) {
+      const dotsWrap = this.root.querySelector('#preu-locked-dots');
+      if (dotsWrap) {
+        dotsWrap.innerHTML = v.players.map((p) =>
+          `<span class="progress-dot ${lockedIds.includes(p.id) ? 'done' : ''}" title="${escapeHtml(p.name)}"></span>`
+        ).join('');
+        dotsWrap.setAttribute('aria-label', `${lockedIds.length} de ${v.players.length} bloquejats`);
+      }
+      const sl = this.root.querySelector('#preu-range');
+      const lockBtn = this.root.querySelector('#btn-lock-preu');
+      const nudges = this.root.querySelectorAll('[data-preu-nudge]');
+      if (sl) sl.disabled = isLocked;
+      nudges.forEach((b) => { b.disabled = isLocked; });
+      if (lockBtn) {
+        lockBtn.disabled = isLocked;
+        const shown = sl ? sl.value : currentVal;
+        lockBtn.textContent = isLocked
+          ? 'Bloquejat! Esperant la Colla…'
+          : `Bloquejar estimació (${formatPreuValue(shown, step)}${unit ? ` ${unit}` : ''})`;
+      }
+      return;
+    }
+
+    this.activePreuRenderKey = preuKey;
+    const dotsHtml = v.players.map((p) =>
+      `<span class="progress-dot ${lockedIds.includes(p.id) ? 'done' : ''}" title="${escapeHtml(p.name)}"></span>`
+    ).join('');
+
+    this.root.innerHTML = `
+      <section class="panel panel-framed">
+        <div class="card-banner card-banner--preu_just" data-mode="preu_just">
+          <div class="card-banner-left">
+            <span class="card-medallion">${getSpriteSvg('preu_just', { size: 22 })}</span>
+            <div>
+              <div class="card-banner-title">El Preu Just</div>
+              <div class="card-banner-sub">${isLocked ? 'Estimació bloquejada' : 'Calcula a ull'}</div>
+            </div>
+          </div>
+          <div class="progress-dots" id="preu-locked-dots" aria-label="${lockedIds.length} de ${v.players.length} bloquejats">${dotsHtml}</div>
+        </div>
+
+        <div class="panel-body">
+          <div class="preu-card">
+            <h2 class="preu-question">${escapeHtml(t(item.question, 'ca'))}</h2>
+            <div class="preu-range-meta">
+              <span>${escapeHtml(formatPreuValue(min, step))}${unit ? ` ${escapeHtml(unit)}` : ''}</span>
+              <span>PAS ${escapeHtml(formatPreuValue(step, step))}</span>
+              <span>${escapeHtml(formatPreuValue(max, step))}${unit ? ` ${escapeHtml(unit)}` : ''}</span>
+            </div>
+
+            <div class="preu-readout" aria-live="polite">
+              <strong id="preu-val-readout">${escapeHtml(formatPreuValue(currentVal, step))}</strong>
+              ${unit ? `<span class="preu-unit">${escapeHtml(unit)}</span>` : ''}
+            </div>
+
+            <div class="porro-slider-wrap">
+              <input id="preu-range" class="porro-slider" type="range" min="${min}" max="${max}" step="${step}" value="${currentVal}" aria-label="La teva estimació" aria-valuetext="${escapeHtml(formatPreuValue(currentVal, step))}${unit ? ` ${escapeHtml(unit)}` : ''}" ${isLocked ? 'disabled' : ''} />
+            </div>
+
+            <div class="preu-nudge-row">
+              <button type="button" class="preu-nudge-btn" data-preu-nudge="${-bigStep}" ${isLocked ? 'disabled' : ''} aria-label="Restar ${escapeHtml(formatPreuValue(bigStep, step))}">−${escapeHtml(formatPreuValue(bigStep, step))}</button>
+              <button type="button" class="preu-nudge-btn" data-preu-nudge="${-step}" ${isLocked ? 'disabled' : ''} aria-label="Restar ${escapeHtml(formatPreuValue(step, step))}">−${escapeHtml(formatPreuValue(step, step))}</button>
+              <button type="button" class="preu-nudge-btn" data-preu-nudge="${step}" ${isLocked ? 'disabled' : ''} aria-label="Sumar ${escapeHtml(formatPreuValue(step, step))}">+${escapeHtml(formatPreuValue(step, step))}</button>
+              <button type="button" class="preu-nudge-btn" data-preu-nudge="${bigStep}" ${isLocked ? 'disabled' : ''} aria-label="Sumar ${escapeHtml(formatPreuValue(bigStep, step))}">+${escapeHtml(formatPreuValue(bigStep, step))}</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-gold btn-full" id="btn-lock-preu" ${isLocked ? 'disabled' : ''}>
+            ${isLocked
+              ? 'Bloquejat! Esperant la Colla…'
+              : `Bloquejar estimació (${escapeHtml(formatPreuValue(currentVal, step))}${unit ? ` ${escapeHtml(unit)}` : ''})`}
+          </button>
+        </div>
+      </section>
+    `;
+
+    const slider = this.root.querySelector('#preu-range');
+    const readout = this.root.querySelector('#preu-val-readout');
+    const lockBtn = this.root.querySelector('#btn-lock-preu');
+
+    const setPreuValue = (rawVal, sendNet = false) => {
+      if (!slider || slider.disabled) return;
+      const val = clampStep(rawVal);
+      this.preuDraft = val;
+      slider.value = String(val);
+      slider.style.setProperty('--attr-min', String(min));
+      slider.style.setProperty('--attr-max', String(max));
+      slider.style.setProperty('--control-value', String(val));
+      const formatted = formatPreuValue(val, step);
+      slider.setAttribute('aria-valuetext', `${formatted}${unit ? ` ${unit}` : ''}`);
+      if (readout) readout.textContent = formatted;
+      if (lockBtn && !lockBtn.disabled) {
+        lockBtn.textContent = `Bloquejar estimació (${formatted}${unit ? ` ${unit}` : ''})`;
+      }
+      if (sendNet) {
+        this.sendAction({ type: 'PREU_JUST_SLIDE', value: val, lock: false });
+      }
+    };
+
+    setPreuValue(currentVal, false);
+
+    slider?.addEventListener('input', () => setPreuValue(slider.value, false));
+    slider?.addEventListener('change', () => {
+      sound.playTap();
+      setPreuValue(slider.value, true);
+    });
+
+    this.root.querySelectorAll('[data-preu-nudge]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playTap();
+        const delta = Number(btn.dataset.preuNudge) || 0;
+        setPreuValue((this.preuDraft ?? currentVal) + delta, true);
+      });
+    });
+
+    lockBtn?.addEventListener('click', () => {
+      if (lockBtn.disabled) return;
+      sound.playSparkBurst();
+      const val = slider ? clampStep(slider.value) : currentVal;
+      this.sendAction({ type: 'PREU_JUST_SLIDE', value: val, lock: true });
+    });
+  }
+
   // ---- RESULTAT DE RONDA ----
   renderRoundResult(v) {
     const res = v.lastResult;
     if (!res) return;
     const isHost = this.isRoomController();
+    const nameOf = (id) => v.players.find((p) => p.id === id)?.name || 'Algú';
 
     let extraHtml = '';
     if (res.mode === 'caganer' && res.revealData) {
@@ -2439,7 +3102,107 @@ class LaCollaApp {
       `;
     } else if (res.mode === 'rauxa' && res.revealData) {
       const chosenOpt = res.revealData.dilemma.options[res.revealData.hotSeatChoice];
-      extraHtml = `<div class="intel-slip"><span class="intel-tag">${escapeHtml(res.revealData.hotSeatName.toUpperCase())}</span><span>«${escapeHtml(t(chosenOpt, 'ca'))}»</span></div>`;
+      extraHtml = `<div class="intel-slip"><span class="intel-tag">${escapeHtml((res.revealData.hotSeatName || 'AL FOC').toUpperCase())}</span><span>«${escapeHtml(t(chosenOpt, 'ca'))}»</span></div>`;
+    } else if (res.mode === 'dites' && res.revealData) {
+      const { options = [], answer } = res.revealData;
+      const itemsHtml = options.map((opt) => {
+        const votersNames = (opt.votes || []).map(nameOf);
+        const authorTxt = opt.isReal ? 'RESPOSTA REAL' : `Inventada per ${nameOf(opt.authorId)}`;
+        const voteTxt = votersNames.length > 0
+          ? `${opt.isReal ? 'Encertat' : 'Enganyat'}: ${votersNames.join(', ')}`
+          : '0 vots';
+        return `
+          <div class="dites-result-item ${opt.isReal ? 'is-real' : ''}">
+            <span>${escapeHtml(opt.text)}</span>
+            <div class="dites-result-meta">
+              <span>${escapeHtml(authorTxt)}</span>
+              <span>${escapeHtml(voteTxt)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+      extraHtml = `
+        <div class="intel-slip">
+          <span class="intel-tag">REAL</span>
+          <span>«${escapeHtml(t(answer, 'ca'))}»</span>
+        </div>
+        <div class="dites-options">${itemsHtml}</div>
+      `;
+    } else if (res.mode === 'bomba' && res.revealData) {
+      const { passCount, targetPasses, explodedOnName, prompt } = res.revealData;
+      const defused = passCount >= targetPasses;
+      const statusTitle = defused
+        ? 'BOMBA DESACTIVADA!'
+        : (res.success ? `Ha petat a ${explodedOnName}, però salvada!` : `Ha petat a les mans de ${explodedOnName}!`);
+      extraHtml = `
+        <div class="bomba-arena ${defused ? 'bomba-fuse-calm' : (res.success ? 'bomba-fuse-warm' : 'bomba-fuse-panic')}">
+          <div class="bomba-category-box">
+            <div class="field-label" style="margin:0;">${escapeHtml(t(prompt?.category, 'ca'))}</div>
+            <h3 class="bomba-category-title">${escapeHtml(statusTitle)}</h3>
+            <span class="console-val-tag" style="align-self:center;">PASSADES ${passCount} / ${targetPasses}</span>
+          </div>
+        </div>
+      `;
+    } else if (res.mode === 'qui_colla' && res.revealData) {
+      const { winnerIds = [], tally = {}, total = 1, prompt } = res.revealData;
+      const sorted = v.players
+        .map((p) => ({ p, count: tally[p.id] || 0 }))
+        .filter((x) => x.count > 0 || winnerIds.includes(x.p.id))
+        .sort((a, b) => b.count - a.count);
+      const rowsHtml = sorted.map(({ p, count }) => {
+        const isWinner = winnerIds.includes(p.id);
+        const pct = Math.round((count / Math.max(1, total)) * 100);
+        return `
+          <div class="qui-tally-row ${isWinner ? 'is-winner' : ''}">
+            <div class="qui-tally-head">
+              <span style="display:inline-flex;align-items:center;gap:6px;">
+                ${getSpriteSvg(p.avatar, { size: 17 })}
+                <span>${escapeHtml(p.name)}</span>
+                ${isWinner ? '<span class="tag">TOP</span>' : ''}
+              </span>
+              <span style="font-family:var(--font-mono);">${count}/${total}</span>
+            </div>
+            <div class="qui-tally-track"><div class="qui-tally-fill" style="width:${pct}%;"></div></div>
+          </div>
+        `;
+      }).join('');
+      extraHtml = `
+        <div class="qui-prompt-card" style="font-size:0.98rem;">${escapeHtml(t(prompt, 'ca'))}</div>
+        <div class="qui-tally-list">${rowsHtml}</div>
+      `;
+    } else if (res.mode === 'preu_just' && res.revealData) {
+      const { item, answer, note, unit = '', closestIds = [], guesses = {} } = res.revealData;
+      const step = Number(item?.step) > 0 ? Number(item.step) : 1;
+      const rowsHtml = v.players
+        .map((p) => {
+          const g = guesses[p.id];
+          if (!g) return null;
+          const diff = Math.abs(Number(g.value) - Number(answer));
+          return { p, value: g.value, diff, isClosest: closestIds.includes(p.id) };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.diff - b.diff)
+        .map(({ p, value, isClosest }) => `
+          <div class="preu-result-row ${isClosest ? 'is-closest' : ''}">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              ${getSpriteSvg(p.avatar, { size: 17 })}
+              <span>${escapeHtml(p.name)}</span>
+              ${isClosest ? '<span class="tag">MÉS A PROP</span>' : ''}
+            </span>
+            <strong style="font-family:var(--font-mono);">${escapeHtml(formatPreuValue(value, step))}${unit ? ` ${escapeHtml(unit)}` : ''}</strong>
+          </div>
+        `).join('');
+      extraHtml = `
+        <div class="preu-card" style="align-items:center;text-align:center;">
+          <div class="field-label" style="margin:0;">Valor real</div>
+          <div class="preu-readout">
+            <strong>${escapeHtml(formatPreuValue(answer, step))}</strong>
+            ${unit ? `<span class="preu-unit">${escapeHtml(unit)}</span>` : ''}
+          </div>
+          ${note ? `<div class="preu-note-box" style="width:100%;text-align:left;">${escapeHtml(t(note, 'ca'))}</div>` : ''}
+        </div>
+        <div class="dites-options">${rowsHtml}</div>
+      `;
     }
 
     const deltaLabel = `${res.deltaTier >= 0 ? `+${res.deltaTier}` : res.deltaTier} ${Math.abs(res.deltaTier) === 1 ? 'PIS' : 'PISOS'}`;
@@ -2533,7 +3296,8 @@ class LaCollaApp {
         type: 'START_GAME',
         spice: this.spice,
         caganerRounds: this.caganerRounds,
-        allowedModes: this.selectedModes
+        allowedModes: this.selectedModes,
+        allowedPacks: this.selectedPacks
       });
     });
 

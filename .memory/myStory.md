@@ -27,5 +27,10 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
 
 - Expanded the 100% Catalan content database (`v19`, `public/js/content-db.js`) to more than double replayability: `44` Caganer spectrums (132 hints), `16` Coartada scandal cases (96 clues, 48 questions), `40` Caga Tió! Blitz controls (`maxLabel: 14`), `36` Veritat o Rauxa dilemmas (144 options), and `60` round headlines, fixed a few minor typos in existing headlines, added strict schema/uniqueness assertions to `tests/game.test.mjs`, and bumped cache-busting to `v19` across `sw.js`, `index.html`, `tv.html`, `tv/index.html`, `app.js`, and `p2p.js`.
 
+- Shipped **`v20` via a 6-worker `/swarm`**, transforming **LA COLLA** into a segmented Catalan popular-games platform focused on **Barcelona, Girona, Banyoles, and Costa Brava** (keeping *castell*/*barretines* as a light unifying thread rather than over-saturating every prompt):
+  - **7 selectable themed packs (`allowedPacks`)**: `barcelona` (59), `girona` (37), `banyoles` (35), `costa_brava` (42), `sobretaula` (66), `festa` (53), and `nadal` (36) — **328 total items** across `public/js/content-db.js` and new `public/js/new-modes-db.js`.
+  - **4 brand-new modes (`MODE_ORDER` now 8 modes, default 5)**: *Dites i Mots Perduts* (`dites`, 40 items), *La Bomba de Paraules* (`bomba`, 36 prompts, `briefing` + qualitative fuse), *Qui de la Colla…?* (`qui_colla`, 42 hyper-Catalan prompts), and *El Preu Just del Barri* (`preu_just`, 32 numerical estimates). Excluded *Infiltrat* and *Tabú* per user choice.
+  - Full Risograph vinyl SVG icons (`sprites.js`), mobile (`app.js`, `styles.css`) + zero-spoiler 16:9 TV (`tv-app.js`, `tv.css`) UIs, updated *Com s’hi juga* rules guide (8 modes), `sw.js` `la-colla-v20` (including `./js/new-modes-db.js`), `24/24` unit tests passing, and `618 KB` offline bundle.
+
 ### Current State
-- Ready on local `main` (`v19`, awaiting push to deploy on `https://lemonzi.github.io/la-colla/`), 100% Catalan, `sw.js` `la-colla-v19`, 13/13 unit tests passing with full content schema validation, and 493 KB standalone bundle built.
+- Ready on local `main` (`v20`, awaiting push to deploy on `https://lemonzi.github.io/la-colla/`), 100% Catalan, `sw.js` `la-colla-v20`, 24/24 unit tests passing with full schema, pack-coverage, and TV zero-spoiler validation, and 618 KB standalone bundle built.

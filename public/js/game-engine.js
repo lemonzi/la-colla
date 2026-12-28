@@ -1,18 +1,72 @@
 import {
+  BOMBA_PROMPTS_DB,
   BOT_ROSTER,
   CAGANER_SPECTRUMS,
   COARTADA_CASES,
   COLLA_RANKS,
+  DITES_DB,
   MODE_META,
+  PACK_IDS,
+  PREU_JUST_DB,
+  QUI_COLLA_DB,
   RAUXA_DILEMMAS,
   TIO_CONTROLS,
+  filterByPacks,
   filterBySpice,
-  pickHeadline
+  pickHeadline,
+  t
 } from './content.js';
 
-export const MODE_ORDER = ['caganer', 'tio', 'coartada', 'rauxa'];
+export const MODE_ORDER = [
+  'caganer',
+  'coartada',
+  'tio',
+  'rauxa',
+  'dites',
+  'bomba',
+  'qui_colla',
+  'preu_just'
+];
+export const DEFAULT_ALLOWED_MODES = ['caganer', 'dites', 'bomba', 'qui_colla', 'preu_just'];
 export const COARTADA_PREP_MS = 65000;
 export const TIO_BLITZ_MS = 42000;
+export const BOMBA_MIN_MS = 28000;
+export const BOMBA_MAX_MS = 44000;
+export const BOMBA_DURATION_MS = 36000;
+
+function filterByPacksAndSpice(items, allowedPacks, spice) {
+  const byPack = filterByPacks(items, allowedPacks);
+  return filterBySpice(byPack, spice);
+}
+
+function getStepDecimals(step) {
+  const str = String(step ?? 1);
+  const idx = str.indexOf('.');
+  return idx >= 0 ? str.length - idx - 1 : 0;
+}
+
+function clampToItemRange(rawVal, item) {
+  const min = Number.isFinite(Number(item?.min)) ? Number(item.min) : 0;
+  const max = Number.isFinite(Number(item?.max)) ? Number(item.max) : 100;
+  const step = Number(item?.step) > 0 ? Number(item.step) : 1;
+  const midpoint = min + Math.round(((max - min) / 2) / step) * step;
+  const num = Number(rawVal);
+  const clamped = Number.isFinite(num) ? Math.max(min, Math.min(max, num)) : midpoint;
+  const snapped = min + Math.round((clamped - min) / step) * step;
+  const decimals = getStepDecimals(step);
+  const rounded = decimals > 0 ? Number(snapped.toFixed(decimals)) : Math.round(snapped);
+  return Math.max(min, Math.min(max, rounded));
+}
+
+function computeFuseState(round, now = Date.now()) {
+  if (!round || round.subPhase !== 'active' || !round.endsAt || !round.durationMs) {
+    return 'calm';
+  }
+  const ratio = (round.endsAt - now) / Math.max(1, round.durationMs);
+  if (ratio > 0.55) return 'calm';
+  if (ratio > 0.25) return 'warm';
+  return 'panic';
+}
 
 function pickRandom(list, usedSet, rng = Math.random) {
   const fresh = list.filter((item) => !usedSet.has(item.id));
@@ -38,8 +92,17 @@ function shuffle(arr, rng = Math.random) {
 
 export function buildRoundQueue(allowedModes, caganerRounds = 1) {
   const safeCount = Math.max(1, Math.min(4, Math.round(Number(caganerRounds) || 1)));
-  const ordered = MODE_ORDER.filter((m) => Array.isArray(allowedModes) && allowedModes.includes(m));
-  const active = ordered.length > 0 ? ordered : [...MODE_ORDER];
+  const seen = new Set();
+  const ordered = [];
+  if (Array.isArray(allowedModes)) {
+    for (const m of allowedModes) {
+      if (MODE_ORDER.includes(m) && !seen.has(m)) {
+        seen.add(m);
+        ordered.push(m);
+      }
+    }
+  }
+  const active = ordered.length > 0 ? ordered : [...DEFAULT_ALLOWED_MODES];
   const queue = [];
   if (active.includes('caganer')) {
     for (let i = 0; i < safeCount; i++) queue.push('caganer');
@@ -66,6 +129,8 @@ export function createInitialState({
   hostPlayer = null,
   lang = 'ca',
   spice = 'correfoc',
+  allowedPacks = null,
+  allowedModes = null,
   caganerRounds = 1,
   totalRounds = null,
   playStyle = 'p2p' // 'p2p' | 'solo' | 'tv'
@@ -89,9 +154,18 @@ export function createInitialState({
     }
   }
 
-  const allowedModes = [...MODE_ORDER];
+  const validPacks = Array.isArray(allowedPacks)
+    ? allowedPacks.filter((p) => PACK_IDS.includes(p))
+    : [];
+  const nextPacks = validPacks.length > 0 ? validPacks : [...PACK_IDS];
+
+  const validModes = Array.isArray(allowedModes)
+    ? allowedModes.filter((m) => MODE_ORDER.includes(m))
+    : [];
+  const nextModes = validModes.length > 0 ? validModes : [...DEFAULT_ALLOWED_MODES];
+
   const safeCag = Math.max(1, Math.min(4, Math.round(Number(caganerRounds) || 1)));
-  const roundQueue = buildRoundQueue(allowedModes, safeCag);
+  const roundQueue = buildRoundQueue(nextModes, safeCag);
 
   return {
     roomCode,
@@ -107,10 +181,12 @@ export function createInitialState({
     barretines: 3, // 0..3
     escandol: 15, // 0..100
     roundIndex: 0,
-    allowedModes,
+    allowedModes: nextModes,
+    allowedPacks: nextPacks,
     usedIds: [],
     caganerOrder: [],
     rauxaOrder: [],
+    bombaOrder: [],
     round: null,
     lastResult: null,
     history: [],
@@ -185,13 +261,20 @@ export function startGame(state, options = {}, rng = Math.random) {
     state.caganerRounds = Math.max(1, Math.min(4, Math.round(Number(options.caganerRounds) || 1)));
   }
 
+  if (Array.isArray(options.allowedPacks)) {
+    const validPacks = options.allowedPacks.filter((p) => PACK_IDS.includes(p));
+    state.allowedPacks = validPacks.length > 0 ? validPacks : [...PACK_IDS];
+  } else if (!Array.isArray(state.allowedPacks) || state.allowedPacks.length === 0) {
+    state.allowedPacks = [...PACK_IDS];
+  }
+
   if (Array.isArray(options.allowedModes) && options.allowedModes.length > 0) {
     const valid = options.allowedModes.filter((m) => MODE_ORDER.includes(m));
-    state.allowedModes = valid.length > 0 ? valid : [...MODE_ORDER];
+    state.allowedModes = valid.length > 0 ? valid : [...DEFAULT_ALLOWED_MODES];
   } else if (options.forceMode && MODE_ORDER.includes(options.forceMode)) {
     state.allowedModes = [options.forceMode];
   } else if (!Array.isArray(state.allowedModes) || state.allowedModes.length === 0) {
-    state.allowedModes = [...MODE_ORDER];
+    state.allowedModes = [...DEFAULT_ALLOWED_MODES];
   }
 
   // Ensure at least 2 players (auto-add witty bots if host launches solo!)
@@ -205,11 +288,12 @@ export function startGame(state, options = {}, rng = Math.random) {
   state.roundQueue = buildRoundQueue(state.allowedModes, state.caganerRounds);
   state.totalRounds = options.totalRounds || state.roundQueue.length;
 
-  // Shuffle actor turn orders so Round 1 clue-giver & hot-seat are always random!
+  // Shuffle actor turn orders so Round 1 clue-giver, hot-seat & bomb holder are always random!
   const humanPlayers = state.players.filter((p) => !p.isBot && p.connected);
   const actorPool = humanPlayers.length > 0 ? humanPlayers : state.players;
   state.caganerOrder = shuffle(actorPool.map((p) => p.id), rng);
   state.rauxaOrder = shuffle(actorPool.map((p) => p.id), rng);
+  state.bombaOrder = shuffle(state.players.filter((p) => p.connected).map((p) => p.id), rng);
 
   state.castellTier = 1;
   state.barretines = 3;
@@ -239,9 +323,11 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
   const used = new Set(state.usedIds || []);
   const humanPlayers = state.players.filter((p) => !p.isBot && p.connected);
   const actorPool = humanPlayers.length > 0 ? humanPlayers : state.players;
+  const connectedPlayers = state.players.filter((p) => p.connected);
+  const bombaPool = connectedPlayers.length > 0 ? connectedPlayers : state.players;
 
   if (mode === 'caganer') {
-    const pool = filterBySpice(CAGANER_SPECTRUMS, state.spice);
+    const pool = filterByPacksAndSpice(CAGANER_SPECTRUMS, state.allowedPacks, state.spice);
     const spectrum = pickRandom(pool, used, rng);
     const clueGiver = pickNextActor(state, 'caganerOrder', actorPool, rng);
     const target = Math.floor(12 + rng() * 76); // 12..87
@@ -261,7 +347,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
       guesses
     };
   } else if (mode === 'coartada') {
-    const pool = filterBySpice(COARTADA_CASES, state.spice);
+    const pool = filterByPacksAndSpice(COARTADA_CASES, state.allowedPacks, state.spice);
     const kase = pickRandom(pool, used, rng);
     const shuffledClues = shuffle(kase.clues, rng);
     const secretClues = {};
@@ -324,9 +410,74 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
       round.orders[p.id] = createTioOrderForViewer(round, p.id, rng);
     }
     state.round = round;
+  } else if (mode === 'dites') {
+    const pool = filterByPacksAndSpice(DITES_DB, state.allowedPacks, state.spice);
+    const item = pickRandom(pool, used, rng);
+    state.round = {
+      mode: 'dites',
+      subPhase: 'write', // 'write' | 'vote'
+      item,
+      submissions: {},
+      options: [],
+      votes: {}
+    };
+  } else if (mode === 'bomba') {
+    const pool = filterByPacksAndSpice(BOMBA_PROMPTS_DB, state.allowedPacks, state.spice);
+    const promptItem = pickRandom(pool, used, rng);
+    const holder = pickNextActor(state, 'bombaOrder', bombaPool, rng);
+    const targetPasses = Math.max(5, state.players.length * 2);
+    const durationMs = Math.round(BOMBA_MIN_MS + rng() * (BOMBA_MAX_MS - BOMBA_MIN_MS));
+    // Timed mode: ALWAYS begins in 'briefing' with timer paused until Cap de Colla starts!
+    state.round = {
+      mode: 'bomba',
+      subPhase: 'briefing', // 'briefing' | 'active'
+      prompt: {
+        id: promptItem.id,
+        pack: promptItem.pack,
+        category: promptItem.category,
+        examples: promptItem.examples || []
+      },
+      holderId: holder.id,
+      lastHolderId: null,
+      passCount: 0,
+      targetPasses,
+      endsAt: null,
+      startedAt: null,
+      durationMs,
+      lastFuseState: 'calm',
+      passHistory: []
+    };
+  } else if (mode === 'qui_colla') {
+    const pool = filterByPacksAndSpice(QUI_COLLA_DB, state.allowedPacks, state.spice);
+    const promptItem = pickRandom(pool, used, rng);
+    state.round = {
+      mode: 'qui_colla',
+      subPhase: 'vote',
+      prompt: {
+        id: promptItem.id,
+        pack: promptItem.pack,
+        spice: promptItem.spice,
+        prompt: promptItem.prompt
+      },
+      votes: {}
+    };
+  } else if (mode === 'preu_just') {
+    const pool = filterByPacksAndSpice(PREU_JUST_DB, state.allowedPacks, state.spice);
+    const item = pickRandom(pool, used, rng);
+    const mid = clampToItemRange((Number(item.min) + Number(item.max)) / 2, item);
+    const guesses = {};
+    for (const p of state.players) {
+      guesses[p.id] = { value: mid, locked: false };
+    }
+    state.round = {
+      mode: 'preu_just',
+      subPhase: 'guess',
+      item,
+      guesses
+    };
   } else {
     // 'rauxa'
-    const pool = filterBySpice(RAUXA_DILEMMAS, state.spice);
+    const pool = filterByPacksAndSpice(RAUXA_DILEMMAS, state.allowedPacks, state.spice);
     const dilemma = pickRandom(pool, used, rng);
     const hotSeat = pickNextActor(state, 'rauxaOrder', actorPool, rng);
     state.round = {
@@ -408,7 +559,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
   if (!state || state.phase !== 'playing' || !state.round) return state;
   const r = state.round;
 
-  // --- PRE-TIMER BRIEFING START (Coartada & Caga Tió!) ---
+  // --- PRE-TIMER BRIEFING START (Coartada, Caga Tió! & Passa la Bomba!) ---
   if (action.type === 'ROUND_START_TIMER' && r.subPhase === 'briefing') {
     const now = Date.now();
     if (r.mode === 'coartada') {
@@ -417,6 +568,11 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
     } else if (r.mode === 'tio') {
       r.subPhase = 'blitz';
       r.endsAt = now + (r.blitzDurationMs || TIO_BLITZ_MS);
+    } else if (r.mode === 'bomba') {
+      r.subPhase = 'active';
+      r.startedAt = now;
+      r.endsAt = now + (r.durationMs || BOMBA_DURATION_MS);
+      r.lastFuseState = 'calm';
     }
     triggerFx(state, 'sparks', 'SOM-HI!');
     return state;
@@ -579,6 +735,102 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
     }
   }
 
+  // --- MODE 5: DITES I MOTS ---
+  if (r.mode === 'dites') {
+    if (action.type === 'DITES_SUBMIT' && r.subPhase === 'write') {
+      const cleaned = String(action.text || '').trim().slice(0, 140);
+      if (!cleaned) return state;
+      r.submissions[playerId] = cleaned;
+      checkDitesReadyToVote(state, rng);
+      return state;
+    }
+    if (action.type === 'DITES_VOTE' && r.subPhase === 'vote') {
+      const opt = r.options.find((o) => o.id === action.optionId);
+      if (!opt) return state;
+      // Never allow voting for your own invented answer
+      if (opt.authorId === playerId) return state;
+      r.votes[playerId] = opt.id;
+      checkDitesResolve(state, rng);
+      return state;
+    }
+  }
+
+  // --- MODE 6: PASSA LA BOMBA! ---
+  if (r.mode === 'bomba' && r.subPhase === 'active') {
+    if (action.type === 'BOMBA_PASS' && playerId === r.holderId) {
+      const candidates = state.players.filter((p) => p.connected && p.id !== r.holderId);
+      let nextHolder = null;
+      if (action.targetId) {
+        nextHolder = candidates.find((p) => p.id === action.targetId) || null;
+      }
+      if (!nextHolder && candidates.length > 0) {
+        const preferred = candidates.length > 1
+          ? candidates.filter((p) => p.id !== r.lastHolderId)
+          : candidates;
+        const pool = preferred.length > 0 ? preferred : candidates;
+        nextHolder = pool[Math.floor(rng() * pool.length)];
+      }
+      r.passCount += 1;
+      r.passHistory.push(playerId);
+      r.lastHolderId = playerId;
+      if (nextHolder) r.holderId = nextHolder.id;
+      triggerFx(state, 'tio_hit', 'PASSADA!');
+
+      if (r.passCount >= r.targetPasses) {
+        finishRound(state, {
+          success: true,
+          deltaTier: 2,
+          deltaHeat: 14,
+          headline: pickHeadline('bomba_win', rng),
+          detail: {
+            ca: `Heu fet ${r.passCount} / ${r.targetPasses} passades sense que peti! +2 pisos al Castell!`
+          },
+          revealData: {
+            passCount: r.passCount,
+            targetPasses: r.targetPasses,
+            explodedOnId: null,
+            explodedOnName: null,
+            prompt: r.prompt,
+            passHistory: [...r.passHistory]
+          }
+        });
+      }
+      return state;
+    }
+    if (action.type === 'BOMBA_BOOM') {
+      resolveBombaBoom(state, rng);
+      return state;
+    }
+  }
+
+  // --- MODE 7: QUI DE LA COLLA…? ---
+  if (r.mode === 'qui_colla' && r.subPhase === 'vote') {
+    if (action.type === 'QUI_COLLA_VOTE') {
+      const targetExists = state.players.some((p) => p.id === action.targetId);
+      if (!targetExists) return state;
+      r.votes[playerId] = action.targetId;
+      checkQuiCollaResolve(state, rng);
+      return state;
+    }
+  }
+
+  // --- MODE 8: EL PREU JUST ---
+  if (r.mode === 'preu_just' && r.subPhase === 'guess') {
+    if (action.type === 'PREU_JUST_SLIDE') {
+      const prev = r.guesses[playerId];
+      if (prev?.locked) return state;
+      const val = clampToItemRange(action.value, r.item);
+      r.guesses[playerId] = {
+        value: val,
+        locked: Boolean(action.lock)
+      };
+      if (action.lock) {
+        checkPreuJustResolve(state, rng);
+      }
+      return state;
+    }
+  }
+
   return state;
 }
 
@@ -727,8 +979,303 @@ function checkRauxaResolve(state, rng = Math.random) {
   }
 }
 
+function checkDitesReadyToVote(state, rng = Math.random) {
+  const r = state.round;
+  const active = state.players.filter((p) => p.connected);
+  if (active.length === 0) return;
+  if (active.some((p) => !r.submissions[p.id])) return;
+
+  const rawOptions = [
+    {
+      id: 'opt_real',
+      text: t(r.item.answer, state.lang),
+      isReal: true,
+      authorId: null
+    }
+  ];
+  for (const p of active) {
+    const text = r.submissions[p.id];
+    if (!text) continue;
+    rawOptions.push({
+      id: `opt_${p.id}`,
+      text,
+      isReal: false,
+      authorId: p.id
+    });
+  }
+  r.options = shuffle(rawOptions, rng);
+  r.subPhase = 'vote';
+  r.votes = {};
+}
+
+function checkDitesResolve(state, rng = Math.random) {
+  const r = state.round;
+  const active = state.players.filter((p) => p.connected);
+  if (active.length === 0) return;
+  if (active.some((p) => !r.votes[p.id])) return;
+
+  const votersByOption = {};
+  for (const opt of r.options) votersByOption[opt.id] = [];
+  for (const p of active) {
+    const chosenId = r.votes[p.id];
+    if (chosenId && votersByOption[chosenId]) votersByOption[chosenId].push(p.id);
+  }
+
+  const realOpt = r.options.find((o) => o.isReal);
+  const correctIds = realOpt ? (votersByOption[realOpt.id] || []) : [];
+  const fooledBy = {};
+
+  const revealedOptions = r.options.map((opt) => {
+    const voters = votersByOption[opt.id] || [];
+    if (!opt.isReal && opt.authorId && voters.length > 0) {
+      fooledBy[opt.authorId] = (fooledBy[opt.authorId] || 0) + voters.length;
+      const author = state.players.find((p) => p.id === opt.authorId);
+      if (author) author.points = (author.points || 0) + voters.length;
+    }
+    return {
+      id: opt.id,
+      text: opt.text,
+      isReal: opt.isReal,
+      authorId: opt.authorId,
+      votes: voters
+    };
+  });
+
+  for (const pid of correctIds) {
+    const p = state.players.find((pl) => pl.id === pid);
+    if (p) p.points = (p.points || 0) + 2;
+  }
+
+  const needed = Math.ceil(active.length / 2);
+  const revealData = {
+    item: {
+      id: r.item.id,
+      kind: r.item.kind,
+      pack: r.item.pack,
+      prompt: r.item.prompt,
+      answer: r.item.answer
+    },
+    answer: r.item.answer,
+    options: revealedOptions,
+    votes: { ...r.votes },
+    correctIds,
+    fooledBy
+  };
+
+  if (correctIds.length === active.length) {
+    finishRound(state, {
+      success: true,
+      deltaTier: 2,
+      deltaHeat: 8,
+      headline: pickHeadline('dites_win', rng),
+      detail: {
+        ca: `Ple total! Tots ${correctIds.length} heu reconegut la resposta real: «${t(r.item.answer, state.lang)}». +2 pisos!`
+      },
+      revealData
+    });
+  } else if (correctIds.length >= needed) {
+    finishRound(state, {
+      success: true,
+      deltaTier: 1,
+      deltaHeat: 12,
+      headline: pickHeadline('dites_partial', rng),
+      detail: {
+        ca: `${correctIds.length} de ${active.length} heu trobat la bona («${t(r.item.answer, state.lang)}»). +1 pis!`
+      },
+      revealData
+    });
+  } else {
+    finishRound(state, {
+      success: false,
+      deltaTier: -1,
+      deltaHeat: 16,
+      headline: pickHeadline('dites_fail', rng),
+      detail: {
+        ca: `Només ${correctIds.length} de ${active.length} han encertat la real: «${t(r.item.answer, state.lang)}». Perdeu 1 Barretina.`
+      },
+      revealData
+    });
+  }
+}
+
+function resolveBombaBoom(state, rng = Math.random) {
+  const r = state.round;
+  const holder = state.players.find((p) => p.id === r.holderId);
+  const half = Math.ceil(r.targetPasses / 2);
+  const survived = r.passCount >= half;
+  const holderName = holder?.name || 'la colla';
+
+  finishRound(state, {
+    success: survived,
+    deltaTier: survived ? 1 : -1,
+    deltaHeat: survived ? 16 : 22,
+    headline: pickHeadline(survived ? 'bomba_survive' : 'bomba_boom', rng),
+    detail: {
+      ca: survived
+        ? `Ha petat a les mans de ${holderName}, però havíeu fet ${r.passCount} / ${r.targetPasses} passades!`
+        : `BUM a les mans de ${holderName}! Només ${r.passCount} / ${r.targetPasses} passades. Perdeu 1 Barretina.`
+    },
+    revealData: {
+      passCount: r.passCount,
+      targetPasses: r.targetPasses,
+      explodedOnId: r.holderId,
+      explodedOnName: holderName,
+      prompt: r.prompt,
+      passHistory: [...(r.passHistory || [])]
+    }
+  });
+}
+
+function checkQuiCollaResolve(state, rng = Math.random) {
+  const r = state.round;
+  const active = state.players.filter((p) => p.connected);
+  if (active.length === 0) return;
+  if (active.some((p) => !r.votes[p.id])) return;
+
+  const tally = {};
+  for (const p of active) {
+    const targetId = r.votes[p.id];
+    if (!targetId) continue;
+    tally[targetId] = (tally[targetId] || 0) + 1;
+  }
+  const topCount = Math.max(...Object.values(tally));
+  const winnerIds = Object.keys(tally).filter((id) => tally[id] === topCount);
+  const consensusRatio = topCount / active.length;
+  const hasConsensus = consensusRatio >= 0.5;
+
+  const winnerNames = winnerIds
+    .map((id) => state.players.find((p) => p.id === id)?.name || id)
+    .join(' i ');
+
+  if (hasConsensus) {
+    for (const p of active) {
+      if (winnerIds.includes(r.votes[p.id])) p.points = (p.points || 0) + 1;
+    }
+  }
+
+  finishRound(state, {
+    success: hasConsensus,
+    deltaTier: hasConsensus ? 1 : 0,
+    deltaHeat: hasConsensus ? 12 : 15,
+    headline: pickHeadline(hasConsensus ? 'qui_colla_consensus' : 'qui_colla_split', rng),
+    detail: {
+      ca: hasConsensus
+        ? `Consens! ${topCount} de ${active.length} vots apunten a ${winnerNames}. +1 pis al Castell!`
+        : `Divisió total (${topCount} / ${active.length} vots màxims per ${winnerNames}). No arribeu al 50%.`
+    },
+    revealData: {
+      prompt: r.prompt,
+      winnerIds,
+      tally,
+      votes: { ...r.votes },
+      topCount,
+      total: active.length,
+      consensusRatio
+    }
+  });
+}
+
+function checkPreuJustResolve(state, rng = Math.random) {
+  const r = state.round;
+  const active = state.players.filter((p) => p.connected);
+  if (active.length === 0) return;
+  if (active.some((p) => !r.guesses[p.id]?.locked)) return;
+
+  const min = Number(r.item.min);
+  const max = Number(r.item.max);
+  const range = Math.max(1e-6, max - min);
+  const answer = Number(r.item.answer);
+  const stepDecimals = getStepDecimals(r.item.step);
+
+  let minErr = Infinity;
+  let sumVal = 0;
+  for (const p of active) {
+    const val = Number(r.guesses[p.id]?.value ?? min);
+    sumVal += val;
+    const err = Math.abs(val - answer);
+    if (err < minErr) minErr = err;
+  }
+
+  const closestIds = active
+    .filter((p) => Math.abs(Math.abs(Number(r.guesses[p.id]?.value ?? min) - answer) - minErr) < 1e-9)
+    .map((p) => p.id);
+
+  for (const pid of closestIds) {
+    const p = state.players.find((pl) => pl.id === pid);
+    if (p) p.points = (p.points || 0) + 2;
+  }
+
+  const errorPct = Math.round((minErr / range) * 1000) / 10;
+  const avgRaw = sumVal / active.length;
+  const avgValue = stepDecimals > 0 ? Number(avgRaw.toFixed(stepDecimals)) : Math.round(avgRaw);
+  const avgErrorPct = Math.round((Math.abs(avgRaw - answer) / range) * 1000) / 10;
+  const unit = r.item.unit ? ` ${r.item.unit}` : '';
+  const closestNames = closestIds
+    .map((id) => state.players.find((p) => p.id === id)?.name || id)
+    .join(' i ');
+
+  const revealData = {
+    item: {
+      id: r.item.id,
+      pack: r.item.pack,
+      question: r.item.question,
+      min: r.item.min,
+      max: r.item.max,
+      step: r.item.step,
+      unit: r.item.unit,
+      answer: r.item.answer,
+      note: r.item.note
+    },
+    answer: r.item.answer,
+    note: r.item.note,
+    unit: r.item.unit || '',
+    closestIds,
+    errorPct,
+    avgValue,
+    avgErrorPct,
+    guesses: Object.fromEntries(
+      Object.entries(r.guesses).map(([id, g]) => [id, { value: g.value, locked: g.locked }])
+    )
+  };
+
+  if (errorPct <= 12) {
+    finishRound(state, {
+      success: true,
+      deltaTier: 2,
+      deltaHeat: 10,
+      headline: pickHeadline('preu_just_bullseye', rng),
+      detail: {
+        ca: `Xifra real: ${answer}${unit}. ${closestNames} s’ha quedat a només un ${errorPct}% del rang! +2 pisos!`
+      },
+      revealData
+    });
+  } else if (errorPct <= 28) {
+    finishRound(state, {
+      success: true,
+      deltaTier: 1,
+      deltaHeat: 8,
+      headline: pickHeadline('preu_just_close', rng),
+      detail: {
+        ca: `Xifra real: ${answer}${unit}. ${closestNames} ha clavat un marge del ${errorPct}%. +1 pis!`
+      },
+      revealData
+    });
+  } else {
+    finishRound(state, {
+      success: false,
+      deltaTier: -1,
+      deltaHeat: 16,
+      headline: pickHeadline('preu_just_miss', rng),
+      detail: {
+        ca: `Xifra real: ${answer}${unit}. El més proper (${closestNames}) s’ha desviat un ${errorPct}%. Perdeu 1 Barretina.`
+      },
+      revealData
+    });
+  }
+}
+
 /**
- * Trigger periodic Caga Tió Pinya sync event or auto-advance timers on host tick.
+ * Trigger periodic Caga Tió Pinya sync event, bomba fuse escalation, or auto-advance timers on host tick.
  * Never ticks while in pre-timer 'briefing'!
  */
 export function tickHostTimers(state, now = Date.now(), rng = Math.random) {
@@ -757,6 +1304,21 @@ export function tickHostTimers(state, now = Date.now(), rng = Math.random) {
       r.pinyaEvent.active = false;
       state.escandol = Math.min(100, state.escandol + 8);
       triggerFx(state, 'wobble', 'PINYA PERDUDA!');
+      changed = true;
+    }
+  }
+
+  if (r.mode === 'bomba' && r.subPhase === 'active' && r.endsAt) {
+    if (now >= r.endsAt) {
+      resolveBombaBoom(state, rng);
+      return true;
+    }
+    const nextFuse = computeFuseState(r, now);
+    if (nextFuse !== r.lastFuseState) {
+      r.lastFuseState = nextFuse;
+      if (nextFuse === 'panic') {
+        triggerFx(state, 'wobble', 'METXA CURTA!');
+      }
       changed = true;
     }
   }
@@ -844,11 +1406,82 @@ export function runBotStep(state, rng = Math.random) {
     }
   }
 
+  if (r.mode === 'dites') {
+    if (r.subPhase === 'write') {
+      const waitingBot = bots.find((b) => !r.submissions[b.id]);
+      if (waitingBot) {
+        const usedTexts = new Set(Object.values(r.submissions));
+        const fakeList = (r.item.fakeHints || []).map((h) => t(h, state.lang)).filter(Boolean);
+        const fresh = fakeList.filter((txt) => !usedTexts.has(txt));
+        const pool = fresh.length > 0 ? fresh : fakeList;
+        const pick = pool.length > 0
+          ? pool[Math.floor(rng() * pool.length)]
+          : 'Un invent de sobretaula ben creïble';
+        applyPlayerAction(state, waitingBot.id, { type: 'DITES_SUBMIT', text: pick }, rng);
+        return true;
+      }
+    }
+    if (r.subPhase === 'vote') {
+      const waitingBot = bots.find((b) => !r.votes[b.id]);
+      if (waitingBot) {
+        const eligible = r.options.filter((o) => o.authorId !== waitingBot.id);
+        const realOpt = eligible.find((o) => o.isReal);
+        const chosen = (realOpt && rng() < 0.45)
+          ? realOpt
+          : eligible[Math.floor(rng() * eligible.length)];
+        if (chosen) {
+          applyPlayerAction(state, waitingBot.id, { type: 'DITES_VOTE', optionId: chosen.id }, rng);
+          return true;
+        }
+      }
+    }
+  }
+
+  if (r.mode === 'bomba' && r.subPhase === 'active') {
+    const botHolder = bots.find((b) => b.id === r.holderId);
+    if (botHolder) {
+      const candidates = state.players.filter((p) => p.connected && p.id !== botHolder.id);
+      const preferred = candidates.length > 1
+        ? candidates.filter((p) => p.id !== r.lastHolderId)
+        : candidates;
+      const pool = preferred.length > 0 ? preferred : candidates;
+      const target = pool.length > 0 ? pool[Math.floor(rng() * pool.length)] : null;
+      applyPlayerAction(state, botHolder.id, {
+        type: 'BOMBA_PASS',
+        targetId: target?.id
+      }, rng);
+      return true;
+    }
+  }
+
+  if (r.mode === 'qui_colla' && r.subPhase === 'vote') {
+    const waitingBot = bots.find((b) => !r.votes[b.id]);
+    if (waitingBot) {
+      const humanVote = state.players.find((p) => !p.isBot && r.votes[p.id]);
+      const targetId = (humanVote && rng() < 0.55)
+        ? r.votes[humanVote.id]
+        : state.players[Math.floor(rng() * state.players.length)].id;
+      applyPlayerAction(state, waitingBot.id, { type: 'QUI_COLLA_VOTE', targetId }, rng);
+      return true;
+    }
+  }
+
+  if (r.mode === 'preu_just' && r.subPhase === 'guess') {
+    const unlockedBot = bots.find((b) => !r.guesses[b.id]?.locked);
+    if (unlockedBot) {
+      const range = Math.max(1, Number(r.item.max) - Number(r.item.min));
+      const jitter = (rng() - 0.5) * range * 0.52;
+      const val = clampToItemRange(Number(r.item.answer) + jitter, r.item);
+      applyPlayerAction(state, unlockedBot.id, { type: 'PREU_JUST_SLIDE', value: val, lock: true }, rng);
+      return true;
+    }
+  }
+
   return changed;
 }
 
 /**
- * Build a privacy-preserving per-player view so secret targets/clues never leak over P2P.
+ * Build a privacy-preserving per-player view so secret targets/clues/answers never leak over P2P.
  */
 export function buildPlayerView(state, viewerId) {
   const viewer = state.players.find((p) => p.id === viewerId);
@@ -862,6 +1495,7 @@ export function buildPlayerView(state, viewerId) {
     phase: state.phase,
     players: state.players,
     allowedModes: state.allowedModes,
+    allowedPacks: state.allowedPacks || [...PACK_IDS],
     castellTier: state.castellTier,
     barretines: state.barretines,
     escandol: state.escandol,
@@ -933,6 +1567,72 @@ export function buildPlayerView(state, viewerId) {
       blitzDurationMs: r.blitzDurationMs || TIO_BLITZ_MS,
       pinyaEvent: r.pinyaEvent
     };
+  } else if (r.mode === 'dites') {
+    base.round = {
+      mode: 'dites',
+      meta: MODE_META.dites,
+      subPhase: r.subPhase,
+      kind: r.item.kind,
+      pack: r.item.pack,
+      prompt: r.item.prompt,
+      fakeHints: r.subPhase === 'write' ? (r.item.fakeHints || []) : [],
+      mySubmission: r.submissions[viewerId] ?? null,
+      submittedIds: Object.keys(r.submissions),
+      options: r.subPhase === 'vote'
+        ? r.options.map((o) => ({ id: o.id, text: o.text, isMine: o.authorId === viewerId }))
+        : [],
+      myVote: r.votes[viewerId] ?? null,
+      votedIds: Object.keys(r.votes)
+    };
+  } else if (r.mode === 'bomba') {
+    base.round = {
+      mode: 'bomba',
+      meta: MODE_META.bomba,
+      subPhase: r.subPhase,
+      prompt: {
+        id: r.prompt.id,
+        pack: r.prompt.pack,
+        category: r.prompt.category,
+        examples: r.prompt.examples
+      },
+      holderId: r.holderId,
+      isHolder: viewerId === r.holderId,
+      passCount: r.passCount,
+      targetPasses: r.targetPasses,
+      fuseState: computeFuseState(r)
+    };
+  } else if (r.mode === 'qui_colla') {
+    base.round = {
+      mode: 'qui_colla',
+      meta: MODE_META.qui_colla,
+      subPhase: r.subPhase,
+      pack: r.prompt.pack,
+      prompt: r.prompt.prompt,
+      myVote: r.votes[viewerId] ?? null,
+      votedIds: Object.keys(r.votes)
+    };
+  } else if (r.mode === 'preu_just') {
+    const mid = clampToItemRange((Number(r.item.min) + Number(r.item.max)) / 2, r.item);
+    base.round = {
+      mode: 'preu_just',
+      meta: MODE_META.preu_just,
+      subPhase: r.subPhase,
+      pack: r.item.pack,
+      item: {
+        id: r.item.id,
+        pack: r.item.pack,
+        question: r.item.question,
+        min: r.item.min,
+        max: r.item.max,
+        step: r.item.step,
+        unit: r.item.unit
+      },
+      myGuess: r.guesses[viewerId] || { value: mid, locked: false },
+      lockedIds: Object.keys(r.guesses).filter((id) => r.guesses[id]?.locked),
+      guesses: Object.fromEntries(
+        Object.entries(r.guesses).map(([id, g]) => [id, { locked: Boolean(g?.locked) }])
+      )
+    };
   } else if (r.mode === 'rauxa') {
     base.round = {
       mode: 'rauxa',
@@ -964,6 +1664,7 @@ export function buildTvView(state) {
     phase: state.phase,
     players: state.players,
     allowedModes: state.allowedModes,
+    allowedPacks: state.allowedPacks || [...PACK_IDS],
     castellTier: state.castellTier,
     barretines: state.barretines,
     escandol: state.escandol,
@@ -1016,6 +1717,65 @@ export function buildTvView(state) {
       endsAt: r.endsAt,
       blitzDurationMs: r.blitzDurationMs || TIO_BLITZ_MS,
       pinyaEvent: r.pinyaEvent
+    };
+  } else if (r.mode === 'dites') {
+    base.round = {
+      mode: 'dites',
+      meta: MODE_META.dites,
+      subPhase: r.subPhase,
+      kind: r.item.kind,
+      pack: r.item.pack,
+      prompt: r.item.prompt,
+      submittedIds: Object.keys(r.submissions),
+      options: r.subPhase === 'vote'
+        ? r.options.map((o) => ({ id: o.id, text: o.text }))
+        : [],
+      votedIds: Object.keys(r.votes)
+    };
+  } else if (r.mode === 'bomba') {
+    base.round = {
+      mode: 'bomba',
+      meta: MODE_META.bomba,
+      subPhase: r.subPhase,
+      prompt: {
+        id: r.prompt.id,
+        pack: r.prompt.pack,
+        category: r.prompt.category,
+        examples: r.prompt.examples
+      },
+      holderId: r.holderId,
+      passCount: r.passCount,
+      targetPasses: r.targetPasses,
+      fuseState: computeFuseState(r)
+    };
+  } else if (r.mode === 'qui_colla') {
+    base.round = {
+      mode: 'qui_colla',
+      meta: MODE_META.qui_colla,
+      subPhase: r.subPhase,
+      pack: r.prompt.pack,
+      prompt: r.prompt.prompt,
+      votedIds: Object.keys(r.votes),
+      voteCount: Object.keys(r.votes).length
+    };
+  } else if (r.mode === 'preu_just') {
+    const lockedIds = Object.keys(r.guesses).filter((id) => r.guesses[id]?.locked);
+    base.round = {
+      mode: 'preu_just',
+      meta: MODE_META.preu_just,
+      subPhase: r.subPhase,
+      pack: r.item.pack,
+      item: {
+        id: r.item.id,
+        pack: r.item.pack,
+        question: r.item.question,
+        min: r.item.min,
+        max: r.item.max,
+        step: r.item.step,
+        unit: r.item.unit
+      },
+      lockedIds,
+      lockedCount: lockedIds.length
     };
   } else if (r.mode === 'rauxa') {
     base.round = {

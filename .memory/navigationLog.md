@@ -27,4 +27,4 @@
   - `npm test` — **25** Node unit tests (`tests/game.test.mjs`) covering SDP/URL codec, peer dedup, all 8 modes, `briefing` subPhase, `normalizeModeRounds`, per-mode `buildRoundQueue`, `filterByPacks`, content schema & pack coverage (incl. enriched `nadal`), zero-spoiler TV views, Jackbox TV-Host, MQTT packet codec, hidden UI version, and static hygiene.
   - `npm run build` — Rebuilds `public/vendor/qr-lib.js` (`qrcode` + `jsqr` + `peerjs`) and standalone offline `dist/la-colla.html` (**653 KB**).
   - `npm start` — Runs local Express server on `http://localhost:8080`.
-  - `.github/workflows/pages.yml` — Static GitHub Pages auto-deploy of `public/` on every push to `main`.
+  - `.github/workflows/pages.yml` — Static GitHub Pages auto-deploy of `public/` on every push to `main` (Node 24 actions: `checkout@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5`, split into `build` → `deploy` jobs).

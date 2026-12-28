@@ -123,7 +123,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v26 · Mode TV');
+    console.info('[LA COLLA] v27 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 

@@ -343,7 +343,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v26');
+    console.info('[LA COLLA] v27');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -1222,7 +1222,7 @@ class LaCollaApp {
     this.persistProfile();
     this.screen = 'lobby';
     this.view = null;
-    this.connectingStatus = 'Obrint sala P2P en 1 sol QR…';
+    this.connectingStatus = 'Obrint sala…';
     this.render();
 
     try {
@@ -1547,8 +1547,8 @@ class LaCollaApp {
           </div>
           <div class="rules-pillar">
             <span class="rules-pillar-ico">${getSpriteSvg('qr', { size: 18 })}</span>
-            <strong>1 sol QR</strong>
-            <span>Sense comptes</span>
+            <strong>Sense comptes</strong>
+            <span>Entra per QR</span>
           </div>
         </div>
         <p class="rules-intro">
@@ -1985,7 +1985,6 @@ class LaCollaApp {
 
           <div class="home-highlights" aria-label="Punts forts">
             <span class="home-highlight-pill">${getSpriteSvg('spark', { size: 13 })} 8 proves</span>
-            <span class="home-highlight-pill">${getSpriteSvg('qr', { size: 13 })} 1 sol QR</span>
             <span class="home-highlight-pill">${getSpriteSvg('senyera', { size: 13 })} 100% català</span>
           </div>
         </div>

@@ -343,7 +343,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v25');
+    console.info('[LA COLLA] v26');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -1536,14 +1536,14 @@ class LaCollaApp {
       <div class="rules-section">
         <div class="rules-pillars">
           <div class="rules-pillar">
-            <span class="rules-pillar-ico">${getSpriteSvg('flame', { size: 18 })}</span>
-            <strong>Castell 10/10</strong>
-            <span>Pugeu pisos junts</span>
+            <span class="rules-pillar-ico">${getSpriteSvg('qui_colla', { size: 18 })}</span>
+            <strong>2–6 amics</strong>
+            <span>Tots en grup</span>
           </div>
           <div class="rules-pillar">
-            <span class="rules-pillar-ico">${getSpriteSvg('barretina', { size: 18 })}</span>
-            <strong>3 Barretines</strong>
-            <span>Vides de la colla</span>
+            <span class="rules-pillar-ico">${getSpriteSvg('spark', { size: 18 })}</span>
+            <strong>8 proves</strong>
+            <span>Sense eliminats</span>
           </div>
           <div class="rules-pillar">
             <span class="rules-pillar-ico">${getSpriteSvg('qr', { size: 18 })}</span>
@@ -1552,7 +1552,7 @@ class LaCollaApp {
           </div>
         </div>
         <p class="rules-intro">
-          Tots jugueu <strong>al mateix equip</strong>. Supereu les proves per coronar el Castell abans de perdre les 3 Barretines!
+          Sense regles complicades ni eliminats: entreu amb un QR, jugueu totes les rondes que trieu i passeu una bona estona!
         </p>
       </div>
 
@@ -1731,26 +1731,16 @@ class LaCollaApp {
     }
 
     const v = this.view;
-    const tier = v ? v.castellTier : 1;
-    const lives = v ? v.barretines : 3;
-    const heat = v ? v.escandol : 20;
+    const wins = (v?.history || []).filter((h) => h.success).length;
 
-    this.hudTier.innerHTML = `CASTELL <strong>${tier}/10</strong>`;
-    this.hudHeat.innerHTML = `ESCÀNDOL <strong>${heat}%</strong>`;
+    this.hudTier.innerHTML = v && v.totalRounds
+      ? `RONDA <strong>${v.roundIndex}/${v.totalRounds}</strong>`
+      : 'RONDA <strong>—</strong>';
+    this.hudLives.innerHTML = `SUPERADES <strong>${wins}</strong>`;
+    this.hudHeat.innerHTML = `COLLA <strong>${v ? v.players.length : 0}</strong>`;
 
-    let caps = '';
-    for (let i = 0; i < 3; i++) {
-      caps += `<span class="life-cap ${i >= lives ? 'lost' : ''}">${getSpriteSvg('barretina', { size: 17 })}</span>`;
-    }
-    this.hudLives.innerHTML = `<span class="lives-row">${caps}</span>`;
-
-    if (v && (v.phase === 'playing' || v.phase === 'round_result')) {
-      this.stageRoomLabel.textContent = `${v.players.length} JUG.`;
-      this.stageRoundLabel.textContent = `RONDA ${v.roundIndex}/${v.totalRounds}`;
-    } else {
-      this.stageRoomLabel.textContent = '';
-      this.stageRoundLabel.textContent = '';
-    }
+    this.stageRoomLabel.textContent = '';
+    this.stageRoundLabel.textContent = '';
   }
 
   updateLiveTimers() {
@@ -1872,6 +1862,22 @@ class LaCollaApp {
   }
 
   renderHome() {
+    const buildGarlanda = (extraClass = '') => `
+      <svg class="home-garlanda ${extraClass}" viewBox="0 0 360 22" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 3 Q180 12 360 3" fill="none" stroke="#16121A" stroke-width="2" />
+        <polygon points="8,3.5 34,5 20,19" fill="#E03A2B" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="44,5.5 70,6.5 56,20.5" fill="#F5B700" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="80,6.5 106,7 93,21" fill="#1957A6" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="116,7.2 142,7.5 129,21" fill="#197A54" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="152,7.5 178,7.5 165,21" fill="#E03A2B" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="188,7.5 214,7.5 201,21" fill="#F5B700" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="224,7.2 250,6.8 237,20.8" fill="#1957A6" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="260,6.6 286,6 273,20" fill="#197A54" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="296,5.8 322,4.8 310,19" fill="#E03A2B" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="332,4.2 354,3.4 344,17.5" fill="#F5B700" stroke="#16121A" stroke-width="1.6" stroke-linejoin="round" />
+      </svg>
+    `;
+
     if (this.pendingJoinInvite) {
       const isRoom = this.pendingJoinInvite.kind === 'room';
       const title = isRoom
@@ -1880,6 +1886,7 @@ class LaCollaApp {
 
       this.root.innerHTML = `
         <section class="panel quick-join-card">
+          ${buildGarlanda('home-garlanda--dialog')}
           <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} INVITACIÓ PER QR</div>
           <h2 class="quick-join-title">${escapeHtml(title)}</h2>
           <p class="home-intro">Escriu el teu nom per entrar directe a la partida.</p>
@@ -1935,23 +1942,52 @@ class LaCollaApp {
       return;
     }
 
-    this.root.innerHTML = `
-      <section class="panel home-panel">
-        <p class="home-intro">Joc cooperatiu de festa per a 2–6 amics, sense comptes ni apps: entreu per QR i supereu proves junts per fer pujar el Castell!</p>
+    const stickers = [
+      { id: 'caganer', bg: '#FFE0DC', rot: '-7deg', size: 24 },
+      { id: 'porro', bg: '#FFF0B8', rot: '5deg', size: 24 },
+      { id: 'dites', bg: '#DCEBFF', rot: '-4deg', size: 27 },
+      { id: 'bomba', bg: '#D8F3E5', rot: '6deg', size: 24 },
+      { id: 'tio', bg: '#F6E2F0', rot: '-5deg', size: 24 }
+    ].map((s) => `
+      <span class="home-sticker" style="--st-bg:${s.bg};--st-rot:${s.rot};">${getSpriteSvg(s.id, { size: s.size })}</span>
+    `).join('');
 
-        <div class="field-group">
-          <label class="field-label" for="input-nickname">El teu nom</label>
-          <input id="input-nickname" class="text-input" placeholder="Com et dius?" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" required />
-          <p id="name-error-msg" class="field-error" role="alert" hidden></p>
+    this.root.innerHTML = `
+      <section class="ticket-card home-ticket-card">
+        <div class="home-poster">
+          ${buildGarlanda()}
+          <span class="home-kicker-pill">FESTA MAJOR · 2–6 AMICS</span>
+          <div class="home-sticker-parade" aria-hidden="true">${stickers}</div>
+          <h2 class="home-poster-title">Riu i fes el burro amb la colla!</h2>
+          <p class="home-intro">Sense comptes ni apps: entreu per QR i passeu-ho bé amb 8 proves catalanes.</p>
         </div>
 
-        <div class="btn-stack home-primary-actions">
-          <button type="button" class="btn btn-primary" id="btn-host-qr">
-            ${getSpriteSvg('qr', { size: 19 })} Crear Sala
-          </button>
-          <button type="button" class="btn btn-cobalt" id="btn-join-qr">
-            ${getSpriteSvg('camera', { size: 19 })} Entrar
-          </button>
+        <div class="ticket-tear" aria-hidden="true">
+          <span class="ticket-notch-l"></span>
+          <span class="ticket-notch-r"></span>
+        </div>
+
+        <div class="ticket-bottom home-ticket-bottom">
+          <div class="field-group">
+            <label class="field-label" for="input-nickname">El teu nom</label>
+            <input id="input-nickname" class="text-input" placeholder="Com et dius?" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" required />
+            <p id="name-error-msg" class="field-error" role="alert" hidden></p>
+          </div>
+
+          <div class="btn-stack home-primary-actions">
+            <button type="button" class="btn btn-primary" id="btn-host-qr">
+              ${getSpriteSvg('qr', { size: 19 })} Crear Sala
+            </button>
+            <button type="button" class="btn btn-cobalt" id="btn-join-qr">
+              ${getSpriteSvg('camera', { size: 19 })} Entrar
+            </button>
+          </div>
+
+          <div class="home-highlights" aria-label="Punts forts">
+            <span class="home-highlight-pill">${getSpriteSvg('spark', { size: 13 })} 8 proves</span>
+            <span class="home-highlight-pill">${getSpriteSvg('qr', { size: 13 })} 1 sol QR</span>
+            <span class="home-highlight-pill">${getSpriteSvg('senyera', { size: 13 })} 100% català</span>
+          </div>
         </div>
       </section>
       <div class="lobby-foot-links" style="justify-content:center;gap:18px;">
@@ -3652,11 +3688,11 @@ class LaCollaApp {
           <div class="card-banner-left">
             <span class="card-medallion">${getSpriteSvg(res.success ? 'spark' : 'diable', { size: 20 })}</span>
             <div>
-              <div class="card-banner-title">${res.success ? 'Castell Amunt!' : 'El Castell Tremola!'}</div>
+              <div class="card-banner-title">${res.success ? 'Ronda superada!' : 'Quin quadre!'}</div>
               <div class="card-banner-sub">Resultat de ronda</div>
             </div>
           </div>
-          <span class="card-pill card-pill--ink">${deltaLabel}</span>
+          <span class="card-pill card-pill--ink">${res.success ? 'SUPERADA ✓' : 'A LA PRÒXIMA'}</span>
         </div>
         <div class="panel-body">
           <h2 class="panel-heading">${escapeHtml(t(res.headline, 'ca'))}</h2>
@@ -3678,10 +3714,11 @@ class LaCollaApp {
     });
   }
 
-  // ---- FINAL DE FESTA MAJOR ----
+  // ---- FINAL DE PARTIDA ----
   renderGameOver(v) {
     const isHost = this.isRoomController();
     const rank = v.rank;
+    const wins = (v.history || []).filter((h) => h.success).length;
     const histHtml = v.history.map((h) => `
       <span class="player-chip" style="border-color:${h.success ? 'var(--pine)' : 'var(--vermilion)'};">
         R${h.round} ${escapeHtml(MODE_NAMES_CA[h.mode] || h.mode.toUpperCase())} ${h.success ? '✓' : '✕'}
@@ -3694,11 +3731,11 @@ class LaCollaApp {
           <div class="card-banner-left">
             <span class="card-medallion">${getSpriteSvg('senyera', { size: 22 })}</span>
             <div>
-              <div class="card-banner-title">Final de Festa Major</div>
+              <div class="card-banner-title">Final de la partida</div>
               <div class="card-banner-sub">${v.history.length} rondes jugades</div>
             </div>
           </div>
-          <span class="card-pill card-pill--ink">${v.castellTier}/10</span>
+          <span class="card-pill card-pill--ink">${wins}/${v.history.length}</span>
         </div>
         <div class="panel-body">
           <h2 class="panel-heading">${escapeHtml(t(rank.title, 'ca'))}</h2>
@@ -3706,12 +3743,12 @@ class LaCollaApp {
 
           <div class="btn-stack" style="text-align:center;">
             <div class="clue-card">
-              <div style="font-size:0.7rem;color:var(--ink-soft);">CASTELL FINAL</div>
-              <strong style="font-size:1.38rem;color:var(--vermilion);font-family:var(--font-display);">${v.castellTier} / 10</strong>
+              <div style="font-size:0.7rem;color:var(--ink-soft);">RONDES SUPERADES</div>
+              <strong style="font-size:1.38rem;color:var(--vermilion);font-family:var(--font-display);">${wins} / ${v.history.length}</strong>
             </div>
             <div class="clue-card">
-              <div style="font-size:0.7rem;color:var(--ink-soft);">ESCÀNDOL TOTAL</div>
-              <strong style="font-size:1.38rem;color:var(--cobalt);font-family:var(--font-display);">${v.escandol}%</strong>
+              <div style="font-size:0.7rem;color:var(--ink-soft);">PROVES JUGADES</div>
+              <strong style="font-size:1.38rem;color:var(--cobalt);font-family:var(--font-display);">${v.history.length}</strong>
             </div>
           </div>
 

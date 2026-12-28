@@ -3798,3 +3798,133 @@ dialog.settings-dialog:modal {
   padding: 4px 8px;
   font-size: 0.7rem;
 }
+
+/* Portada tipus cartell/entrada Risograph de Festa Major */
+.home-ticket-card {
+  overflow: hidden;
+}
+
+.home-poster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 0 16px 16px;
+  background-color: #FFF6DC;
+  background-image: radial-gradient(rgba(22, 18, 26, 0.08) 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+
+.home-garlanda {
+  width: calc(100% + 32px);
+  margin: 0 -16px 2px;
+  height: 22px;
+  display: block;
+}
+
+.home-garlanda--dialog {
+  width: calc(100% + 32px);
+  margin: -14px -16px 4px;
+  height: 20px;
+}
+
+.home-kicker-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--saffron);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.home-sticker-parade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0 2px;
+}
+
+.home-sticker {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2.2px solid var(--ink);
+  background: var(--st-bg, #FFFBF2);
+  box-shadow: 0 2.5px 0 var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(var(--st-rot, 0deg));
+  margin: 0 -4px;
+  position: relative;
+}
+
+.home-sticker:nth-child(3) {
+  width: 48px;
+  height: 48px;
+  z-index: 2;
+}
+
+.home-sticker:nth-child(2),
+.home-sticker:nth-child(4) {
+  z-index: 1;
+}
+
+.home-poster-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.42rem;
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.home-poster .home-intro {
+  max-width: 300px;
+  font-size: 0.82rem;
+  line-height: 1.36;
+}
+
+.home-ticket-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.home-highlights {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.home-highlight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(22, 18, 26, 0.25);
+  background: rgba(243, 233, 212, 0.55);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+
+.quick-join-card {
+  overflow: hidden;
+}

@@ -401,7 +401,7 @@ export function startGame(state, options = {}, rng = Math.random) {
 }
 
 export function startNextRound(state, forceMode = null, rng = Math.random) {
-  if (state.barretines <= 0 || state.roundIndex >= state.totalRounds || state.castellTier >= 10) {
+  if (state.roundIndex >= state.totalRounds) {
     state.phase = 'game_over';
     state.round = null;
     return state;
@@ -643,7 +643,7 @@ function finishRound(state, { success, deltaTier, deltaHeat, headline, detail, r
     success,
     deltaTier
   });
-  state.phase = state.barretines <= 0 ? 'game_over' : 'round_result';
+  state.phase = 'round_result';
   return state;
 }
 

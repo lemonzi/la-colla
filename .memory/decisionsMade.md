@@ -84,3 +84,9 @@
 ## 2026-12-28 — `v25` Host-Only Lobby Configuration & Ultra-Clean Home
 - **Decision**: Move the 5 combined 1-tap presets and prominent **`Personalitza`** card out of the Home screen and exclusively into the **Lobby Ticket Card for `isController`** (`.settings-summary-card--stacked`). Leave Home strictly for identity & routing: short intro, required name input, **`Crear Sala`**, and **`Entrar`**.
 - **Why**: Guests tapping `Entrar` do not configure the match, so showing presets/settings on Home created unnecessary confusion before choosing Host vs. Guest. Placing them inside the Lobby keeps Home razor-focused (`266px` tall) while keeping the full Host Lobby Ticket Card comfortably above the `844px` fold (`644px`).
+
+## 2026-12-28 — `v26` Risograph Poster Ticket Home & Remove Top-Level Castell/Barretines Meta-Game
+- **Decision**:
+  1. **Decorate Home visually without adding UX clutter**: Turn Home into a `.ticket-card.home-ticket-card` with vector SVG *garlanda* bunting, halftone paper top, 5 tilted Catalan vinyl stickers, bold **`Riu i fes el burro amb la colla!`** title, perforated tear, name + `Crear Sala`/`Entrar`, and 3 non-interactive highlight pills.
+  2. **Remove top-level `Castell / Barretines / Escàndol` UI & early-end logic**: Display only **`RONDA`**, **`SUPERADES`**, and **`COLLA / JUGADORS`** across Mobile HUD, TV header, Rules, Round Results, and Game Over. Always play all configured rounds (`startNextRound` checks only `roundIndex >= totalRounds`, `finishRound` always enters `round_result`). Keep internal `castellTier`/`barretines`/`escandol` state fields in `game-engine.js` for backward compatibility with existing tests.
+- **Why**: Explicit user feedback (*«el tema castell i barretines no l’he entès mai, fem-ho més fàcil. Al final el que vol la gent és fer el burro. Ja afegirem jocs competitius (per equips) en el futur»*). Removing artificial lives keeps party sessions flowing smoothly and paves the way for future team modes.

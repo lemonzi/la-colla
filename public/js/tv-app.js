@@ -123,7 +123,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v25 · Mode TV');
+    console.info('[LA COLLA] v26 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -446,16 +446,14 @@ class LaCollaTvApp {
 
   updateHud() {
     const v = this.view;
+    const wins = (v?.history || []).filter((h) => h.success).length;
+    const inGame = v && (v.phase === 'playing' || v.phase === 'round_result' || v.phase === 'game_over');
     this.hudRoom.innerHTML = `SALA <strong>${escapeHtml(v?.roomCode || '—')}</strong>`;
-    this.hudTier.innerHTML = `CASTELL <strong>${v ? v.castellTier : 1}/10</strong>`;
-    this.hudHeat.innerHTML = `ESCÀNDOL <strong>${v ? v.escandol : 15}%</strong>`;
-
-    const lives = v ? v.barretines : 3;
-    let caps = '';
-    for (let i = 0; i < 3; i++) {
-      caps += `<span class="life-cap ${i >= lives ? 'lost' : ''}">${getSpriteSvg('barretina', { size: 22 })}</span>`;
-    }
-    this.hudLives.innerHTML = `<span class="lives-row">${caps}</span>`;
+    this.hudTier.innerHTML = inGame && v.totalRounds
+      ? `RONDA <strong>${v.roundIndex}/${v.totalRounds}</strong>`
+      : 'ESTAT <strong>SALA</strong>';
+    this.hudLives.innerHTML = `SUPERADES <strong>${wins}</strong>`;
+    this.hudHeat.innerHTML = `JUGADORS <strong>${v ? v.players.length : 0}/6</strong>`;
   }
 
   updateLiveTimers() {
@@ -950,7 +948,7 @@ class LaCollaTvApp {
         <section class="tv-board${boardTint}">
           <div style="display:flex;flex-direction:column;gap:8px;">
             <span class="result-badge ${res.success ? 'win' : 'fail'}" style="font-size:0.95rem;padding:6px 16px;">
-              ${res.success ? 'CASTELL AMUNT!' : 'EL CASTELL TREMOLA!'} • ${deltaLabel}
+              ${res.success ? 'RONDA SUPERADA! ✓' : 'QUIN QUADRE! A LA PRÒXIMA'}
             </span>
             <h2 class="tv-title">${escapeHtml(t(res.headline, 'ca'))}</h2>
             <p class="tv-subtitle">${escapeHtml(t(res.detail, 'ca'))}</p>
@@ -962,6 +960,7 @@ class LaCollaTvApp {
 
     if (v.phase === 'game_over') {
       const rank = v.rank;
+      const wins = (v.history || []).filter((h) => h.success).length;
       const histHtml = v.history.map((h) => `
         <span class="player-chip" style="border-color:${h.success ? 'var(--pine)' : 'var(--vermilion)'};font-size:1rem;">
           R${h.round} ${escapeHtml(MODE_NAMES_CA[h.mode] || h.mode.toUpperCase())} ${h.success ? '✓' : '✕'}
@@ -970,18 +969,18 @@ class LaCollaTvApp {
       return `
         <section class="tv-board tv-board-accent">
           <div style="display:flex;flex-direction:column;gap:10px;">
-            <div class="tv-kicker">${getSpriteSvg('senyera', { size: 24 })} FINAL DE FESTA MAJOR</div>
+            <div class="tv-kicker">${getSpriteSvg('senyera', { size: 24 })} FINAL DE LA PARTIDA</div>
             <h2 class="tv-title">${escapeHtml(t(rank.title, 'ca'))}</h2>
             <p class="tv-subtitle">${escapeHtml(t(rank.blurb, 'ca'))}</p>
           </div>
           <div class="tv-stats-row">
             <div class="tv-stat-box">
-              <span class="field-label">CASTELL FINAL</span>
-              <strong style="color:var(--vermilion);">${v.castellTier} / 10</strong>
+              <span class="field-label">RONDES SUPERADES</span>
+              <strong style="color:var(--vermilion);">${wins} / ${v.history.length}</strong>
             </div>
             <div class="tv-stat-box">
-              <span class="field-label">ESCÀNDOL TOTAL</span>
-              <strong style="color:var(--cobalt);">${v.escandol}%</strong>
+              <span class="field-label">PROVES JUGADES</span>
+              <strong style="color:var(--cobalt);">${v.history.length}</strong>
             </div>
           </div>
           <div class="roster-list">${histHtml}</div>

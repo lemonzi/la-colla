@@ -1,21 +1,30 @@
 # Navigation Log — La Colla
 
 - **Repository**: `/home/antigravity/lemonzi/la-colla` (`https://github.com/lemonzi/la-colla`)
-- **Entry points**:
-  - `public/index.html` — Mobile-first semantic UI with native `<dialog>` modals and `#festa-canvas`.
-  - `public/js/app.js` — Main controller (`LaCollaApp`), QR handshake modals, mode renderers, live timers.
+- **Live URLs (GitHub Pages)**:
+  - Phone PWA: `https://lemonzi.github.io/la-colla/`
+  - 16:9 Mode TV: `https://lemonzi.github.io/la-colla/tv` (also `/tv/` and `/tv.html`)
+- **Entry points (`public/`)**:
+  - `public/index.html` — Mobile-first 100% Catalan PWA UI with native `<dialog>` modals (`#rules-dialog`, `#briefing-dialog`, `#qr-dialog`, `#install-dialog`), `#stage-card` (`#festa-canvas`), and `?v=18` cache-busted assets.
+  - `public/tv.html` & `public/tv/index.html` — 16:9 Living-Room Mode TV entrypoints (root `/tv.html` and clean `/tv` route).
+  - `public/styles.css` — Barcelona La Mercè Risograph Poster theme (`#F3E9D4` dotted cotton paper, `#FFFBF2` cards, `2.5px` `#16121A` borders, hard offset print shadows, `Bricolage Grotesque` + `DM Sans` + `Space Mono`).
+  - `public/tv.css` — Dedicated 16:9 living-room TV layout & typography.
+  - `public/manifest.json`, `public/sw.js`, `public/icons/` — Native Android/iOS PWA manifest, network-first Service Worker (`la-colla-v18` with `cache: 'no-cache'` HTTP revalidation), and supersampled raster icons (`192`/`512` `any` + `maskable`, `180` `apple-touch-icon`).
   - `server.js` — Lightweight Express static server (`PORT || 8080`, binds `127.0.0.1` locally / `0.0.0.0` on Cloud Run).
 - **Core modules (`public/js/`)**:
-  - `sdp-codec.js` — Compact `LC1:` WebRTC SDP packer/unpacker (~220–275 chars).
-  - `p2p.js` — Star-topology WebRTC DataChannel host/guest mesh + `BroadcastChannel` 2-tab demo + Solo mode.
+  - `app.js` — Main phone controller (`LaCollaApp`), Home (`Nivell de rauxa`), Lobby Ticket Card (`Rondes d’El Caganer` `1–4`), illustrated Rules modal, Pre-Timer Briefing modal, zero-interrupt Porró dial patching (`activeGuessRenderKey`), and all 4 game mode renderers.
+  - `tv-app.js` — 16:9 Mode TV controller supporting W3C Presentation API Cast, `BroadcastChannel` local Cast-tab sync, PeerJS/MQTT Spectator mode, and Jackbox TV-Host mode.
+  - `game-engine.js` — Authoritative host state machine, strict zero-spoiler `buildPlayerView` & `buildTvView`, `briefing` subPhase timer gating, configurable `buildRoundQueue`, and Bot Colla AI.
+  - `content-db.js` — Expanded 100% Catalan randomized prompt database (20 Caganer spectrums, 8 Coartada cases, 20 Tió controls, 16 Rauxa dilemmas + randomized headlines).
+  - `content.js` — Personas (`Gegant`, `Graller`, etc., distinct from minigames), Rauxa spice tier config (`Vermut`, `Correfoc`, `Raval 4 AM`), and non-repeating Fisher-Yates deck selection.
+  - `p2p.js` — Hybrid serverless networking (`CollaNetwork`): 1-scan short URL QR (`#r=...`) racing PeerJS WebRTC DataChannels + `mqtt-relay.js`, plus 2-way offline QR fallback (`#j=LC1:...`), `BroadcastChannel` demo, and Solo + Bots.
+  - `mqtt-relay.js` — Zero-dependency MQTT 3.1.1 over WSS relay with `SUBACK`-gated dual public broker failover (`broker.hivemq.com:8884` + `broker.emqx.io:8084`) and `_mid` deduplication.
+  - `sdp-codec.js` — Compact `LC1:` WebRTC SDP packer/unpacker (~220–275 chars) + short `#r=` URL codec.
   - `qr-scanner.js` — Live rear-camera scanner (`BarcodeDetector` + bundled `jsQR` fallback) + image file decoder.
-  - `game-engine.js` — Authoritative host state machine, privacy-preserving `buildPlayerView`, Bot Colla AI.
-  - `content.js` — Bilingual (`en` / `ca`) Catalan decks across 3 Rauxa spice tiers.
-  - `stage-canvas.js` — 60fps Canvas 2D Barcelona skyline, reactive *Castell* tower, and Correfoc sparks.
-  - `sprites.js` & `audio.js` — Zero-emoji Catalan SVG icons & procedural Web Audio soundscape.
-- **Build & Test**:
-  - `npm test` — Node unit tests (`tests/game.test.mjs`) for SDP packing & all 4 party modes.
-  - `npm run build` — Rebuilds `public/vendor/qr-lib.js` and standalone offline `dist/la-colla.html`.
+  - `stage-canvas.js` — 60fps Canvas 2D Barcelona skyline (4-tower Sagrada Família, lit Eixample windows, shimmering *garlandes*, reactive Castellers tower, Correfoc sparks).
+  - `sprites.js` & `audio.js` — Zero-emoji chunky vinyl-sticker Catalan SVG icons & procedural Web Audio soundscape.
+- **Build, Test & Deploy**:
+  - `npm test` — 13 Node unit tests (`tests/game.test.mjs`) covering SDP/URL codec, peer dedup, all 4 modes, `briefing` subPhase, content DB, zero-spoiler TV view, Jackbox TV-Host, and MQTT packet codec.
+  - `npm run build` — Rebuilds `public/vendor/qr-lib.js` (`qrcode` + `jsqr` + `peerjs`) and standalone offline `dist/la-colla.html` (~463 KB).
   - `npm start` — Runs local Express server on `http://localhost:8080`.
-- **Deployment**:
-  - `.github/workflows/pages.yml` — Static GitHub Pages deploy of `public/` (HTTPS required for real phone cameras).
+  - `.github/workflows/pages.yml` — Static GitHub Pages auto-deploy of `public/` on every push to `main`.

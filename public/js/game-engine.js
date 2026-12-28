@@ -1,4 +1,5 @@
 import {
+  AVATARS,
   BOMBA_PROMPTS_DB,
   BOT_ROSTER,
   CAGANER_SPECTRUMS,
@@ -77,6 +78,43 @@ function pickRandom(list, usedSet, rng = Math.random) {
     pool = list;
   }
   const chosen = pool[Math.floor(rng() * pool.length)];
+  if (chosen?.id) usedSet.add(chosen.id);
+  return chosen;
+}
+
+export function pickWeightedBySpice(list, usedSet, spice = 'correfoc', rng = Math.random) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const fresh = list.filter((item) => !usedSet.has(item.id));
+  let pool = fresh;
+  if (pool.length === 0) {
+    for (const item of list) usedSet.delete(item.id);
+    pool = list;
+  }
+
+  const getWeight = (item) => {
+    if (spice === 'raval') {
+      if (item?.spice === 'raval') return 10;
+      if (item?.spice === 'correfoc') return 3;
+      return 1;
+    }
+    if (spice === 'correfoc') {
+      if (item?.spice === 'correfoc') return 3;
+      return 1;
+    }
+    return 1;
+  };
+
+  let totalWeight = 0;
+  for (const item of pool) totalWeight += getWeight(item);
+  let cursor = rng() * totalWeight;
+  let chosen = pool[pool.length - 1];
+  for (const item of pool) {
+    cursor -= getWeight(item);
+    if (cursor < 0) {
+      chosen = item;
+      break;
+    }
+  }
   if (chosen?.id) usedSet.add(chosen.id);
   return chosen;
 }
@@ -241,10 +279,16 @@ export function addPlayer(state, profile) {
   }
   if (state.players.length >= 6) return null;
   const hasHost = state.players.some((p) => p.isHost);
+  const usedAvatars = new Set(state.players.map((p) => p.avatar));
+  let chosenAvatar = profile.avatar;
+  if (!chosenAvatar || usedAvatars.has(chosenAvatar)) {
+    const free = AVATARS.find((a) => !usedAvatars.has(a.id));
+    chosenAvatar = free ? free.id : AVATARS[state.players.length % AVATARS.length].id;
+  }
   const player = {
     id: profile.id,
     name: String(profile.name || `Amic ${state.players.length + 1}`).slice(0, 18),
-    avatar: profile.avatar || 'gegant',
+    avatar: chosenAvatar,
     isHost: !hasHost && !profile.isBot,
     isBot: Boolean(profile.isBot),
     connected: true,
@@ -379,7 +423,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
 
   if (mode === 'caganer') {
     const pool = filterByPacksAndSpice(CAGANER_SPECTRUMS, state.allowedPacks, state.spice);
-    const spectrum = pickRandom(pool, used, rng);
+    const spectrum = pickWeightedBySpice(pool, used, state.spice, rng);
     const clueGiver = pickNextActor(state, 'caganerOrder', actorPool, rng);
     const target = Math.floor(12 + rng() * 76); // 12..87
 
@@ -399,7 +443,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     };
   } else if (mode === 'coartada') {
     const pool = filterByPacksAndSpice(COARTADA_CASES, state.allowedPacks, state.spice);
-    const kase = pickRandom(pool, used, rng);
+    const kase = pickWeightedBySpice(pool, used, state.spice, rng);
     const shuffledClues = shuffle(kase.clues, rng);
     const secretClues = {};
     state.players.forEach((p, idx) => {
@@ -463,7 +507,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     state.round = round;
   } else if (mode === 'dites') {
     const pool = filterByPacksAndSpice(DITES_DB, state.allowedPacks, state.spice);
-    const item = pickRandom(pool, used, rng);
+    const item = pickWeightedBySpice(pool, used, state.spice, rng);
     state.round = {
       mode: 'dites',
       subPhase: 'write', // 'write' | 'vote'
@@ -474,7 +518,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     };
   } else if (mode === 'bomba') {
     const pool = filterByPacksAndSpice(BOMBA_PROMPTS_DB, state.allowedPacks, state.spice);
-    const promptItem = pickRandom(pool, used, rng);
+    const promptItem = pickWeightedBySpice(pool, used, state.spice, rng);
     const holder = pickNextActor(state, 'bombaOrder', bombaPool, rng);
     const targetPasses = Math.max(5, state.players.length * 2);
     const durationMs = Math.round(BOMBA_MIN_MS + rng() * (BOMBA_MAX_MS - BOMBA_MIN_MS));
@@ -500,7 +544,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     };
   } else if (mode === 'qui_colla') {
     const pool = filterByPacksAndSpice(QUI_COLLA_DB, state.allowedPacks, state.spice);
-    const promptItem = pickRandom(pool, used, rng);
+    const promptItem = pickWeightedBySpice(pool, used, state.spice, rng);
     state.round = {
       mode: 'qui_colla',
       subPhase: 'vote',
@@ -514,7 +558,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     };
   } else if (mode === 'preu_just') {
     const pool = filterByPacksAndSpice(PREU_JUST_DB, state.allowedPacks, state.spice);
-    const item = pickRandom(pool, used, rng);
+    const item = pickWeightedBySpice(pool, used, state.spice, rng);
     const mid = clampToItemRange((Number(item.min) + Number(item.max)) / 2, item);
     const guesses = {};
     for (const p of state.players) {
@@ -529,7 +573,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
   } else {
     // 'rauxa'
     const pool = filterByPacksAndSpice(RAUXA_DILEMMAS, state.allowedPacks, state.spice);
-    const dilemma = pickRandom(pool, used, rng);
+    const dilemma = pickWeightedBySpice(pool, used, state.spice, rng);
     const hotSeat = pickNextActor(state, 'rauxaOrder', actorPool, rng);
     state.round = {
       mode: 'rauxa',

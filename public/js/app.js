@@ -31,7 +31,47 @@ import {
 import { getSpriteSvg } from './sprites.js';
 import { FestaStage } from './stage-canvas.js';
 
-const DEFAULT_NAMES = ['Jordi', 'Laia', 'Marc', 'Clara', 'Pol', 'Berta', 'Arnau', 'Mireia'];
+const HOME_PRESETS = [
+  {
+    id: 'classic',
+    label: 'Clàssic',
+    packs: ['barcelona', 'girona', 'banyoles', 'costa_brava', 'sobretaula', 'festa'],
+    modes: DEFAULT_ALLOWED_MODES,
+    spice: 'correfoc'
+  },
+  {
+    id: 'girones',
+    label: 'Girona · CB',
+    packs: ['girona', 'banyoles', 'costa_brava', 'sobretaula', 'festa'],
+    modes: DEFAULT_ALLOWED_MODES,
+    spice: 'correfoc'
+  },
+  {
+    id: 'bcn',
+    label: 'Només BCN',
+    packs: ['barcelona', 'sobretaula', 'festa'],
+    modes: DEFAULT_ALLOWED_MODES,
+    spice: 'correfoc'
+  },
+  {
+    id: 'nadal',
+    label: 'Especial Nadal',
+    packs: ['nadal'],
+    modes: ['caganer', 'coartada', 'tio', 'rauxa', 'dites', 'qui_colla'],
+    spice: 'vermut'
+  },
+  {
+    id: 'raval',
+    label: 'Rauxa 4 AM',
+    packs: [...PACK_IDS],
+    modes: ['caganer', 'coartada', 'rauxa', 'dites', 'bomba', 'qui_colla'],
+    spice: 'raval'
+  }
+];
+
+function sameStringSet(a, b) {
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && b.every((x) => a.includes(x));
+}
 
 const MODE_NAMES_CA = {
   caganer: 'CAGANER',
@@ -90,8 +130,8 @@ function loadSavedProfile() {
     }
   } catch {}
   return {
-    name: DEFAULT_NAMES[Math.floor(Math.random() * DEFAULT_NAMES.length)],
-    avatar: 'diable',
+    name: '',
+    avatar: '',
     spice: 'correfoc'
   };
 }
@@ -107,8 +147,9 @@ class LaCollaApp {
     this.saved = loadSavedProfile();
     this.lang = 'ca';
     this.spice = this.saved.spice || 'correfoc';
-    this.selectedAvatar = this.saved.avatar || 'diable';
-    this.playerName = this.saved.name || 'Jordi';
+    this.selectedAvatar = this.saved.avatar || '';
+    this.playerName = String(this.saved.name || '').trim();
+    this.pendingJoinInvite = null; // { kind: 'room', roomId } | { kind: 'offer', signalCode } | null
     const savedPacks = Array.isArray(this.saved.allowedPacks)
       ? this.saved.allowedPacks.filter((p) => PACK_IDS.includes(p))
       : [];
@@ -268,7 +309,10 @@ class LaCollaApp {
       try {
         history.replaceState(null, '', window.location.pathname + window.location.search);
       } catch {}
-      this.joinPeerRoomByCode(roomId);
+      this.pendingJoinInvite = { kind: 'room', roomId };
+      this.screen = 'home';
+      this.render();
+      this.focusNicknameInput();
       return;
     }
     if (hash.startsWith('#j=')) {
@@ -277,8 +321,21 @@ class LaCollaApp {
       try {
         history.replaceState(null, '', window.location.pathname + window.location.search);
       } catch {}
-      this.joinFromOfferCode(signalCode);
+      this.pendingJoinInvite = { kind: 'offer', signalCode };
+      this.screen = 'home';
+      this.render();
+      this.focusNicknameInput();
     }
+  }
+
+  focusNicknameInput() {
+    requestAnimationFrame(() => {
+      const el = this.root.querySelector('#input-nickname');
+      if (el) {
+        el.focus();
+        if (el.value) el.select?.();
+      }
+    });
   }
 
   tr(key) {
@@ -286,7 +343,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v23');
+    console.info('[LA COLLA] v24');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -389,7 +446,13 @@ class LaCollaApp {
     };
     const active = geoIds.filter((id) => this.selectedPacks.includes(id));
     if (active.length === 4) return 'Tot el territori';
-    if (active.length === 0) return 'Només temàtiques';
+    if (active.length === 0) {
+      if (this.selectedPacks.length === 1) {
+        const only = PACKS.find((p) => p.id === this.selectedPacks[0]);
+        if (only) return `Només ${t(only.label, 'ca')}`;
+      }
+      return 'Només temàtiques';
+    }
     if (active.length === 1) return `Només ${labels[active[0]]}`;
     if (active.length === 2) return `${labels[active[0]]} i ${labels[active[1]]}`;
     return `${active.length} zones`;
@@ -399,17 +462,40 @@ class LaCollaApp {
     return t(SPICE_LEVELS.find((s) => s.id === this.spice)?.label, 'ca') || 'Correfoc';
   }
 
+  getActiveHomePresetId() {
+    const hit = HOME_PRESETS.find((pr) =>
+      pr.spice === this.spice &&
+      sameStringSet(this.selectedPacks, pr.packs) &&
+      sameStringSet(this.selectedModes, pr.modes)
+    );
+    return hit ? hit.id : '';
+  }
+
+  renderSummaryPillsHtml(total) {
+    return `
+      <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${total}r</span>
+      <span class="settings-summary-pill settings-summary-pill--geo">${escapeHtml(this.getGeoSummaryText())}</span>
+      <span class="settings-summary-pill">${this.selectedPacks.length}/7 baralles</span>
+      <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}</span>
+    `;
+  }
+
   syncSettingsLive() {
     this.caganerRounds = this.modeRounds.caganer;
     this.persistProfile();
     const total = buildRoundQueue(this.selectedModes, this.modeRounds).length;
     const isHost = this.net.role === 'host';
+    const pillsHtml = this.renderSummaryPillsHtml(total);
 
-    // Actualitza el resum compacte a l'Inici
-    const homeInfo = this.root.querySelector('#home-config-info');
-    if (homeInfo) {
-      homeInfo.textContent = `${this.selectedModes.length}/${MODE_ORDER.length} proves · ${total} rondes · ${this.getGeoSummaryText()}`;
-    }
+    // Actualitza el resum i dreceres a l'Inici
+    const homePills = this.root.querySelector('#home-config-pills');
+    if (homePills) homePills.innerHTML = pillsHtml;
+    const activePresetId = this.getActiveHomePresetId();
+    this.root.querySelectorAll('[data-home-preset]').forEach((b) => {
+      const isOn = b.dataset.homePreset === activePresetId;
+      b.classList.toggle('is-on', isOn);
+      b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    });
 
     // Actualitza la targeta resum i el botó d'inici al Lobby
     const startLbl = this.root.querySelector('#start-match-label');
@@ -418,12 +504,7 @@ class LaCollaApp {
     }
     const pillsWrap = this.root.querySelector('#lobby-settings-pills');
     if (pillsWrap) {
-      pillsWrap.innerHTML = `
-        <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${total}r</span>
-        <span class="settings-summary-pill settings-summary-pill--geo">${escapeHtml(this.getGeoSummaryText())}</span>
-        <span class="settings-summary-pill">${this.selectedPacks.length}/7 baralles</span>
-        <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}</span>
-      `;
+      pillsWrap.innerHTML = pillsHtml;
     }
 
     if (this.screen === 'lobby' && this.isRoomController()) {
@@ -503,6 +584,7 @@ class LaCollaApp {
           <button type="button" class="preset-chip ${sameSet(activeGeo, ['girona', 'banyoles', 'costa_brava']) ? 'is-on' : ''}" data-geo-preset="girones">Girona · Banyoles · CB</button>
           <button type="button" class="preset-chip ${sameSet(activeGeo, ['banyoles']) ? 'is-on' : ''}" data-geo-preset="banyoles">Banyoles</button>
           <button type="button" class="preset-chip ${sameSet(activeGeo, ['barcelona']) ? 'is-on' : ''}" data-geo-preset="bcn">Només BCN</button>
+          <button type="button" class="preset-chip ${activeGeo.length === 0 ? 'is-on' : ''}" data-geo-preset="none">Cap zona</button>
         </div>
         <div class="settings-pack-grid">${geoPacks.map(renderPackCard).join('')}</div>
       </section>
@@ -606,7 +688,8 @@ class LaCollaApp {
         all: GEO_IDS,
         girones: ['girona', 'banyoles', 'costa_brava'],
         banyoles: ['banyoles'],
-        bcn: ['barcelona']
+        bcn: ['barcelona'],
+        none: []
       };
       this.settingsDialogBody.querySelectorAll('[data-geo-preset]').forEach((b) => {
         b.classList.toggle('is-on', sameSet(aGeo, geoPresets[b.dataset.geoPreset] || []));
@@ -655,8 +738,13 @@ class LaCollaApp {
             ? ['girona', 'banyoles', 'costa_brava']
             : key === 'banyoles'
               ? ['banyoles']
-              : ['barcelona'];
-        const keptThemes = this.selectedPacks.filter((p) => THEME_IDS.includes(p));
+              : key === 'none'
+                ? []
+                : ['barcelona'];
+        let keptThemes = this.selectedPacks.filter((p) => THEME_IDS.includes(p));
+        if (key === 'none' && keptThemes.length === 0) {
+          keptThemes = ['sobretaula', 'festa'];
+        }
         this.selectedPacks = [...targetGeo, ...keptThemes];
         refreshDialogBadges();
         this.syncSettingsLive();
@@ -753,9 +841,33 @@ class LaCollaApp {
   getMyProfile() {
     return {
       id: this.net.localId,
-      name: (this.playerName || 'Jordi').trim().slice(0, 18) || 'Jordi',
-      avatar: this.selectedAvatar
+      name: (this.playerName || '').trim().slice(0, 18) || 'Tu',
+      avatar: this.selectedAvatar || ''
     };
+  }
+
+  requirePlayerName() {
+    const clean = (this.playerName || '').trim();
+    const input = this.root.querySelector('#input-nickname');
+    const errEl = this.root.querySelector('#name-error-msg');
+    if (clean.length > 0) {
+      this.playerName = clean;
+      if (input) input.classList.remove('is-invalid');
+      if (errEl) errEl.hidden = true;
+      return true;
+    }
+    sound.playWobble();
+    if (input) {
+      input.classList.remove('is-invalid');
+      void input.offsetWidth;
+      input.classList.add('is-invalid');
+      input.focus();
+    }
+    if (errEl) {
+      errEl.textContent = 'Escriu el teu nom abans d’entrar!';
+      errEl.hidden = false;
+    }
+    return false;
   }
 
   // ==========================================================
@@ -1562,7 +1674,17 @@ class LaCollaApp {
           </div>
         </div>
       </div>
+      <div class="rules-solo-box">
+        <span class="rules-solo-label">Vols provar-ho sol abans de jugar amb amics?</span>
+        <button type="button" class="btn btn-ghost btn-full btn-sm" id="btn-rules-solo-play">
+          ${getSpriteSvg('flame', { size: 15 })} Partida de prova amb bots
+        </button>
+      </div>
     `;
+    this.rulesDialogBody.querySelector('#btn-rules-solo-play')?.addEventListener('click', () => {
+      try { this.rulesDialog.close(); } catch {}
+      this.launchSoloPlay();
+    });
     this.rulesDialog.showModal();
   }
 
@@ -1752,55 +1874,107 @@ class LaCollaApp {
   }
 
   renderHome() {
-    const avatarsHtml = AVATARS.map((av) => `
-      <button type="button" class="avatar-btn ${this.selectedAvatar === av.id ? 'selected' : ''}" data-avatar="${av.id}" style="--av-color:${av.color};">
-        <span class="sticker-circle">${getSpriteSvg(av.id, { size: 26 })}</span>
-        <span>${escapeHtml(t(av.name, 'ca'))}</span>
-      </button>
-    `).join('');
+    if (this.pendingJoinInvite) {
+      const isRoom = this.pendingJoinInvite.kind === 'room';
+      const title = isRoom
+        ? `Entrant a la sala ${this.pendingJoinInvite.roomId}`
+        : 'Unint-te a La Colla';
 
-    const spiceHtml = SPICE_LEVELS.map((sp) => `
-      <button type="button" class="spice-btn ${this.spice === sp.id ? 'selected' : ''}" data-spice="${sp.id}">
-        ${escapeHtml(t(sp.label, 'ca'))}
-      </button>
-    `).join('');
+      this.root.innerHTML = `
+        <section class="panel quick-join-card">
+          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} INVITACIÓ PER QR</div>
+          <h2 class="quick-join-title">${escapeHtml(title)}</h2>
+          <p class="home-intro">Escriu el teu nom per entrar directe a la partida.</p>
+          <div class="field-group">
+            <label class="field-label" for="input-nickname">El teu nom</label>
+            <input id="input-nickname" class="text-input" placeholder="Com et dius?" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" autofocus required />
+            <p id="name-error-msg" class="field-error" role="alert" hidden></p>
+          </div>
+          <div class="btn-stack">
+            <button type="button" class="btn btn-primary btn-full" id="btn-quick-join">
+              ${getSpriteSvg('flame', { size: 19 })} Entrar a la sala
+            </button>
+            <button type="button" class="btn btn-ghost btn-full btn-sm" id="btn-cancel-quick-join">
+              Tornar a l’inici
+            </button>
+          </div>
+        </section>
+      `;
 
-    const currentSpiceObj = SPICE_LEVELS.find((s) => s.id === this.spice) || SPICE_LEVELS[1];
+      const nameInput = this.root.querySelector('#input-nickname');
+      const errEl = this.root.querySelector('#name-error-msg');
+      const submitQuickJoin = () => {
+        if (!this.requirePlayerName()) return;
+        const invite = this.pendingJoinInvite;
+        this.pendingJoinInvite = null;
+        this.persistProfile();
+        if (invite.kind === 'room') {
+          this.joinPeerRoomByCode(invite.roomId);
+        } else {
+          this.joinFromOfferCode(invite.signalCode);
+        }
+      };
+
+      nameInput.addEventListener('input', () => {
+        this.playerName = nameInput.value;
+        if (this.playerName.trim().length > 0) {
+          nameInput.classList.remove('is-invalid');
+          if (errEl) errEl.hidden = true;
+        }
+      });
+      nameInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          submitQuickJoin();
+        }
+      });
+      this.root.querySelector('#btn-quick-join')?.addEventListener('click', submitQuickJoin);
+      this.root.querySelector('#btn-cancel-quick-join')?.addEventListener('click', () => {
+        sound.playTap();
+        this.pendingJoinInvite = null;
+        this.renderHome();
+      });
+      return;
+    }
+
+    const activePresetId = this.getActiveHomePresetId();
+    const totalRounds = buildRoundQueue(this.selectedModes, this.modeRounds).length;
+    const presetsHtml = HOME_PRESETS.map((pr) => {
+      const on = pr.id === activePresetId;
+      return `<button type="button" class="preset-chip ${on ? 'is-on' : ''}" data-home-preset="${pr.id}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(pr.label)}</button>`;
+    }).join('');
 
     this.root.innerHTML = `
-      <section class="panel">
+      <section class="panel home-panel">
+        <p class="home-intro">Joc cooperatiu de festa per a 2–6 amics, sense comptes ni apps: entreu per QR i supereu proves junts per fer pujar el Castell!</p>
+
         <div class="field-group">
-          <label class="field-label" for="input-nickname">Sobrenom</label>
-          <input id="input-nickname" class="text-input" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" />
+          <label class="field-label" for="input-nickname">El teu nom</label>
+          <input id="input-nickname" class="text-input" placeholder="Com et dius?" value="${escapeHtml(this.playerName)}" maxlength="18" autocomplete="nickname" required />
+          <p id="name-error-msg" class="field-error" role="alert" hidden></p>
         </div>
 
         <div class="field-group">
-          <span class="field-label">Personatge</span>
-          <div class="avatar-grid">${avatarsHtml}</div>
+          <span class="field-label">Dreceres ràpides</span>
+          <div class="preset-row home-preset-row" role="group" aria-label="Dreceres de partida">${presetsHtml}</div>
         </div>
 
-        <div class="field-group">
-          <div class="field-label-row">
-            <span class="field-label">Nivell de rauxa</span>
-            <span class="field-hint" id="spice-tagline">${escapeHtml(t(currentSpiceObj.tagline, 'ca'))}</span>
+        <div class="home-config-card">
+          <div class="home-config-card-head">
+            <span class="settings-summary-kicker">LA PARTIDA</span>
           </div>
-          <div class="spice-grid">${spiceHtml}</div>
+          <div class="settings-summary-pills" id="home-config-pills">${this.renderSummaryPillsHtml(totalRounds)}</div>
+          <button type="button" class="btn btn-gold btn-full btn-sm" id="btn-home-settings">
+            ${getSpriteSvg('spark', { size: 16 })} Personalitza la partida
+          </button>
         </div>
 
-        <div class="home-config-row">
-          <span class="home-config-info" id="home-config-info">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${buildRoundQueue(this.selectedModes, this.modeRounds).length} rondes · ${escapeHtml(this.getGeoSummaryText())}</span>
-          <button type="button" class="settings-open-btn" id="btn-home-settings" style="padding:5px 10px;font-size:0.74rem;">${getSpriteSvg('spark', { size: 13 })} Ajusta</button>
-        </div>
-
-        <div class="btn-stack">
+        <div class="btn-stack home-primary-actions">
           <button type="button" class="btn btn-primary" id="btn-host-qr">
             ${getSpriteSvg('qr', { size: 19 })} Crear Sala
           </button>
           <button type="button" class="btn btn-cobalt" id="btn-join-qr">
             ${getSpriteSvg('camera', { size: 19 })} Entrar
-          </button>
-          <button type="button" class="btn btn-gold btn-full" id="btn-solo-play">
-            ${getSpriteSvg('flame', { size: 19 })} Jugar Sol (Bots)
           </button>
         </div>
       </section>
@@ -1813,30 +1987,25 @@ class LaCollaApp {
     `;
 
     const nameInput = this.root.querySelector('#input-nickname');
+    const errEl = this.root.querySelector('#name-error-msg');
     nameInput.addEventListener('input', () => {
       this.playerName = nameInput.value;
+      if (this.playerName.trim().length > 0) {
+        nameInput.classList.remove('is-invalid');
+        if (errEl) errEl.hidden = true;
+      }
     });
 
-    const avatarBtns = this.root.querySelectorAll('[data-avatar]');
-    avatarBtns.forEach((btn) => {
+    this.root.querySelectorAll('[data-home-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const preset = HOME_PRESETS.find((pr) => pr.id === btn.dataset.homePreset);
+        if (!preset) return;
         sound.playTap();
-        this.selectedAvatar = btn.dataset.avatar;
-        this.persistProfile();
-        avatarBtns.forEach((b) => b.classList.toggle('selected', b === btn));
-      });
-    });
-
-    const spiceBtns = this.root.querySelectorAll('[data-spice]');
-    const spiceTaglineEl = this.root.querySelector('#spice-tagline');
-    spiceBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sound.playTap();
-        this.spice = btn.dataset.spice;
-        this.persistProfile();
-        spiceBtns.forEach((b) => b.classList.toggle('selected', b === btn));
-        const spObj = SPICE_LEVELS.find((s) => s.id === this.spice);
-        if (spiceTaglineEl && spObj) spiceTaglineEl.textContent = t(spObj.tagline, 'ca');
+        this.selectedPacks = [...preset.packs];
+        this.selectedModes = [...preset.modes];
+        this.spice = preset.spice;
+        this.modeRounds = normalizeModeRounds({}, 1);
+        this.syncSettingsLive();
       });
     });
 
@@ -1844,9 +2013,14 @@ class LaCollaApp {
       sound.playTap();
       this.openSettingsDialog();
     });
-    this.root.querySelector('#btn-host-qr').addEventListener('click', () => this.launchHostQr());
-    this.root.querySelector('#btn-join-qr').addEventListener('click', () => this.launchJoinQr());
-    this.root.querySelector('#btn-solo-play').addEventListener('click', () => this.launchSoloPlay());
+    this.root.querySelector('#btn-host-qr').addEventListener('click', () => {
+      if (!this.requirePlayerName()) return;
+      this.launchHostQr();
+    });
+    this.root.querySelector('#btn-join-qr').addEventListener('click', () => {
+      if (!this.requirePlayerName()) return;
+      this.launchJoinQr();
+    });
     this.root.querySelector('#btn-install-pwa')?.addEventListener('click', () => this.triggerPwaInstall());
   }
 

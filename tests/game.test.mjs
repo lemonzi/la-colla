@@ -30,6 +30,7 @@ import {
   buildTvView,
   createInitialState,
   normalizeModeRounds,
+  pickWeightedBySpice,
   removeOrMarkOffline,
   replacePlayerId,
   runBotStep,
@@ -975,7 +976,7 @@ test('Solo Bot Colla supports all 4 new modes cleanly', () => {
   }
 });
 
-test('Static hygiene: zero v19/v22 leftovers, hidden visible UI version, and zero unexpected non-Latin chars', () => {
+test('Static hygiene: zero v19/v22/v23 leftovers, hidden visible UI version, and zero unexpected non-Latin chars', () => {
   const publicDir = path.resolve(process.cwd(), 'public');
   const walk = (dir) =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -992,7 +993,7 @@ test('Static hygiene: zero v19/v22 leftovers, hidden visible UI version, and zer
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\b(?:v19|v22)\b|\?v=(?:19|22)\b/.test(content)) {
+    if (/\b(?:v19|v22|v23)\b|\?v=(?:19|22|23)\b/.test(content)) {
       staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
@@ -1007,13 +1008,13 @@ test('Static hygiene: zero v19/v22 leftovers, hidden visible UI version, and zer
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v23'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v23\s*</.test(appJs), false, 'app.js must not render visible v23 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v24'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v24\s*</.test(appJs), false, 'app.js must not render visible v24 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v23 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v24 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
-  assert.deepEqual(staleVersionHits, [], `Found leftover v19/v22 references in: ${staleVersionHits.join(', ')}`);
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19/v22/v23 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });
 
@@ -1067,4 +1068,41 @@ test('v23: normalizeModeRounds, per-mode buildRoundQueue, view propagation, and 
   assert.ok(nadalCount(BOMBA_PROMPTS_DB) >= 8);
   assert.ok(nadalCount(QUI_COLLA_DB) >= 10);
   assert.ok(nadalCount(PREU_JUST_DB) >= 8);
+});
+
+test('v24: pickWeightedBySpice heavily favors Raval items, addPlayer auto-assigns unique avatars, and sobretaula is renamed', () => {
+  // Deterministic sweep across 100 uniform quantiles in [0, 1)
+  const ravalCounts = { vermut: 0, correfoc: 0, raval: 0 };
+  for (let i = 0; i < 100; i++) {
+    const picked = pickWeightedBySpice(RAUXA_DILEMMAS, new Set(), 'raval', () => (i + 0.5) / 100);
+    ravalCounts[picked.spice] = (ravalCounts[picked.spice] || 0) + 1;
+  }
+  assert.ok(
+    ravalCounts.raval > ravalCounts.correfoc && ravalCounts.correfoc > ravalCounts.vermut,
+    `Expected raval > correfoc > vermut weights, got ${JSON.stringify(ravalCounts)}`
+  );
+  assert.ok(ravalCounts.raval >= 65, `Expected raval share >= 65%, got ${ravalCounts.raval}%`);
+
+  // In vermut mode, pool is filtered to vermut only
+  const vermutOnly = RAUXA_DILEMMAS.filter((x) => x.spice === 'vermut');
+  for (let i = 0; i < 20; i++) {
+    const picked = pickWeightedBySpice(vermutOnly, new Set(), 'vermut', () => (i + 0.25) / 20);
+    assert.equal(picked.spice, 'vermut');
+  }
+
+  // Auto-distinct avatars in addPlayer when omitted or colliding
+  const st = createInitialState({
+    roomCode: 'AVT-24',
+    hostPlayer: { id: 'p1', name: 'Aina', avatar: '' },
+    playStyle: 'p2p'
+  });
+  addPlayer(st, { id: 'p2', name: 'Biel', avatar: '' });
+  addPlayer(st, { id: 'p3', name: 'Cesc', avatar: st.players[0].avatar });
+  const avs = st.players.map((p) => p.avatar);
+  assert.equal(avs.every(Boolean), true, 'Every player should receive a non-empty avatar');
+  assert.equal(new Set(avs).size, 3, `Expected 3 distinct avatars, got ${avs.join(', ')}`);
+
+  // Renamed pack label
+  const sobre = PACKS.find((p) => p.id === 'sobretaula');
+  assert.equal(sobre?.label?.ca, 'Bar i sobretaula');
 });

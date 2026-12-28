@@ -137,7 +137,7 @@ export const PACKS = [
   { id: 'girona', label: { ca: 'Girona' }, tagline: { ca: 'Barri Vell, Onyar i temps de flors' } },
   { id: 'banyoles', label: { ca: 'Banyoles' }, tagline: { ca: 'L’Estany, rem i històries del Pla' } },
   { id: 'costa_brava', label: { ca: 'Costa Brava' }, tagline: { ca: 'Caletes, tramuntana i camí de ronda' } },
-  { id: 'sobretaula', label: { ca: 'Sobretaula' }, tagline: { ca: 'Vermut, acudits i xerrameca' } },
+  { id: 'sobretaula', label: { ca: 'Bar i sobretaula' }, tagline: { ca: 'Vermut, braves, WhatsApp i vida quotidiana' } },
   { id: 'festa', label: { ca: 'Festa Major' }, tagline: { ca: 'Concerts, places i matinades' } },
   { id: 'nadal', label: { ca: 'Nadal' }, tagline: { ca: 'Tió, escudella i sobremeses eternes' } }
 ];

@@ -41,6 +41,13 @@
   4. **Expanded Randomized Database & Streamlined Pacing**: Move prompts into `public/js/content-db.js` (20 spectrums, 8 Coartada cases, 20 Tió controls, 16 Rauxa dilemmas + randomized headlines) with non-repeating Fisher-Yates draw, remove *Pacte del Diable* and redundant 5th round, add configurable `caganerRounds` (`1–4`), randomize Round 1 clue-giver/hot-seat order, and hide Caganer pre-written hints behind an optional toggle button.
 - **Why**: Direct playtest feedback highlighted visual clutter on the gauge/stage, interrupted slider drags on touchscreens, confusion when timed games started before reading instructions, and desire for deeper randomized Catalan content and tighter pacing.
 
+## 2026-12-27 — `v17` & `v18` Editorial Polish & Illustrated Rules Pamphlet
+- **Decision**:
+  1. Replace the boxed `.howto-strip` / `JUGA` callout banner across all 4 game modes with a clean, borderless centered `<p class="game-lead">` subtitle (`text-wrap: balance` + delicate dashed hairline divider).
+  2. Rebuild the `"Com s’hi juga"` native `<dialog id="rules-dialog">` as an illustrated Festa Major Risograph pamphlet: pinned saffron header banner (`"Festa Major · 2–6 amics"`), 3 icon objective pillars (*Castell 10/10*, *3 Barretines*, *1 sol QR*), 2-column numbered QR step cards without double bullets, 4 illustrated mode mini-cards with vinyl-sticker medallions & tags, thin scrollbar, and pinned `"Som-hi!"` footer.
+  3. Rename the Home spice selector label from `"Rauxa"` to `"Nivell de rauxa"` with a right-aligned live tagline (`#spice-tagline`) updating in place on tap.
+- **Why**: Eliminates boxed text clutter during active play, turns the rules sheet into a scannable mobile-first visual guide, and clarifies the spice tier selector on first impression.
+
 ## 2026-12-28 — `v20` Territorial/Thematic Packs & 4 New Catalan Popular Games
 - **Decision**:
   1. **Segment "catalanitat" via 7 `PACKS`**: `barcelona`, `girona`, `banyoles`, `costa_brava`, `sobretaula`, `festa`, and `nadal` (`filterByPacks` + `filterBySpice` with safe fallbacks, synced via `allowedPacks` across Lobby, `HOST_CMD`, `buildPlayerView`, and `buildTvView`). Keep *castell*/*barretines* as a light unifying thread rather than over-saturating every prompt.

@@ -1268,7 +1268,7 @@ class LaCollaApp {
         ${!this.isStandalone && (this.deferredInstallPrompt || this.isIosSafari) ? `
           <button type="button" class="text-link-btn" id="btn-install-pwa">↓ Instal·lar app</button>
         ` : ''}
-        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v18</span>
+        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-soft);">v19</span>
       </div>
     `;
 

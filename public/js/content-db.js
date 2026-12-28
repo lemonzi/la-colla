@@ -144,6 +144,174 @@ export const CAGANER_SPECTRUMS_DB = [
     left: { ca: 'Silenci còmode entre amics' },
     right: { ca: 'Silenci incòmode que talla l’aire' },
     hints: { ca: ['Quan algú diu el nom de l’ex al sopar', 'Ascensor ple amb el veí que et cau malament', 'Quan arriba el compte i ningú treu la cartera'] }
+  },
+  {
+    id: 'sp21',
+    spice: 'vermut',
+    left: { ca: 'Sopar d’estalvi de final de mes' },
+    right: { ca: 'Homenatge de tres estrelles Michelin' },
+    hints: { ca: ['Pa amb tomàquet i un tall de fuet', 'Macarrons amb tomàquet de pot de diumenge', 'Ous ferrats amb patates i pernil ibèric'] }
+  },
+  {
+    id: 'sp22',
+    spice: 'vermut',
+    left: { ca: 'Sonàmbul inofensiu del sofà' },
+    right: { ca: 'Heroi matinal de les 7 del matí' },
+    hints: { ca: ['Anar a comprar el pa abans que obrin', 'Dutxa freda i running per la Diagonal', 'Posar el despertador cada 5 minuts fins a les 11'] }
+  },
+  {
+    id: 'sp23',
+    spice: 'correfoc',
+    left: { ca: 'Puntualitat suïssa impecable' },
+    right: { ca: 'Hora catalana amb tres cafès de marge' },
+    hints: { ca: ['Arribar 10 minuts abans a la calçotada', 'Escriure "ja surto!" encara en pijama', 'Arribar a les postres però demanar primer plat'] }
+  },
+  {
+    id: 'sp24',
+    spice: 'vermut',
+    left: { ca: 'Festa Major de poble petit' },
+    right: { ca: 'Festival multitudinari amb cues de 2 hores' },
+    hints: { ca: ['Orquestra de versions a la plaça del campanar', 'Cua de 40 minuts per un lavabo portàtil', 'Tornada a peu pel camí amb un got de plàstic'] }
+  },
+  {
+    id: 'sp25',
+    spice: 'correfoc',
+    left: { ca: 'Company de pis ideal de postal' },
+    right: { ca: 'Motiu oficial per mudar-se a Lleida' },
+    hints: { ca: ['Deixar una olla "en remull" dues setmanes', 'Posar la rentadora a les 2 de la matinada', 'Menjar-se el teu tupper i negar-ho tot'] }
+  },
+  {
+    id: 'sp26',
+    spice: 'vermut',
+    left: { ca: 'Tarda tranquil·la a la platja' },
+    right: { ca: 'Batalla campal de la Costa Brava' },
+    hints: { ca: ['Gavina gegant en mode franctirador d’entrepans', 'Para-sol que surt volant cap a Menorca', 'Clavar la tovallola a les 8 AM i marxar a esmorzar'] }
+  },
+  {
+    id: 'sp27',
+    spice: 'raval',
+    left: { ca: 'Missatge innocent a les 11 del matí' },
+    right: { ca: 'Text que farà que canviïs de nom demà' },
+    hints: { ca: ['"Ei, fa dies que no et veig per aquí"', '"Vols que tornem a provar-ho?" a les 3:47 AM', '"M’has fet pensar en una cosa que vaig somiar"'] }
+  },
+  {
+    id: 'sp28',
+    spice: 'correfoc',
+    left: { ca: 'Reunió de comunitat de veïns normaleta' },
+    right: { ca: 'Cimera de l’ONU amb crits pel replà' },
+    hints: { ca: ['Debat de 90 minuts pel color del portal', 'La veïna del 4t traient proves fotogràfiques', 'Prohibir les barbacoes i mirar tothom fixament'] }
+  },
+  {
+    id: 'sp29',
+    spice: 'vermut',
+    left: { ca: 'Gastronomia de la padrina sagrada' },
+    right: { ca: 'Experiment de laboratori sense perdó' },
+    hints: { ca: ['Crema catalana acabada de cremar', 'Sopa de sobre amb formatge ratllat fred', 'Croquetes de la iaia fetes a mà'] }
+  },
+  {
+    id: 'sp30',
+    spice: 'raval',
+    left: { ca: 'Pecat menor que confesses rient' },
+    right: { ca: 'Delicte moral amb condemna eterna' },
+    hints: { ca: ['Xafardejar l’ex fins a fotos del 2016', 'Posar m’agrada per error i treure’l en 0,1 segons', 'Llegir el xat aliè per sobre l’espatlla al metro'] }
+  },
+  {
+    id: 'sp31',
+    spice: 'correfoc',
+    left: { ca: 'Sopar d’empresa educat i serè' },
+    right: { ca: 'Escàndol que recordarà Recursos Humans' },
+    hints: { ca: ['Demanar un segon vi blanc de la casa', 'Ballar rumba amb el director financer', 'Confessar què opines realment de les reunions del dilluns'] }
+  },
+  {
+    id: 'sp32',
+    spice: 'vermut',
+    left: { ca: 'Català de soca-rel certificat' },
+    right: { ca: 'Estranger acabat d’aterrar a El Prat' },
+    hints: { ca: ['Dir "déu n’hi do" per qualsevol tragèdia', 'Demanar crema catalana sense sucre cremat', 'Saber fer el "prou!" exacte amb la mà'] }
+  },
+  {
+    id: 'sp33',
+    spice: 'raval',
+    left: { ca: 'Cita tranquil·la de Tinder i cafè' },
+    right: { ca: 'Aventura que necessita advocat o confessor' },
+    hints: { ca: ['Sortir a sopar sushi un dimecres tranquil', 'Acabar a un after en un pis desconegut de Poblenou', 'Tornar a casa a la bici d’un desconegut'] }
+  },
+  {
+    id: 'sp34',
+    spice: 'correfoc',
+    left: { ca: 'Queixa totalment justificada' },
+    right: { ca: 'Drama olímpic pel no-res' },
+    hints: { ca: ['Plorar perquè s’ha acabat el fuet a mitja peli', 'Retard de 55 minuts a la línia R4', 'Que et posin el gelat amb massa poca xocolata'] }
+  },
+  {
+    id: 'sp35',
+    spice: 'vermut',
+    left: { ca: 'Objecte que mai sobra a la motxilla' },
+    right: { ca: 'Trasto inútil que sempre carregues' },
+    hints: { ca: ['Un pot de romesco portàtil per si de cas', 'Sis mocadors de paper mig arrugats', 'Un carregador que no serveix pel teu mòbil'] }
+  },
+  {
+    id: 'sp36',
+    spice: 'raval',
+    left: { ca: 'Consell savi d’un amic fidel' },
+    right: { ca: 'Trampa mortal vestida de bon pla' },
+    hints: { ca: ['"Avui sortim una estoneta i a casa d’hora"', '"No passa res, demana un altre tequila"', '"Vinga, escriu-li ara, què pot sortir malament?"'] }
+  },
+  {
+    id: 'sp37',
+    spice: 'vermut',
+    left: { ca: 'Ritual sagrat de l’estiu català' },
+    right: { ca: 'Tortura tèrmica sense aire condicionat' },
+    hints: { ca: ['Fer la migdiada amb el ventilador al 3', 'Anar a l’IKEA un dissabte a la tarda d’agost', 'Fer un bany de nit a una cala amagada'] }
+  },
+  {
+    id: 'sp38',
+    spice: 'correfoc',
+    left: { ca: 'Bona idea als 20 anys' },
+    right: { ca: 'Dolor d’esquena garantit als 35' },
+    hints: { ca: ['Dormir a terra en una tenda de festival', 'Fugir de festa sense sopar i fer doblet', 'Fer la figuereta contra la paret al final del sopar'] }
+  },
+  {
+    id: 'sp39',
+    spice: 'raval',
+    left: { ca: 'Confessió tendra de mitjanit' },
+    right: { ca: 'Bomba que deixa la taula muda' },
+    hints: { ca: ['"En realitat sempre em cau molt bé la teva mare"', '"Jo vaig ser qui va rascar el cotxe del teu germà"', '"Em vaig fer passar per vegetarià un mes per lligar"'] }
+  },
+  {
+    id: 'sp40',
+    spice: 'vermut',
+    left: { ca: 'Gaudir la vida com un senyor' },
+    right: { ca: 'Mode supervivència de pis de 32 m²' },
+    hints: { ca: ['Vermut a una terrassa al sol un dijous al migdia', 'Dutxa mirant la rentadora i amb aigua freda', 'Sopar olives directament del pot davant la tele'] }
+  },
+  {
+    id: 'sp41',
+    spice: 'correfoc',
+    left: { ca: 'Àudio de WhatsApp de 12 segons' },
+    right: { ca: 'Pòdcast de 9 minuts sense respirar' },
+    hints: { ca: ['"Ok, baixo en cinc minuts"', 'Començar dient "res, que et volia explicar ràpid..."', 'Enviar-lo a x2 perquè ni tu t’aguantes'] }
+  },
+  {
+    id: 'sp42',
+    spice: 'vermut',
+    left: { ca: 'Propietat sagrada de tota família catalana' },
+    right: { ca: 'Record de la fira que fa nosa' },
+    hints: { ca: ['La cassola de fang dels canelons de Sant Esteve', 'Un imant de Benidorm enganxat a la nevera', 'La caixa de llauna de galetes plena de fils'] }
+  },
+  {
+    id: 'sp43',
+    spice: 'raval',
+    left: { ca: 'Mentida blanca per salvar el sopar' },
+    right: { ca: 'Farsa digna de premi Goya' },
+    hints: { ca: ['"Aquests canelons estan boníssims, sogra"', 'Fingir durant 6 mesos que t’agrada el jazz experimental', 'Muntar un perfil fals per comprovar una xafarderia'] }
+  },
+  {
+    id: 'sp44',
+    spice: 'correfoc',
+    left: { ca: 'Fet que t’alegra tot el mes' },
+    right: { ca: 'Micro-tragèdia que t’arruïna el dimarts' },
+    hints: { ca: ['Trobar 10 € a la butxaca d’un abric d’hivern', 'Que et tanquin la porta del metro als nassos', 'Agafar una mandarina seca sense gust'] }
   }
 ];
 
@@ -491,6 +659,350 @@ export const COARTADA_CASES_DB = [
         ]
       }
     ]
+  },
+  {
+    id: 'case_piscina',
+    spice: 'vermut',
+    headline: { ca: 'INVASIÓ D’INFLABLES A LA PISCINA MUNICIPAL DE GRÀCIA!' },
+    brief: { ca: 'A les 2 de la matinada els socorristes us van trobar dins la piscina olímpica fent curses sobre dos flamencs gegants i un cocodril.' },
+    clues: [
+      { ca: 'Digueu que provàveu un protocol nou de salvament aquàtic.' },
+      { ca: 'Els flamencs us els va deixar un nebot de 6 anys.' },
+      { ca: 'Vau entrar perquè la porta feia "un sorollet estrany".' },
+      { ca: 'El termo no portava sangria: era "infusió d’hibisc freda".' },
+      { ca: 'Jureu que buscàveu unes ulleres de sol molt valuoses.' },
+      { ca: 'El vostre cap d’expedició es feia dir "Almirall Rauxa".' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Què hi fèieu saltant la tanca de la piscina a les 2 AM?' },
+        options: [
+          { ca: 'Protocol nou de salvament aquàtic' },
+          { ca: 'Buscàvem unes ulleres de sol perdudes' },
+          { ca: 'La porta estava oberta i feia soroll' },
+          { ca: 'Ordres directes de l’Almirall Rauxa' }
+        ]
+      },
+      {
+        q: { ca: 'D’on han sortit dos flamencs de 3 metres i un cocodril?' },
+        options: [
+          { ca: 'Són d’un nebot de 6 anys' },
+          { ca: 'Equipament oficial de regata' },
+          { ca: 'Ja flotaven aquí quan vam arribar' },
+          { ca: 'Oferta irrefusable del basar xinès' }
+        ]
+      },
+      {
+        q: { ca: 'Què hi havia dins el termo blau de la vorera?' },
+        options: [
+          { ca: 'Infusió d’hibisc freda' },
+          { ca: 'Clor artesanal de reserva' },
+          { ca: 'Vermut amb gel... per emergències' },
+          { ca: 'No sabem de quin termo ens parla' }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'case_fuet',
+    spice: 'vermut',
+    headline: { ca: 'EL GRAN ROBATORI DE VIC: DESAPAREIXEN 40 METRES DE FUET!' },
+    brief: { ca: 'Us van aturar en un control de carretera amb el maleter ple d’embotit lligat amb cinta isolant i olor d’all-i-oli.' },
+    clues: [
+      { ca: 'Digueu que era per un berenar "lleuger" de la colla.' },
+      { ca: 'Insistiu que sou inspectors voluntaris de floridura.' },
+      { ca: 'Vau pagar el lot amb monedes de col·lecció del 2002.' },
+      { ca: 'Un fuet feia de pal de selfie oficial del viatge.' },
+      { ca: 'Digueu que la iaia us va amenaçar si tornàveu amb les mans buides.' },
+      { ca: 'L’olor d’allioli venia de l’ambientador del cotxe.' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Per a què necessita una furgoneta 40 metres de fuet de Vic?' },
+        options: [
+          { ca: 'Un berenar lleuger de la colla' },
+          { ca: 'La iaia no acceptava excuses' },
+          { ca: 'Som inspectors voluntaris de floridura' },
+          { ca: 'Reserva estratègica pel pròxim hivern' }
+        ]
+      },
+      {
+        q: { ca: 'Per què un fuet porta una càmera lligada amb goma?' },
+        options: [
+          { ca: 'És el pal de selfie oficial' },
+          { ca: 'Documentàvem la ruta gastronòmica' },
+          { ca: 'Tecnologia punta catalana, agent' },
+          { ca: 'Es va lligar sol a les corbes' }
+        ]
+      },
+      {
+        q: { ca: 'I aquesta pudor intensa d’allioli que surt del cotxe?' },
+        options: [
+          { ca: 'És el nou ambientador del cotxe' },
+          { ca: 'Un pot que va explotar de calor' },
+          { ca: 'Aroma natural d’alta muntanya' },
+          { ca: 'Ens ajuda a espantar els mosquits' }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'case_metro',
+    spice: 'correfoc',
+    headline: { ca: 'DISCOTECA CLANDESTINA A L’L3: BALLEN RUMBA AL VAGÓ DE CUA!' },
+    brief: { ca: 'Tres parades senceres bloquejades perquè algú va penjar una bola de miralls al sostre del metro i va muntar un bar plegable.' },
+    clues: [
+      { ca: 'Digueu que era una campanya oficial per animar el dilluns.' },
+      { ca: 'La bola de miralls era "una llum de lectura discreta".' },
+      { ca: 'Només servíeu aigua amb gas i patates xips de bossa.' },
+      { ca: 'El revisor va demanar que poséssiu una d’Estopa.' },
+      { ca: 'La culpa és de la connexió Wi-Fi del túnel.' },
+      { ca: 'Teniu un bitllet T-Usual caducat però molta fe.' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Com justifiqueu una bola de miralls penjant del metro?' },
+        options: [
+          { ca: 'És una llum de lectura discreta' },
+          { ca: 'Campanya oficial per animar el dilluns' },
+          { ca: 'Regal sorpresa per un aniversari' },
+          { ca: 'Ja penjava aquí en pujar a Sants' }
+        ]
+      },
+      {
+        q: { ca: 'Què fèieu servint gots sobre una taula plegable de càmping?' },
+        options: [
+          { ca: 'Només aigua amb gas i patates xips' },
+          { ca: 'Tast solidari de vermut sense alcohol' },
+          { ca: 'Assajàvem per un concurs de cambrers' },
+          { ca: 'El revisor ens ho va autoritzar!' }
+        ]
+      },
+      {
+        q: { ca: 'Què va fer exactament el revisor quan va entrar al vagó?' },
+        options: [
+          { ca: 'Va demanar una cançó d’Estopa' },
+          { ca: 'Es va menjar quatre patates xips' },
+          { ca: 'Va picar de mans tres segons' },
+          { ca: 'Ens va dir que baixéssim a Diagonal' }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'case_sardana',
+    spice: 'correfoc',
+    headline: { ca: 'LA SARDANA DEL SEGLE: 14 HORES DE PUNTS I UNA ROTLLANA EN UNA ROTONDA!' },
+    brief: { ca: 'Heu tallat la carretera principal del poble a la matinada fent una rotllana gegant amb cons d’obra i un altaveu de boda.' },
+    clues: [
+      { ca: 'Digueu que intentàveu batre un rècord Guinness municipal.' },
+      { ca: 'El GPS us va fer "donar una volta extra" a la rotonda.' },
+      { ca: 'Els cons d’obra marcaven el pas llarg i el pas curt.' },
+      { ca: 'Un camioner es va afegir durant dos compassos.' },
+      { ca: 'Insistiu que la cobla estava "en quarantena tècnica".' },
+      { ca: 'Portàveu espardenyes perquè és la llei.' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Per què estàveu ballant sardanes dins una rotonda a les 3 AM?' },
+        options: [
+          { ca: 'Volíem batre un rècord Guinness' },
+          { ca: 'El GPS ens va fer fer una volta extra' },
+          { ca: 'Era la forma més segura de creuar' },
+          { ca: 'La música ens va posseir, agent' }
+        ]
+      },
+      {
+        q: { ca: 'Qui va col·locar 18 cons d’obra al mig del cercle?' },
+        options: [
+          { ca: 'Marcaven els llargs i els curts' },
+          { ca: 'Eren els membres més tímids del grup' },
+          { ca: 'Mesura de seguretat homologada' },
+          { ca: 'Els va portar un camioner simpàtic' }
+        ]
+      },
+      {
+        q: { ca: 'Com és que ningú sabia exactament on acabava la música?' },
+        options: [
+          { ca: 'La cobla estava en quarantena tècnica' },
+          { ca: 'Es va bloquejar el botó de pausa' },
+          { ca: 'No podíem deixar els punts a mitges' },
+          { ca: 'Comptar fins a set no és el nostre fort' }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'case_camping',
+    spice: 'vermut',
+    headline: { ca: 'PAELLA DE 30 RACIONS: ALARMA AL CÀMPING DE LA COSTA BRAVA!' },
+    brief: { ca: 'Un conegut vostre va muntar un cremador de gas gegant dins el porxo de la tenda. Ara la parcel·la sembla un volcà.' },
+    clues: [
+      { ca: 'Digueu que només volíeu torrar dues llesques de pa.' },
+      { ca: 'La paella de 1 metre era "per rentar-hi els mitjons".' },
+      { ca: 'El socarrat es va fer tan alt que va activar el sensor del cotxe.' },
+      { ca: 'Culpeu el vent de tramuntana que va girar a l’hora crítica.' },
+      { ca: 'Heu subornat els alemanys de la tenda del costat amb un plat.' },
+      { ca: 'Prometeu que el xiringuito ja no accepta les vostres targetes.' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Com és que una parcel·la de 4 m² sembla una farga medieval?' },
+        options: [
+          { ca: 'Només volíem torrar dues llesques' },
+          { ca: 'La tramuntana va girar de cop' },
+          { ca: 'Era una paella d’emergència familiar' },
+          { ca: 'El cremador tenia vida pròpia' }
+        ]
+      },
+      {
+        q: { ca: 'Què hi fèieu amb una paellera d’un metre davant la tenda?' },
+        options: [
+          { ca: 'Era per rentar-hi els mitjons' },
+          { ca: 'Serveix de para-sol quan no cuinem' },
+          { ca: 'Pensàvem que hi vindria tot el càmping' },
+          { ca: 'Ens la va deixar la direcció!' }
+        ]
+      },
+      {
+        q: { ca: 'Com vau convèncer els veïns alemanys de no avisar recepció?' },
+        options: [
+          { ca: 'Amb un plat de paella socarrada' },
+          { ca: 'Prometent-los un porró a les 6' },
+          { ca: 'Fent veure que no enteníem l’anglès' },
+          { ca: 'Ens vam quedar sense excuses' }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'case_karaoke',
+    spice: 'raval',
+    headline: { ca: 'ESTAT D’EXCEPCIÓ AL BAR: SEGREST DEL MICRÒFON DE KARAOKE!' },
+    brief: { ca: 'Us vau atrinxerar 40 minuts a l’escenari cantant balades dels anys 90 en català mentre la clientela suplicava pietat.' },
+    clues: [
+      { ca: 'Digueu que el botó "Cançó següent" s’havia enganxat amb cervesa.' },
+      { ca: 'Jureu que un caçatalents de TV3 era assegut al fons.' },
+      { ca: 'Vau tallar la música només per fer un brindis molt emocionat.' },
+      { ca: 'Algú va fer servir un pal d’escombra com a peu de micro.' },
+      { ca: 'Prometíeu regalar un xupito a qui endevinés la lletra.' },
+      { ca: 'En realitat ho fèieu per "salvar el local de l’avorriment".' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Per què no vau deixar anar el micròfon durant 40 minuts seguits?' },
+        options: [
+          { ca: 'El botó estava enganxat amb cervesa' },
+          { ca: 'Hi havia un caçatalents de TV3' },
+          { ca: 'Estàvem salvant el local de l’avorriment' },
+          { ca: 'Era el nostre contracte moral' }
+        ]
+      },
+      {
+        q: { ca: 'Què pintava un pal d’escombra embolicat amb paper d’alumini?' },
+        options: [
+          { ca: 'Peu de micro de gira mundial' },
+          { ca: 'Antena per agafar millor el Bluetooth' },
+          { ca: 'Estàvem escombrant amb passió' },
+          { ca: 'L’atrezzo oficial de la balada' }
+        ]
+      },
+      {
+        q: { ca: 'Com vau intentar calmar els clients enfadats de la barra?' },
+        options: [
+          { ca: 'Prometent un xupito a qui encertés la lletra' },
+          { ca: 'Amb un brindis molt emocionat' },
+          { ca: 'Dedicar-los la següent cançó més fort' },
+          { ca: 'Fugint per la porta del lavabo' }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'case_festa_veins',
+    spice: 'raval',
+    headline: { ca: 'LA GUERRA DEL REPLÀ: UNA BARBACOA A L’ASCENSOR DE L’EIXAMPLE!' },
+    brief: { ca: 'La comunitat ha convocat una junta d’urgència perquè l’ascensor fa olor de botifarra, té serpentines i una càpsula de cava encallada.' },
+    clues: [
+      { ca: 'Digueu que l’ascensor es va quedar aturat i "calia sobreviure".' },
+      { ca: 'Les serpentines eren "senyalització de sortida d’emergència".' },
+      { ca: 'La botifarra era freda dins un entrepà embolicat amb plata.' },
+      { ca: 'El tap de cava el va disparar "un corrent d’aire vertical".' },
+      { ca: 'La veïna del 2n va picar la paret seguint el ritme.' },
+      { ca: 'Heu promès pintar tota l’escala... algun dilluns.' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Com s’explica la pudor intensa de botifarra dins l’ascensor?' },
+        options: [
+          { ca: 'Ens vam quedar tancats i calia sobreviure' },
+          { ca: 'Era un entrepà fred embolicat amb plata' },
+          { ca: 'Algú va baixar a comprar el pa calent' },
+          { ca: 'És la nova aroma de la comunitat' }
+        ]
+      },
+      {
+        q: { ca: 'Qui va llançar el tap de cava encallat al botó del 5è pis?' },
+        options: [
+          { ca: 'Un corrent d’aire vertical violent' },
+          { ca: 'L’esperit de l’antic porter' },
+          { ca: 'Se’ns va escapar obrint un Vichy' },
+          { ca: 'No hi ha tap, és una il·lusió òptica' }
+        ]
+      },
+      {
+        q: { ca: 'Per què tot el sostre està ple de serpentines de colors?' },
+        options: [
+          { ca: 'Senyalització de sortida d’emergència' },
+          { ca: 'Millora l’acústica del fil musical' },
+          { ca: 'Faltava un toc d’alegria a l’escala' },
+          { ca: 'Ho vam heretar de la festa del 2n' }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'case_sagrada',
+    spice: 'correfoc',
+    headline: { ca: 'CONFUSIÓ A LA TERRASSA: UN DRON AMB BARRETINA ATERRAT A UN BALCÓ!' },
+    brief: { ca: 'Volíeu fer una foto èpica del vermut de diumenge, però el dron va aterrar dins la cassola de macarrons del veí de davant.' },
+    clues: [
+      { ca: 'Digueu que provàveu un "servei de repartiment de fuet a domicili".' },
+      { ca: 'La barretina li donava estabilitat aerodinàmica certificada.' },
+      { ca: 'Crèieu sincerament que el balcó estava deshabitat.' },
+      { ca: 'Heu promès pagar un quilo de formatge ratllat nou.' },
+      { ca: 'El vent de garbí us va segrestar el comandament.' },
+      { ca: 'La càmera només gravava el cel... i tres olives.' }
+    ],
+    questions: [
+      {
+        q: { ca: 'Per què volava un dron amb barretina cap a la cassola del veí?' },
+        options: [
+          { ca: 'Repartiment experimental de fuet' },
+          { ca: 'El vent de garbí va prendre el control' },
+          { ca: 'Crèiem que el balcó estava buit' },
+          { ca: 'Volia comprovar el punt de la salsa' }
+        ]
+      },
+      {
+        q: { ca: 'Quina funció tècnica tenia la barretina enganxada al dron?' },
+        options: [
+          { ca: 'Estabilitat aerodinàmica certificada' },
+          { ca: 'Camuflatge davant les gavines' },
+          { ca: 'Identificació cultural obligatòria' },
+          { ca: 'El feia semblar més simpàtic' }
+        ]
+      },
+      {
+        q: { ca: 'Com penseu compensar la pèrdua dels macarrons de diumenge?' },
+        options: [
+          { ca: 'Un quilo de formatge ratllat nou' },
+          { ca: 'Convidar el veí a la pròxima calçotada' },
+          { ca: 'Netejar les hèlixs i demanar perdó' },
+          { ca: 'Retirar-nos de l’aviació per sempre' }
+        ]
+      }
+    ]
   }
 ];
 
@@ -514,7 +1026,27 @@ export const TIO_CONTROLS_DB = [
   { id: 'traca', type: 'tap', label: { ca: 'ENCÉN TRACA' }, verb: { ca: 'PREM ENCÉN TRACA!' }, color: '#E03A2B' },
   { id: 'pan_tomaquet', type: 'slider', min: 1, max: 5, label: { ca: 'OLI AL PA' }, verb: { ca: 'POSA OLI AL PA AL {v}!' }, color: '#197A54' },
   { id: 'bizum', type: 'tap', label: { ca: 'COBRA BIZUM' }, verb: { ca: 'PREM COBRA BIZUM!' }, color: '#2A6F97' },
-  { id: 'barretina_mode', type: 'toggle', label: { ca: 'BARRETINA PRO' }, verb: { ca: 'POSA BARRETINA PRO {v}!' }, color: '#E03A2B' }
+  { id: 'barretina_mode', type: 'toggle', label: { ca: 'BARRETINA PRO' }, verb: { ca: 'POSA BARRETINA PRO {v}!' }, color: '#E03A2B' },
+  { id: 'calcots', type: 'tap', label: { ca: 'GIRA CALÇOTS' }, verb: { ca: 'PREM GIRA CALÇOTS!' }, color: '#197A54' },
+  { id: 'clara', type: 'slider', min: 1, max: 5, label: { ca: 'NIVELL CLARA' }, verb: { ca: 'POSA NIVELL CLARA AL {v}!' }, color: '#F5B700' },
+  { id: 'crema', type: 'tap', label: { ca: 'CREMA LA CREMA' }, verb: { ca: 'PREM CREMA LA CREMA!' }, color: '#E05A2B' },
+  { id: 'bicing', type: 'toggle', label: { ca: 'FRENA BICING' }, verb: { ca: 'POSA FRENA BICING {v}!' }, color: '#C82333' },
+  { id: 'olives', type: 'tap', label: { ca: 'OMPLE OLIVES' }, verb: { ca: 'PREM OMPLE OLIVES!' }, color: '#2E8B57' },
+  { id: 'tabal', type: 'slider', min: 1, max: 5, label: { ca: 'RITME TABAL' }, verb: { ca: 'POSA RITME TABAL AL {v}!' }, color: '#7D2E5E' },
+  { id: 'sogres', type: 'toggle', label: { ca: 'EVITA SOGRES' }, verb: { ca: 'POSA EVITA SOGRES {v}!' }, color: '#B56576' },
+  { id: 'escudella', type: 'slider', min: 1, max: 5, label: { ca: 'CALOR OLLA' }, verb: { ca: 'POSA CALOR OLLA AL {v}!' }, color: '#E03A2B' },
+  { id: 'enxaneta', type: 'tap', label: { ca: 'FA L’ALETA' }, verb: { ca: 'PREM FA L’ALETA!' }, color: '#1957A6' },
+  { id: 'seny', type: 'slider', min: 1, max: 5, label: { ca: 'DOSI DE SENY' }, verb: { ca: 'POSA DOSI SENY AL {v}!' }, color: '#2A6F97' },
+  { id: 'rauxa_btn', type: 'tap', label: { ca: 'ACTIVA RAUXA' }, verb: { ca: 'PREM ACTIVA RAUXA!' }, color: '#E03A2B' },
+  { id: 'mosquit', type: 'tap', label: { ca: 'XAFA MOSQUIT' }, verb: { ca: 'PREM XAFA MOSQUIT!' }, color: '#D48C2E' },
+  { id: 'gavina', type: 'toggle', label: { ca: 'ESPANTA GAVINA' }, verb: { ca: 'POSA ESPANTA GAVINA {v}!' }, color: '#2A6F97' },
+  { id: 'caragols', type: 'slider', min: 1, max: 5, label: { ca: 'SAL CARAGOLS' }, verb: { ca: 'POSA SAL CARAGOLS AL {v}!' }, color: '#197A54' },
+  { id: 'croqueta', type: 'tap', label: { ca: 'SALVA CROQUETA' }, verb: { ca: 'PREM SALVA CROQUETA!' }, color: '#F4B942' },
+  { id: 'siesta', type: 'toggle', label: { ca: 'MODE MIGDIADA' }, verb: { ca: 'POSA MODE MIGDIADA {v}!' }, color: '#8E3B63' },
+  { id: 'tramuntana', type: 'slider', min: 1, max: 5, label: { ca: 'TRAMUNTANA' }, verb: { ca: 'POSA TRAMUNTANA AL {v}!' }, color: '#1957A6' },
+  { id: 'canelons', type: 'tap', label: { ca: 'GRATINA FORN' }, verb: { ca: 'PREM GRATINA FORN!' }, color: '#E05A2B' },
+  { id: 'ventilador', type: 'slider', min: 1, max: 5, label: { ca: 'VENTILADOR' }, verb: { ca: 'POSA VENTILADOR AL {v}!' }, color: '#2A6F97' },
+  { id: 'silenci_veins', type: 'toggle', label: { ca: 'SHHH VEÏNS' }, verb: { ca: 'POSA SHHH VEÏNS {v}!' }, color: '#7D2E5E' }
 ];
 
 export const RAUXA_DILEMMAS_DB = [
@@ -693,6 +1225,226 @@ export const RAUXA_DILEMMAS_DB = [
       { ca: 'Apropar-m’hi amablement a donar-los una classe exprés' },
       { ca: 'Demanar una altra ronda i riure fins plorar' }
     ]
+  },
+  {
+    id: 'rx17',
+    spice: 'vermut',
+    prompt: { ca: 'Arribes a casa de la sogra i el dinar porta 40 minuts cremant-se al forn, però ella somriu feliç. Què fas?' },
+    options: [
+      { ca: 'Agafar el plat més negre i dir "m’encanta ben cruixent!"' },
+      { ca: 'Ofegar-ho discretament en allioli i esperar que passi' },
+      { ca: 'Cridar "mireu, un pardal!" i canviar els plats' },
+      { ca: 'Admetre-ho amb humor i encarregar pizzes pel grup' }
+    ]
+  },
+  {
+    id: 'rx18',
+    spice: 'vermut',
+    prompt: { ca: 'Comparteixes un tupper de croquetes casolanes amb la colla i en cau una al terra de la cuina. Com actues?' },
+    options: [
+      { ca: 'Regla dels 5 segons: bufar fort i cap dins!' },
+      { ca: 'Deixar-la a un plat a part "per si algú té molta gana"' },
+      { ca: 'Menjar-me-la jo d’amagat perquè no ho vegi ningú' },
+      { ca: 'Fer un minut de silenci solemne i llençar-la' }
+    ]
+  },
+  {
+    id: 'rx19',
+    spice: 'correfoc',
+    prompt: { ca: 'Al grup de WhatsApp de la colla hi ha una discussió acalorada de 120 missatges mentre tu estaves dormint. Què fas?' },
+    options: [
+      { ca: 'Posar un dit amunt sense llegir res i seguir vivint' },
+      { ca: 'Llegir-ho tot amb crispetes i no escriure ni una lletra' },
+      { ca: 'Demanar un resum de 2 línies perquè "venies conduint"' },
+      { ca: 'Tirar un meme incendiari i marxar corrents' }
+    ]
+  },
+  {
+    id: 'rx20',
+    spice: 'correfoc',
+    prompt: { ca: 'Et saluda pel carrer algú que et coneix pel nom i t’abraça fort... però no tens ni idea de qui és! Què fas?' },
+    options: [
+      { ca: 'Seguir el rotllo dient "ei, crac!" i "com va tot?"' },
+      { ca: 'Preguntar-li com es diu a Instagram per llegir el perfil' },
+      { ca: 'Confessar la veritat rient abans que sigui més incòmode' },
+      { ca: 'Presentar-li un amic per forçar que digui el seu nom' }
+    ]
+  },
+  {
+    id: 'rx21',
+    spice: 'raval',
+    prompt: { ca: 'Una amiga et confessa un secret molt gros i et diu "no li diguis a ningú". Quant triga a saber-ho la teva parella o millor amic?' },
+    options: [
+      { ca: '12 segons: "no li diguis a ningú que t’ho he dit"' },
+      { ca: 'Mai! Una tomba és més xafardera que jo' },
+      { ca: 'Ho explico sense dir noms (però tothom ho endevina)' },
+      { ca: 'Només si surt el tema després de tres vermuts' }
+    ]
+  },
+  {
+    id: 'rx22',
+    spice: 'vermut',
+    prompt: { ca: 'Et quedes tancat a l’ascensor 25 minuts amb el veí que sempre es queixa del soroll. Què fas?' },
+    options: [
+      { ca: 'Fer conversa sobre el temps com si fóssiu íntims' },
+      { ca: 'Mirar fixament el sostre fins que torni la llum' },
+      { ca: 'Aprofitar per demanar perdó per aquella festa de fa 2 anys' },
+      { ca: 'Fingir que no tens cobertura i jugar a la calculadora' }
+    ]
+  },
+  {
+    id: 'rx23',
+    spice: 'correfoc',
+    prompt: { ca: 'L’últim dia de vacances a la Costa Brava et toca dividir el compte de l’Airbnb i hi ha 6 € que no quadren. Què fas?' },
+    options: [
+      { ca: 'Fer un Excel amb fórmules i tres colors' },
+      { ca: 'Pagar els 6 € en silenci perquè pari el drama' },
+      { ca: 'Obrir una votació anònima pel grup' },
+      { ca: 'Oblidar-me de qui va comprar el paper higiènic' }
+    ]
+  },
+  {
+    id: 'rx24',
+    spice: 'raval',
+    prompt: { ca: 'T’envien una foto teva desastrosa de la nit passada i volen posar-la de foto de perfil del grup. Què negocies?' },
+    options: [
+      { ca: 'Amenaçar de treure l’arxiu secret de fotos del 2018' },
+      { ca: 'Acceptar amb orgull: ja soc una llegenda' },
+      { ca: 'Oferir pagar una ronda de canyes a canvi del silenci' },
+      { ca: 'Retallar-la fins que només es vegi un got i el meu colze' }
+    ]
+  },
+  {
+    id: 'rx25',
+    spice: 'vermut',
+    prompt: { ca: 'Fas cua de 25 minuts per un croissant famós i just davant teu s’emporten l’últim. Com reacciones?' },
+    options: [
+      { ca: 'Mirar el comprador amb rancor silenciós però educat' },
+      { ca: 'Comprar una ensaïmada gegant per venjança emocional' },
+      { ca: 'Sortir sospirant "déu n’hi do" i anar al bar del davant' },
+      { ca: 'Posar-me una altra vegada a la cua per la següent fornada' }
+    ]
+  },
+  {
+    id: 'rx26',
+    spice: 'correfoc',
+    prompt: { ca: 'Fas un viatge en cotxe amb la colla i et cedeixen el cable Bluetooth per posar música 1 hora. Quin és el teu moviment?' },
+    options: [
+      { ca: 'Clàssics de festa catalana perquè canti fins i tot el GPS' },
+      { ca: 'Una llista "chill" molt estudiada per quedar de modern' },
+      { ca: 'Una barreja bipolar d’òpera, reggaeton i rumba' },
+      { ca: 'Entrar en pànic i demanar al copilot que triï ell' }
+    ]
+  },
+  {
+    id: 'rx27',
+    spice: 'raval',
+    prompt: { ca: 'En una primera cita, l’altra persona diu que no li agrada el pa amb tomàquet perquè "mulla massa el pa". Què fas?' },
+    options: [
+      { ca: 'Demanar el compte mentre encara mastega' },
+      { ca: 'Intentar salvar-la com una missió humanitària' },
+      { ca: 'Acceptar-ho perquè com a mínim em toca la seva ració' },
+      { ca: 'Riure pensant que és broma... i horroritzar-me en veure que no' }
+    ]
+  },
+  {
+    id: 'rx28',
+    spice: 'correfoc',
+    prompt: { ca: 'Promets ajudar un amic a fer una mudança un diumenge a les 9 AM. A les 8:45 et lleves mort de son. Què fas?' },
+    options: [
+      { ca: 'Anar-hi puntual però encarregar-me només dels coixins' },
+      { ca: 'Inventar una gastro-tragèdia dramàtica però creïble' },
+      { ca: 'Arribar a les 11:30 amb croissants perquè em perdonin' },
+      { ca: 'Dir que vinc només a conduir la furgoneta i fer de DJ' }
+    ]
+  },
+  {
+    id: 'rx29',
+    spice: 'vermut',
+    prompt: { ca: 'Al metro s’asseu davant teu algú amb la música del mòbil a tot volum sense auriculars. Quin és el teu pla?' },
+    options: [
+      { ca: 'Bufar fort, girar els ulls i mirar la finestra indignat' },
+      { ca: 'Posar-me jo els meus auriculars al màxim i patir en silenci' },
+      { ca: 'Posar-li una de la cobla ben forta al costat per empatar' },
+      { ca: 'Demanar-li amb tota l’educació del món que la baixi' }
+    ]
+  },
+  {
+    id: 'rx30',
+    spice: 'raval',
+    prompt: { ca: 'Un amic t’envia una foto de l’ex de la teva parella dient "mira amb qui s’ha embolicat!". Qui és?' },
+    options: [
+      { ca: 'Posar-me en mode detectiu CSI i analitzar cada píxel' },
+      { ca: 'Trucar immediatament per comentar-ho en directe' },
+      { ca: 'Fingir maduresa zen: "m’és igual" (i fer zoom)' },
+      { ca: 'Enviar-li una captura d’un meme per no deixar proves' }
+    ]
+  },
+  {
+    id: 'rx31',
+    spice: 'correfoc',
+    prompt: { ca: 'És la teva festa d’aniversari i el cambrer et porta un pastís amb bengala mentre tothom canta ben fort. On mires?' },
+    options: [
+      { ca: 'A la taula desitjant que la terra m’empassi sencer' },
+      { ca: 'Aixecar el got i fer show com si fos un concert' },
+      { ca: 'Buscar el responsable amb la mirada per venjar-me' },
+      { ca: 'Somriure congelat 45 segons i bufar fortíssim' }
+    ]
+  },
+  {
+    id: 'rx32',
+    spice: 'vermut',
+    prompt: { ca: 'A la calçotada et taques la samarreta preferida amb romesco just abans de la foto oficial de la colla. Solució?' },
+    options: [
+      { ca: 'Tapar-la amb una barra de pa o un got de vermut' },
+      { ca: 'Posar-me al darrere i només treure mig cap' },
+      { ca: 'Presumir de la taca com una medalla d’honor' },
+      { ca: 'Posar-me el pitet fins a les postres i fer-ne moda' }
+    ]
+  },
+  {
+    id: 'rx33',
+    spice: 'raval',
+    prompt: { ca: 'T’adorms al Nitbús després d’una nit llarga i despertes a l’última parada d’un poble desconegut. Primer pas?' },
+    options: [
+      { ca: 'Trucar a la colla suplicant rescat a canvi de braves' },
+      { ca: 'Entrar al primer bar obert a fer un cafè com un filòsof' },
+      { ca: 'Activar la caminada èpica d’una hora i mitja amb música' },
+      { ca: 'Seure al banc fins que surti el primer bus de tornada' }
+    ]
+  },
+  {
+    id: 'rx34',
+    spice: 'correfoc',
+    prompt: { ca: 'El teu cap et demana treballar "un momentet" un divendres a les 18:45 quan ja portes ulleres de sol. Què respons?' },
+    options: [
+      { ca: 'Fer veure que no ho he vist fins dilluns a les 9:03' },
+      { ca: 'Contestar amb una foto de les muntanyes: "sense cobertura"' },
+      { ca: 'Resoldre-ho en 4 minuts rondinant en veu alta' },
+      { ca: 'Enviar un correu passiu-agressiu molt educat i ple d’accents' }
+    ]
+  },
+  {
+    id: 'rx35',
+    spice: 'vermut',
+    prompt: { ca: 'S’apunta al sopar un conegut que no beu ni menja quasi res, però quan arriba el compte vol posar la seva propina exacta de 10 cèntims. Què fas?' },
+    options: [
+      { ca: 'Donar-li un toc subtil rient: "deixa-ho que ja ho cobreixo"' },
+      { ca: 'Fer-li la mirada catalana d’observació històrica' },
+      { ca: 'Comentar-ho durant 40 minuts al cotxe de tornada' },
+      { ca: 'Oblidar el seu nom la pròxima vegada que muntem pla' }
+    ]
+  },
+  {
+    id: 'rx36',
+    spice: 'raval',
+    prompt: { ca: 'Trobes el diari secret d’un amic damunt el seu sofà mentre ell és al lavabo. Quanta força de voluntat tens?' },
+    options: [
+      { ca: 'Zero contacte: miro cap a l’altre costat com un monjo' },
+      { ca: 'Obrir només la primera pàgina "per veure si hi surto"' },
+      { ca: 'Donar-li la volta perquè no em tempti més' },
+      { ca: 'Tancar-lo amb un post-it que posi "no he mirat, ho juro"' }
+    ]
   }
 ];
 
@@ -700,61 +1452,87 @@ export const ROUND_HEADLINES_DB = {
   caganer_bullseye: [
     'DIANA DE CAGANER! TELEPATIA PURA!',
     'CLAVAT AL MIL·LÍMETRE! QUINA COLLA!',
-    'BRODAT! LLEGIU LA MENT COM UN LLIBRE!'
+    'BRODAT! LLEGIU LA MENT COM UN LLIBRE!',
+    'COM UN RELLOTGE! EL PORRÓ US APLAUDEIX!',
+    'PURA SINCRONIA DE FESTA MAJOR!'
   ],
   caganer_close: [
     'BON SENY! PROU A PROP!',
     'FREGANT LA DIANA! CASTELL AMUNT!',
-    'NO ESTÀ GENS MALAMENT, COLLA!'
+    'NO ESTÀ GENS MALAMENT, COLLA!',
+    'QUASI CLAVAT! PASSA EL VERMUT!',
+    'BEN ENFILAT! SEGUEIX EL RITME!'
   ],
   caganer_miss: [
     'DESCONCERT TOTAL! EL CASTELL TREMOLA!',
     'NI A PROP! US CAL UN ALTRE VERMUT!',
-    'AQUESTA PISTA NO L’HA ENTÈS NI EL TIÓ!'
+    'AQUESTA PISTA NO L’HA ENTÈS NI EL TIÓ!',
+    'LLUNY DE LA DIANA! CULPEU RODALIES!',
+    'ERROR DE CÀLCUL! S’HA ESCAPAT EL PORRÓ!'
   ],
   coartada_perfect: [
     'COARTADA IMPECABLE! CAS ARXIVAT!',
     'MENTIDERS PROFESSIONALS! L’INSPECTOR APLAUDEIX!',
-    'HISTÒRIA QUADRADÍSSIMA! NINGÚ SOSPITA RES!'
+    'HISTÒRIA QUADRADÍSSIMA! NINGÚ SOSPITA RES!',
+    'COARTADA DE PEL·LÍCULA! LLIBERTAT TOTAL!',
+    'EXACTAMENT IGUALS! NI EN SHERLOCK US ENXAMPA!'
   ],
   coartada_pass: [
     'L’INSPECTOR S’HO HA EMPASSAT PELS PÈLS!',
     'SALVATS PER LA CAMPANA! COARTADA VÀLIDA!',
-    'UNA MICA TREMOLOSA, PERÒ HA COLAT!'
+    'UNA MICA TREMOLOSA, PERÒ HA COLAT!',
+    'DIES MILLORS I PITJORS: LLIURES PER AVUI!',
+    'PELS PÈLS! NO US GIREU EN SORTIR!'
   ],
   coartada_fail: [
-    'COARTADA ENSAFONADA! US HEU DELATAT!',
+    'COARTADA ENFONSADA! US HEU DELATAT!',
     'CADA U HA DIT LA SEVA! CAP AL CALABÓS!',
-    'CONTRADICCIONS PER TOT ARREU!'
+    'CONTRADICCIONS PER TOT ARREU!',
+    'ENXAMPATS! QUI HA XERRAT ABANS D’HORA?',
+    'LA POLICIA RIU: US FALTAVA ASSAIG!'
   ],
   tio_win: [
     'EL TIÓ HA CAGAT TORRÓ D’OR!',
     'CAOS CONTROLAT! QUINS CRITS MÉS GLORIOSOS!',
-    'SINCRONIA DE FESTA MAJOR! TIÓ SUPERAT!'
+    'SINCRONIA DE FESTA MAJOR! TIÓ SUPERAT!',
+    'QUINA VELOCITAT! NI LA TRACA S’HO CREU!',
+    'BOTONS FUMANT! EL TIÓ APLAUDEIX!'
   ],
   tio_pinya_win: [
-    'PINYA LEGENDÀRIA! TIÓ SUPERAT!',
-    'FORÇA, EQUILIBRI I CRITS! TORRÓ PER TOTHOM!'
+    'PINYA LLEGENDÀRIA! TIÓ SUPERAT!',
+    'FORÇA, EQUILIBRI I CRITS! TORRÓ PER TOTHOM!',
+    'UNITAT ABSOLUTA! PINYA DE CINC ESTRELLES!',
+    'TOTA LA COLLA A UNA! CAOS DOMAT!'
   ],
   tio_survive: [
     'HEU SOBREVISCUT AL CAOS DEL TIÓ!',
-    'PELS PÈLS, PERÒ EL TIÓ HA CAGAT!'
+    'PELS PÈLS, PERÒ EL TIÓ HA CAGAT!',
+    'SUDOR, CRITS I VICTÒRIA PELS PÈLS!',
+    'NO HA SIGUT BONIC, PERÒ HA FUNCIONAT!'
   ],
   tio_fail: [
     'EL TIÓ HA CAGAT CARBÓ!',
-    'MASSA CRITS I POCS BOTONS! CARBÓ PUR!'
+    'MASSA CRITS I POCS BOTONS! CARBÓ PUR!',
+    'DESCOORDINACIÓ TOTAL! TORNAREM A ASSAJAR!',
+    'EL TIÓ US MIRA AMB DECEPCIÓ!'
   ],
   rauxa_perfect: [
     'CONEIXEU LA COLLA QUE FA POR!',
     'ENCERT ABSOLUT! NO TENIU SECRETS!',
-    'CLAVAT! US CONEIXEU MILLOR QUE LA IAIA!'
+    'CLAVAT! US CONEIXEU MILLOR QUE LA IAIA!',
+    'PLE TOTAL! SOU UNA SOLA MENT!',
+    'ZERO SORPRESES! AMICS DE PER VIDA!'
   ],
   rauxa_pass: [
     'BONA LECTURA DEL PERSONATGE!',
-    'LA MAJORIA HO HA VIST VENIR!'
+    'LA MAJORIA HO HA VIST VENIR!',
+    'PROU CLAR! LA COLLA US TÉ FITXATS!',
+    'QUASI UN PLE! MOLT BEN LLEGIT!'
   ],
   rauxa_fail: [
     'DESCOBERTS! NO US CONEIXEU GENS!',
-    'SORPRESA TOTAL! NINGÚ S’HO ESPERAVA!'
+    'SORPRESA TOTAL! NINGÚ S’HO ESPERAVA!',
+    'CANVI DE GUIÓ! US HA ENGANYAT A TOTS!',
+    'PERÒ QUÈ ACABEM DE DESCOBRIR?!'
   ]
 };

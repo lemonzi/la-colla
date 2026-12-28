@@ -25,5 +25,7 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
 
 - Redesigned the `"Com s’hi juga"` rules modal (`v18`) from a cramped bullet list into an illustrated Festa Major Risograph pamphlet (pinned saffron header banner, 3 icon objective pillars, 2-step QR cards, 4 illustrated mode mini-cards with vinyl medallions & tags, thin scrollbar, pinned `"Som-hi!"` footer) and renamed the Home spice selector to `"Nivell de rauxa"` with a live tagline.
 
+- Expanded the 100% Catalan content database (`v19`, `public/js/content-db.js`) to more than double replayability: `44` Caganer spectrums (132 hints), `16` Coartada scandal cases (96 clues, 48 questions), `40` Caga Tió! Blitz controls (`maxLabel: 14`), `36` Veritat o Rauxa dilemmas (144 options), and `60` round headlines, fixed a few minor typos in existing headlines, added strict schema/uniqueness assertions to `tests/game.test.mjs`, and bumped cache-busting to `v19` across `sw.js`, `index.html`, `tv.html`, `tv/index.html`, `app.js`, and `p2p.js`.
+
 ### Current State
-- Live over HTTPS at `https://lemonzi.github.io/la-colla/` (mobile PWA) and `https://lemonzi.github.io/la-colla/tv` (16:9 Living-Room TV Mode), 100% Catalan, `sw.js` `la-colla-v18`, 13/13 unit tests passing, 463 KB standalone bundle built, and live `390×844` visual QA verified.
+- Ready on local `main` (`v19`, awaiting push to deploy on `https://lemonzi.github.io/la-colla/`), 100% Catalan, `sw.js` `la-colla-v19`, 13/13 unit tests passing with full content schema validation, and 493 KB standalone bundle built.

@@ -4,6 +4,7 @@ import {
   CAGANER_SPECTRUMS,
   COARTADA_CASES,
   RAUXA_DILEMMAS,
+  ROUND_HEADLINES,
   TIO_CONTROLS
 } from '../public/js/content.js';
 import {
@@ -287,10 +288,59 @@ test('Default match has 4 unique rounds and configurable caganerRounds repeats C
 });
 
 test('Expanded Catalan content database contains rich randomized prompts', () => {
-  assert.ok(CAGANER_SPECTRUMS.length >= 20);
-  assert.ok(COARTADA_CASES.length >= 8);
-  assert.ok(TIO_CONTROLS.length >= 20);
-  assert.ok(RAUXA_DILEMMAS.length >= 16);
+  const validSpices = new Set(['vermut', 'correfoc', 'raval']);
+  const checkUniqueIds = (list, label) => {
+    const ids = new Set();
+    for (const item of list) {
+      assert.ok(item.id, `${label}: missing id`);
+      assert.equal(ids.has(item.id), false, `${label}: duplicate id ${item.id}`);
+      ids.add(item.id);
+    }
+  };
+
+  assert.ok(CAGANER_SPECTRUMS.length >= 44, `Expected >=44 spectrums, got ${CAGANER_SPECTRUMS.length}`);
+  checkUniqueIds(CAGANER_SPECTRUMS, 'CAGANER_SPECTRUMS');
+  for (const sp of CAGANER_SPECTRUMS) {
+    assert.ok(validSpices.has(sp.spice), `Invalid spice ${sp.spice} on ${sp.id}`);
+    assert.ok(sp.left?.ca && sp.right?.ca, `Missing left/right on ${sp.id}`);
+    assert.equal(sp.hints?.ca?.length, 3, `Expected 3 hints on ${sp.id}`);
+  }
+
+  assert.ok(COARTADA_CASES.length >= 16, `Expected >=16 Coartada cases, got ${COARTADA_CASES.length}`);
+  checkUniqueIds(COARTADA_CASES, 'COARTADA_CASES');
+  for (const k of COARTADA_CASES) {
+    assert.ok(validSpices.has(k.spice), `Invalid spice ${k.spice} on ${k.id}`);
+    assert.ok(k.headline?.ca && k.brief?.ca, `Missing headline/brief on ${k.id}`);
+    assert.equal(k.clues?.length, 6, `Expected 6 clues on ${k.id}`);
+    assert.equal(k.questions?.length, 3, `Expected 3 questions on ${k.id}`);
+    for (const q of k.questions) {
+      assert.ok(q.q?.ca, `Missing question text on ${k.id}`);
+      assert.equal(q.options?.length, 4, `Expected 4 options on ${k.id}`);
+    }
+  }
+
+  assert.ok(TIO_CONTROLS.length >= 40, `Expected >=40 Tió controls, got ${TIO_CONTROLS.length}`);
+  checkUniqueIds(TIO_CONTROLS, 'TIO_CONTROLS');
+  for (const ctrl of TIO_CONTROLS) {
+    assert.ok(['tap', 'toggle', 'slider'].includes(ctrl.type), `Invalid type ${ctrl.type} on ${ctrl.id}`);
+    assert.ok(ctrl.label?.ca && ctrl.verb?.ca, `Missing label/verb on ${ctrl.id}`);
+    assert.match(ctrl.color, /^#[0-9A-Fa-f]{6}$/, `Invalid color on ${ctrl.id}`);
+    if (ctrl.type === 'toggle' || ctrl.type === 'slider') {
+      assert.ok(ctrl.verb.ca.includes('{v}'), `Missing {v} placeholder on ${ctrl.id}`);
+    }
+  }
+
+  assert.ok(RAUXA_DILEMMAS.length >= 36, `Expected >=36 Rauxa dilemmas, got ${RAUXA_DILEMMAS.length}`);
+  checkUniqueIds(RAUXA_DILEMMAS, 'RAUXA_DILEMMAS');
+  for (const d of RAUXA_DILEMMAS) {
+    assert.ok(validSpices.has(d.spice), `Invalid spice ${d.spice} on ${d.id}`);
+    assert.ok(d.prompt?.ca, `Missing prompt on ${d.id}`);
+    assert.equal(d.options?.length, 4, `Expected 4 options on ${d.id}`);
+  }
+
+  for (const [key, list] of Object.entries(ROUND_HEADLINES)) {
+    assert.ok(Array.isArray(list) && list.length >= 4, `Expected >=4 headlines for ${key}`);
+  }
 });
 
 test('Mode TV buildTvView never leaks secret targets, private clues, phone boards, or hot-seat choices', () => {

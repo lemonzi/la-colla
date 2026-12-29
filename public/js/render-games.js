@@ -29,12 +29,22 @@ export function renderSpectrumPlates(leftTxt, rightTxt) {
 // ---- PROVA 1: EL CAGANER AMAGAT ----
 export function renderCaganer(app, v, r) {
   const clueGiver = v.players.find((p) => p.id === r.clueGiverId);
-  const leftTxt = t(r.spectrum.left, 'ca');
-  const rightTxt = t(r.spectrum.right, 'ca');
+  const leftTxt = r.spectrum ? t(r.spectrum.left, 'ca') : '';
+  const rightTxt = r.spectrum ? t(r.spectrum.right, 'ca') : '';
 
   if (r.subPhase === 'clue') {
     app.activeGuessRenderKey = '';
-    if (r.isClueGiver && !r.myClueSubmitted) {
+    const submitted = r.cluesSubmittedCount || 0;
+    const needed = r.cluesNeededCount || 1;
+    const submittedSet = new Set(r.submittedAuthorIds || []);
+    const cgIds = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
+    const dotsHtml = cgIds.map((id) => {
+      const p = v.players.find((pl) => pl.id === id);
+      const done = submittedSet.has(id);
+      return `<span class="progress-dot ${done ? 'done' : ''}" title="${escapeHtml(p?.name || 'Amic')}"></span>`;
+    }).join('');
+
+    if (r.isClueGiver && !r.myClueSubmitted && r.spectrum) {
       const hints = (r.spectrum.hints.ca || [])
         .map((h) => `<button type="button" class="hint-chip ${app.caganerClueDraft === h ? 'picked' : ''}" data-hint="${escapeHtml(h)}"><span class="hint-plus" aria-hidden="true">+</span><span>${escapeHtml(h)}</span></button>`)
         .join('');
@@ -45,14 +55,14 @@ export function renderCaganer(app, v, r) {
               <span class="card-medallion">${getSpriteSvg('caganer', { size: 22 })}</span>
               <div>
                 <div class="card-banner-title">El Caganer</div>
-                <div class="card-banner-sub">${r.cluesNeededCount > 1 ? `Escriu la pista (${r.cluesSubmittedCount || 0}/${r.cluesNeededCount})` : 'Escriu una pista secreta'}</div>
+                <div class="card-banner-sub">${needed > 1 ? `Escriu la teva pista (${submitted}/${needed})` : 'Escriu una pista secreta'}</div>
               </div>
             </div>
             <span class="card-pill card-pill--ink">ETS TU</span>
           </div>
 
           <div class="panel-body">
-            <p class="game-lead">${r.cluesNeededCount > 1 ? 'Doneu pista 2 persones alhora amb el mateix objectiu! No mireu la de l’altre.' : 'Només tu veus la diana. Inventa una pista perquè la colla clavi l’agulla!'}</p>
+            <p class="game-lead">${needed > 1 ? 'Tothom escriu pista a la vegada! Només tu veus aquesta diana.' : 'Només tu veus la diana. Inventa una pista perquè la colla clavi l’agulla!'}</p>
 
             ${renderPorroGaugeSvg({ target: r.secretTarget, needle: r.secretTarget, uid: 'clue' })}
             <div class="gauge-readout-wrap">
@@ -114,12 +124,9 @@ export function renderCaganer(app, v, r) {
         app.sendAction({ type: 'CAGANER_CLUE', clue });
       });
     } else {
-      const giverNames = (Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId])
-        .map((id) => v.players.find((p) => p.id === id)?.name || 'Amic')
-        .join(' i ');
       const waitTitle = r.myClueSubmitted
-        ? 'Pista enviada! Esperant l’altra pista…'
-        : `${giverNames} ${(r.cluesNeededCount || 1) > 1 ? 'pensen les pistes…' : 'pensa una pista…'}`;
+        ? `Pista enviada! (${submitted}/${needed} pistes)`
+        : `Escrivint pistes… (${submitted}/${needed})`;
       app.root.innerHTML = `
         <section class="panel panel-framed">
           <div class="card-banner card-banner--caganer">
@@ -127,22 +134,70 @@ export function renderCaganer(app, v, r) {
               <span class="card-medallion">${getSpriteSvg('caganer', { size: 22 })}</span>
               <div>
                 <div class="card-banner-title">El Caganer</div>
-                <div class="card-banner-sub">${r.cluesNeededCount > 1 ? `Esperant pistes (${r.cluesSubmittedCount || 0}/${r.cluesNeededCount})` : 'Esperant pista'}</div>
+                <div class="card-banner-sub">${submitted}/${needed} pistes enviades</div>
               </div>
             </div>
-            <span class="card-pill">${escapeHtml(giverNames.slice(0, 14).toUpperCase())}</span>
+            <span class="card-pill">${submitted}/${needed}</span>
           </div>
           <div class="panel-body">
-            <p class="game-lead">${r.myClueSubmitted ? 'No ensenyis la diana! En breu tota la colla mourà el dial.' : 'Quan arribi la pista, discutiu en veu alta on cau entre 0 i 100!'}</p>
-            ${renderPorroGaugeSvg({ target: r.isClueGiver ? r.secretTarget : null, needle: r.isClueGiver ? r.secretTarget : 50, uid: 'wait' })}
+            <p class="game-lead">${r.myClueSubmitted ? 'No ensenyis la diana! En breu endevinareu les pistes una a una.' : 'Tothom escriu pista alhora. Quan acabin, endevinarem cada diana!'}</p>
+            ${r.spectrum ? renderPorroGaugeSvg({ target: r.isClueGiver ? r.secretTarget : null, needle: r.isClueGiver ? r.secretTarget : 50, uid: 'wait' }) : ''}
+            <div class="progress-dots" aria-label="${submitted} de ${needed} pistes enviades">${dotsHtml}</div>
             <h2 class="panel-heading" style="text-align:center;">${escapeHtml(waitTitle)}</h2>
-            ${renderSpectrumPlates(leftTxt, rightTxt)}
+            ${r.spectrum ? renderSpectrumPlates(leftTxt, rightTxt) : ''}
             ${app.renderSkipVoteBar(v, 'Avança')}
           </div>
         </section>
       `;
       app.bindSkipVoteBtn();
     }
+    return;
+  }
+
+  if (r.subPhase === 'card_reveal') {
+    app.activeGuessRenderKey = '';
+    const cr = r.cardResult || { avg: 50, diff: 0, success: false, bullseye: false };
+    const pins = Object.entries(r.guesses || {}).map(([pid, g]) => {
+      const p = v.players.find((pl) => pl.id === pid);
+      const av = AVATARS.find((a) => a.id === p?.avatar);
+      return { name: p?.name || '?', value: g.value, color: av?.color || '#1957A6' };
+    });
+    const outcomeTxt = cr.bullseye ? 'CLAVAT!' : (cr.success ? 'MOLT A PROP!' : `A ${cr.diff} PUNTS`);
+    const nextNum = (r.cardIndex || 0) + 2;
+    const totalCards = r.totalCards || 1;
+    app.root.innerHTML = `
+      <section class="panel panel-framed">
+        <div class="card-banner card-banner--caganer">
+          <div class="card-banner-left">
+            <span class="card-medallion">${getSpriteSvg('caganer', { size: 22 })}</span>
+            <div>
+              <div class="card-banner-title">Resultat</div>
+              <div class="card-banner-sub">Pista: ${escapeHtml(clueGiver?.name || 'El Caganer')}${totalCards > 1 ? ` · ${(r.cardIndex || 0) + 1}/${totalCards}` : ''}</div>
+            </div>
+          </div>
+          <span class="card-pill card-pill--ink">${escapeHtml(outcomeTxt)}</span>
+        </div>
+        <div class="panel-body">
+          <div class="clue-quote-box">«${escapeHtml(r.clueText)}»</div>
+          ${renderPorroGaugeSvg({ target: r.secretTarget, needle: cr.avg, pins, uid: 'cardrev' })}
+          <div class="gauge-readout-wrap">
+            <span class="gauge-readout-pill">OBJ <strong>${r.secretTarget}</strong> · COLLA <strong>${cr.avg}</strong></span>
+          </div>
+          ${renderSpectrumPlates(leftTxt, rightTxt)}
+          ${v.isController ? `
+            <button type="button" class="btn btn-primary btn-full" id="btn-caganer-next-card">
+              Següent pista (${nextNum}/${totalCards}) →
+            </button>
+          ` : ''}
+          ${app.renderSkipVoteBar(v, 'Següent pista')}
+        </div>
+      </section>
+    `;
+    app.root.querySelector('#btn-caganer-next-card')?.addEventListener('click', () => {
+      sound.playTap();
+      app.sendAction({ type: 'CAGANER_NEXT_CARD' });
+    });
+    app.bindSkipVoteBtn();
     return;
   }
 
@@ -156,7 +211,7 @@ export function renderCaganer(app, v, r) {
     return { name: p?.name || '?', value: g.value, color: av?.color || '#1957A6' };
   });
 
-  const guessKey = `${v.roundIndex}:${r.clueText}:${r.isClueGiver ? 'g' : 'p'}`;
+  const guessKey = `${v.roundIndex}:${r.cardIndex || 0}:${r.clueText}:${r.isClueGiver ? 'g' : 'p'}`;
   if (app.activeGuessRenderKey === guessKey && app.root.querySelector('#porro-pins-layer')) {
     const pinsLayer = app.root.querySelector('#porro-pins-layer');
     if (pinsLayer) pinsLayer.innerHTML = buildPorroPinsSvg(pins);
@@ -173,6 +228,7 @@ export function renderCaganer(app, v, r) {
   }
 
   app.activeGuessRenderKey = guessKey;
+  const totalCards = r.totalCards || 1;
   app.root.innerHTML = `
     <section class="panel panel-framed">
       <div class="card-banner card-banner--caganer">
@@ -180,7 +236,7 @@ export function renderCaganer(app, v, r) {
           <span class="card-medallion">${getSpriteSvg('caganer', { size: 22 })}</span>
           <div>
             <div class="card-banner-title">Dial del Porró</div>
-            <div class="card-banner-sub">Pista de ${escapeHtml(clueGiver?.name || 'El Caganer')}</div>
+            <div class="card-banner-sub">Pista: ${escapeHtml(clueGiver?.name || 'El Caganer')}${totalCards > 1 ? ` · ${(r.cardIndex || 0) + 1}/${totalCards}` : ''}</div>
           </div>
         </div>
         <span class="card-pill card-pill--ink">${r.isClueGiver ? `OBJ ${r.secretTarget}` : 'CLAVA-HO'}</span>
@@ -189,16 +245,7 @@ export function renderCaganer(app, v, r) {
       <div class="panel-body">
         <p class="game-lead">${r.isClueGiver ? 'No facis pistes amb la cara! Espera que la colla confirmi el dial.' : 'Toca el dial, llisca la barra o ajusta amb −/+ per clavar el número!'}</p>
 
-        ${Array.isArray(r.clueEntries) && r.clueEntries.length > 1 ? `
-          <div class="caganer-dual-clues">
-            ${r.clueEntries.map((ce) => `
-              <div class="caganer-dual-clue-card">
-                <span class="caganer-dual-clue-author">${escapeHtml(ce.name)}</span>
-                <span class="caganer-dual-clue-text">«${escapeHtml(ce.text)}»</span>
-              </div>
-            `).join('')}
-          </div>
-        ` : `<div class="clue-quote-box">«${escapeHtml(r.clueText)}»</div>`}
+        <div class="clue-quote-box">«${escapeHtml(r.clueText)}»</div>
 
         ${renderPorroGaugeSvg({
           target: r.isClueGiver ? r.secretTarget : null,
@@ -574,12 +621,12 @@ export function renderTio(app, v, r) {
 
         <div class="order-banner">
           <div class="order-target-pill">
-            ${targetOwner ? `CRIDA A ${escapeHtml(targetOwner.name.toUpperCase())}:` : 'ORDRE:'}
+            ${targetOwner ? `CRIDA: ${escapeHtml(targetOwner.name.toUpperCase())}` : 'ORDRE:'}
           </div>
           <div class="order-command">${escapeHtml(formatOrderText(order))}</div>
           ${isBotTarget ? `
             <button type="button" class="btn btn-gold btn-sm" id="btn-yell-bot" style="margin-top:4px;">
-              Crida a ${escapeHtml(targetOwner.name)}!
+              Crida: ${escapeHtml(targetOwner.name)}!
             </button>
           ` : ''}
         </div>
@@ -1235,12 +1282,26 @@ export function renderRoundResult(app, v) {
 
   let extraHtml = '';
   if (res.mode === 'caganer' && res.revealData) {
-    const { target, average } = res.revealData;
+    const { target, average, cardSummaries } = res.revealData;
+    const summaryHtml = Array.isArray(cardSummaries) && cardSummaries.length > 1
+      ? `<div class="dites-options" style="margin-top:8px;">
+          ${cardSummaries.map((c) => `
+            <div class="dites-result-item ${c.success ? 'is-real' : ''}">
+              <span><strong>${escapeHtml(c.authorName)}:</strong> «${escapeHtml(c.clueText)}»</span>
+              <div class="dites-result-meta">
+                <span>OBJ ${c.target} · COLLA ${c.avg}</span>
+                <span>${c.bullseye ? 'Clavat!' : (c.success ? `A ${c.diff}` : `Desviat (${c.diff})`)}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>`
+      : '';
     extraHtml = `
       ${renderPorroGaugeSvg({ target, needle: average, uid: 'res' })}
       <div class="gauge-readout-wrap">
         <span class="gauge-readout-pill">OBJ <strong>${target}</strong> · COLLA <strong>${average}</strong></span>
       </div>
+      ${summaryHtml}
     `;
   } else if (res.mode === 'rauxa' && res.revealData) {
     const chosenOpt = res.revealData.dilemma.options[res.revealData.hotSeatChoice];
@@ -1275,7 +1336,7 @@ export function renderRoundResult(app, v) {
     const defused = passCount >= targetPasses;
     const statusTitle = defused
       ? 'BOMBA DESACTIVADA!'
-      : (res.success ? `Ha petat a ${explodedOnName}, però salvada!` : `Ha petat a les mans de ${explodedOnName}!`);
+      : (res.success ? `BUM! ${explodedOnName} tenia la bomba, però salvada!` : `BUM! ${explodedOnName} s’ha quedat la bomba!`);
     extraHtml = `
       <div class="bomba-arena ${defused ? 'bomba-fuse-calm' : (res.success ? 'bomba-fuse-warm' : 'bomba-fuse-panic')}">
         <div class="bomba-category-box">

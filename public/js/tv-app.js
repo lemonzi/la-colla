@@ -124,7 +124,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v33 · Mode TV');
+    console.info('[LA COLLA] v34 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -502,7 +502,17 @@ class LaCollaTvApp {
 
   updateLiveTimers() {
     const r = this.view?.round;
-    if (!r || r.subPhase === 'briefing') return;
+    if (!r) return;
+    if (r.subPhase === 'briefing') {
+      const cdEl = document.getElementById('tv-briefing-countdown');
+      if (cdEl && r.briefingStartsAt) {
+        const remSec = Math.max(0, Math.ceil((r.briefingStartsAt - Date.now()) / 1000));
+        cdEl.textContent = remSec > 0
+          ? `Comencem en ${remSec}s… (100% salta l’espera!)`
+          : 'Som-hi!';
+      }
+      return;
+    }
     if (r.mode === 'coartada' && r.subPhase === 'prep' && r.prepEndsAt) {
       const total = r.prepDurationMs || 65000;
       const rem = Math.max(0, r.prepEndsAt - Date.now());
@@ -738,7 +748,11 @@ class LaCollaTvApp {
     const readySet = new Set();
     if (v.phase === 'playing' && v.round) {
       const r = v.round;
-      if (r.mode === 'caganer' && r.subPhase === 'guess') {
+      if (r.subPhase === 'briefing') {
+        (r.briefingAckIds || []).forEach((pid) => readySet.add(pid));
+      } else if (r.mode === 'caganer' && r.subPhase === 'clue') {
+        (r.submittedAuthorIds || []).forEach((pid) => readySet.add(pid));
+      } else if (r.mode === 'caganer' && r.subPhase === 'guess') {
         Object.entries(r.guesses || {}).forEach(([pid, g]) => { if (g.locked) readySet.add(pid); });
       } else if (r.mode === 'coartada' && r.subPhase === 'interrogate') {
         (r.answeredIds || []).forEach((pid) => readySet.add(pid));
@@ -1005,6 +1019,12 @@ class LaCollaTvApp {
           <p class="briefing-case-brief" style="font-size:clamp(0.92rem,1.25vw,1.1rem);">${escapeHtml(t(r.kase.brief, 'ca'))}</p>
         </div>
       ` : '';
+      const ackCount = r.briefingAckCount || 0;
+      const neededCount = r.briefingNeededCount || Math.max(1, v.players.filter((p) => !p.isBot && p.connected).length);
+      const cdSec = r.briefingStartsAt ? Math.max(0, Math.ceil((r.briefingStartsAt - Date.now()) / 1000)) : null;
+      const briefingBannerText = cdSec !== null
+        ? (cdSec > 0 ? `Comencem en ${cdSec}s… (100% salta l’espera!)` : 'Som-hi!')
+        : `${ackCount}/${neededCount} llestos · 100% salta el compte enrere`;
       return `
         <section class="tv-board${boardTint}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
@@ -1013,8 +1033,8 @@ class LaCollaTvApp {
           </div>
           ${coartadaCaseBox}
           <ol class="briefing-steps">${stepsHtml}</ol>
-          <div class="tv-clue-banner" style="font-size:clamp(1.05rem,1.5vw,1.35rem);padding:14px 18px;">
-            Quan estigueu llestos, el Cap de Colla prem «Comença el temps!» al seu mòbil!
+          <div class="tv-clue-banner" id="tv-briefing-countdown" style="font-size:clamp(1.05rem,1.5vw,1.35rem);padding:14px 18px;">
+            ${escapeHtml(briefingBannerText)}
           </div>
         </section>
       `;
@@ -1024,11 +1044,32 @@ class LaCollaTvApp {
       ? `<span class="soft-timer-pill" data-soft-deadline="${r.softDeadlineAt}">⏱ ${Math.max(0, Math.ceil((r.softDeadlineAt - Date.now()) / 1000))}s</span>`
       : '';
 
-    // ---- MODE 1: EL CAGANER AMAGAT (zero secretTarget!) ----
+    // ---- MODE 1: EL CAGANER AMAGAT (zero spoilers abans de card_reveal!) ----
     if (r.mode === 'caganer') {
-      const cgIds = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
-      const clueGivers = cgIds.map((id) => v.players.find((p) => p.id === id)?.name || 'El Caganer');
-      const clueNamesLabel = clueGivers.length > 1 ? `${clueGivers.join(' i ')}` : (clueGivers[0] || 'El Caganer');
+      if (r.subPhase === 'clue') {
+        const cgIds = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
+        const submittedSet = new Set(r.submittedAuthorIds || []);
+        const submitted = r.cluesSubmittedCount ?? submittedSet.size;
+        const needed = r.cluesNeededCount ?? cgIds.length;
+        const chipsHtml = cgIds.map((id) => {
+          const p = v.players.find((pl) => pl.id === id);
+          const done = submittedSet.has(id);
+          return `<span class="player-chip ${done ? 'ready' : ''}" style="font-size:clamp(0.95rem,1.3vw,1.15rem);padding:8px 14px;">${getSpriteSvg(p?.avatar || 'gegant', { size: 20 })} ${escapeHtml(p?.name || 'Amic')} ${done ? '✓' : '…'}</span>`;
+        }).join('');
+        return `
+          <section class="tv-board">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+              <div class="tv-kicker">${getSpriteSvg('caganer', { size: 24 })} EL CAGANER AMAGAT</div>
+              <span class="briefing-clock" style="font-size:1.15rem;padding:5px 12px;">${submitted}/${needed}</span>
+            </div>
+            <h2 class="tv-title">Tothom escriu pista en paral·lel!</h2>
+            <p class="tv-lead" style="margin:0;text-align:center;">Cada mòbil veu una diana secreta diferent. Quan acabin, les endevinarem una a una!</p>
+            <div class="player-grid" style="justify-content:center;gap:10px;">${chipsHtml}</div>
+          </section>
+        `;
+      }
+
+      const clueGiver = v.players.find((p) => p.id === r.clueGiverId)?.name || 'El Caganer';
       const leftTxt = t(r.spectrum.left, 'ca');
       const rightTxt = t(r.spectrum.right, 'ca');
       const pins = Object.entries(r.guesses || {}).map(([pid, g]) => {
@@ -1036,29 +1077,26 @@ class LaCollaTvApp {
         const av = AVATARS.find((a) => a.id === p?.avatar);
         return { name: p?.name || '?', value: g.value, color: av?.color || '#1957A6' };
       });
-      const clueHeaderHtml = r.subPhase === 'clue'
-        ? `<h2 class="tv-title">${escapeHtml(clueNamesLabel)} ${clueGivers.length > 1 ? 'estan pensant una pista en paral·lel…' : 'està pensant una pista…'}</h2>`
-        : (Array.isArray(r.clueEntries) && r.clueEntries.length > 1
-          ? `<div class="caganer-dual-clues">${r.clueEntries.map((entry) => `
-              <div class="caganer-dual-clue-card">
-                <span class="caganer-dual-clue-author">${escapeHtml(entry.name || 'Amic')}</span>
-                <span class="caganer-dual-clue-text">«${escapeHtml(entry.text)}»</span>
-              </div>
-            `).join('')}</div>`
-          : `<div class="tv-clue-banner">«${escapeHtml(r.clueText)}»</div>`);
+      const totalCards = r.totalCards || 1;
+      const cardTag = totalCards > 1 ? ` · ${(r.cardIndex || 0) + 1}/${totalCards}` : '';
+      const isReveal = r.subPhase === 'card_reveal';
+      const cr = r.cardResult || {};
+      const revealBadge = isReveal
+        ? `<div class="gauge-readout-wrap"><span class="gauge-readout-pill">OBJ <strong>${r.secretTarget}</strong> · COLLA <strong>${cr.avg ?? 50}</strong> · ${cr.bullseye ? 'CLAVAT!' : (cr.success ? 'MOLT A PROP!' : `A ${cr.diff ?? 0} PUNTS`)}</span></div>`
+        : '';
       return `
         <section class="tv-board">
           <div style="display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-              <div class="tv-kicker">${getSpriteSvg('caganer', { size: 24 })} EL CAGANER AMAGAT</div>
-              ${softTimerPill}
+              <div class="tv-kicker">${getSpriteSvg('caganer', { size: 24 })} Pista: ${escapeHtml(clueGiver)}${cardTag}</div>
+              ${isReveal ? `<span class="briefing-clock" style="font-size:1.1rem;padding:4px 12px;">${cr.bullseye ? 'CLAVAT!' : (cr.success ? 'MOLT A PROP!' : `A ${cr.diff ?? 0}`)}</span>` : softTimerPill}
             </div>
-            ${clueHeaderHtml}
+            <div class="tv-clue-banner">«${escapeHtml(r.clueText)}»</div>
           </div>
           ${renderPorroGaugeSvg({
-            target: null,
-            needle: null,
-            pins: r.subPhase === 'guess' ? pins : [],
+            target: isReveal ? r.secretTarget : null,
+            needle: isReveal ? (cr.avg ?? 50) : null,
+            pins,
             uid: 'tvcag',
             wrapClass: 'tv-gauge-wrap',
             svgId: '',
@@ -1067,6 +1105,7 @@ class LaCollaTvApp {
             pinRadius: 7,
             pinStrokeWidth: 2.2
           })}
+          ${revealBadge}
           <div class="spectrum-plates tv-spectrum-plates">
             <div class="spectrum-plate spectrum-plate--left">
               <span class="spectrum-num">0</span>

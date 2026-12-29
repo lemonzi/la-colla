@@ -18,6 +18,7 @@ export const MODE_ORDER = [
 export const DEFAULT_ALLOWED_MODES = ['caganer', 'dites', 'bomba', 'qui_colla', 'preu_just'];
 export const MAX_PLAYERS = 10;
 export const SOFT_TIMER_MS = 14000;
+export const BRIEFING_COUNTDOWN_MS = 5000;
 export const COARTADA_PREP_MS = 65000;
 export const TIO_BLITZ_MS = 42000;
 export const BOMBA_MIN_MS = 28000;
@@ -79,9 +80,8 @@ export const MODE_META = {
     title: { ca: 'La Coartada' },
     subtitle: { ca: 'Tots teniu el mateix cas, però cada mòbil rep 2 detalls diferents. Poseu-los en comú en veu alta i pacteu UNA sola versió!' },
     briefingSteps: [
-      'Llegiu l’escenari de dalt («QUÈ HA PASSAT?»): és el mateix cas per a tota la colla.',
-      'Quan comenci el temps, cada mòbil mostrarà 2 detalls diferents. Expliqueu-los en veu alta i quadreu UNA sola història oficial!',
-      'Després arribarà l’interrogatori (3 preguntes): heu de marcar TOTS la mateixa resposta!'
+      'Cada mòbil rebrà 2 detalls: expliqueu-los en veu alta i quadreu UNA història.',
+      'Després, 3 preguntes d’interrogatori: marqueu TOTS la mateixa resposta!'
     ],
     durationSec: 65
   },
@@ -91,9 +91,8 @@ export const MODE_META = {
     title: { ca: 'Caga Tió! Blitz' },
     subtitle: { ca: 'La teva pantalla mostra ordres per al mòbil d’UN ALTRE! Crideu fort i aguanteu junts!' },
     briefingSteps: [
-      'L’ordre negra de dalt NO és per a tu: crida-la ben fort al company que hi posa!',
-      'Escolta què et criden els altres i prem els botons, interruptors o nivells del teu tauler.',
-      'Quan surti l’alerta PINYA!, premeu TOTS el botó groc alhora per guanyar punts extra!'
+      'L’ordre de dalt és per a un altre mòbil: crida-li què ha de tocar!',
+      'Si surt PINYA!, manteniu premut el botó tots alhora.'
     ],
     durationSec: 42
   },
@@ -115,9 +114,8 @@ export const MODE_META = {
     title: { ca: 'Passa la Bomba!' },
     subtitle: { ca: 'Digues una paraula de la categoria en veu alta i passa la bomba abans que la metxa s’acabi!' },
     briefingSteps: [
-      'Quan tinguis la bomba, digues en veu alta una resposta vàlida de la categoria que surt a pantalla.',
-      'Prem el botó de passar per enviar-la a un altre company abans que la metxa s’encengui del tot.',
-      'Si arribeu al nombre de passades abans de l’explosió, la colla guanya la ronda!'
+      'Digues una resposta en veu alta i passa la bomba ràpid!',
+      'No repeteixis res: si peta, la colla perd la ronda.'
     ],
     durationSec: 36
   },

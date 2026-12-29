@@ -55,19 +55,20 @@ export function trackMatchStart(
   const safeSpice = slug(spice) || 'correfoc';
   const safePlayers = Math.max(1, Math.min(10, Number(playerCount) || 1));
   const solo = Boolean(isSolo || safeHost === 'solo');
-  const prefix = solo ? 'event/solo' : 'event';
-
-  trackEvent(`${prefix}/match-start`, `${prefix}/match-start`, deps);
-  trackEvent(`${prefix}/host/${safeHost}`, `${solo ? 'solo-' : ''}host:${safeHost}`, deps);
-  trackEvent(`${prefix}/spice/${safeSpice}`, `${solo ? 'solo-' : ''}spice:${safeSpice}`, deps);
-  if (!solo) {
-    trackEvent(`event/players/${safePlayers}`, `players:${safePlayers}`, deps);
+  if (solo) {
+    trackEvent('event/solo/match-start', 'solo:match-start', deps);
+    return;
   }
+
+  trackEvent('event/match-start', 'event/match-start', deps);
+  trackEvent(`event/host/${safeHost}`, `host:${safeHost}`, deps);
+  trackEvent(`event/spice/${safeSpice}`, `spice:${safeSpice}`, deps);
+  trackEvent(`event/players/${safePlayers}`, `players:${safePlayers}`, deps);
 
   if (Array.isArray(packs)) {
     const uniquePacks = [...new Set(packs.map(slug).filter(Boolean))];
     for (const p of uniquePacks) {
-      trackEvent(`${prefix}/pack/${p}`, `${solo ? 'solo-' : ''}pack:${p}`, deps);
+      trackEvent(`event/pack/${p}`, `pack:${p}`, deps);
     }
   }
 }
@@ -75,15 +76,13 @@ export function trackMatchStart(
 export function trackRoundStart(mode, opts = {}, deps = opts) {
   const safeMode = slug(mode);
   if (!safeMode) return false;
-  const isSolo = Boolean(opts?.isSolo);
+  if (opts?.isSolo) return false;
   const resolvedDeps = (deps && (deps.location || deps.gc)) ? deps : opts;
-  const prefix = isSolo ? 'event/solo' : 'event';
-  return trackEvent(`${prefix}/mode/${safeMode}`, `${isSolo ? 'solo-' : ''}mode:${safeMode}`, resolvedDeps);
+  return trackEvent(`event/mode/${safeMode}`, `mode:${safeMode}`, resolvedDeps);
 }
 
 export function trackMatchEnd(opts = {}, deps = opts) {
-  const isSolo = Boolean(opts?.isSolo);
+  if (opts?.isSolo) return false;
   const resolvedDeps = (deps && (deps.location || deps.gc)) ? deps : opts;
-  const prefix = isSolo ? 'event/solo' : 'event';
-  return trackEvent(`${prefix}/match-end`, `${isSolo ? 'solo-' : ''}match-end`, resolvedDeps);
+  return trackEvent('event/match-end', 'match-end', resolvedDeps);
 }

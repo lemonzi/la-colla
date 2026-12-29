@@ -172,9 +172,12 @@ test('Mode 1 (El Caganer Amagat) randomizes Round 1 clue-giver, enforces secrecy
     addPlayer(st, { id: 'p2', name: 'Laia', avatar: 'gegant' });
     addPlayer(st, { id: 'p3', name: 'Marc', avatar: 'graller' });
     startGame(st, { forceMode: 'caganer' }, () => seed);
+    applyPlayerAction(st, 'p1', { type: 'CAGANER_CLUE', clue: 'A' }, () => seed);
+    applyPlayerAction(st, 'p2', { type: 'CAGANER_CLUE', clue: 'B' }, () => seed);
+    applyPlayerAction(st, 'p3', { type: 'CAGANER_CLUE', clue: 'C' }, () => seed);
     picked.add(st.round.clueGiverId);
   }
-  assert.ok(picked.size >= 2, `Expected random Round 1 clue-givers across seeds, got ${[...picked]}`);
+  assert.ok(picked.size >= 2, `Expected random Round 1 guessing order across seeds, got ${[...picked]}`);
 
   const state = createInitialState({
     roomCode: 'FOC-11',
@@ -186,27 +189,48 @@ test('Mode 1 (El Caganer Amagat) randomizes Round 1 clue-giver, enforces secrecy
 
   startGame(state, { forceMode: 'caganer' }, () => 0.5);
   assert.equal(state.round.mode, 'caganer');
+  assert.equal(state.round.cards.length, 3, 'All 3 humans get simultaneous clue cards');
+  assert.equal(new Set(state.round.cards.map((c) => c.spectrum.id)).size, 3, 'Each card must have a unique spectrum');
 
-  const giverId = state.round.clueGiverId;
-  const otherId = state.players.find((p) => p.id !== giverId).id;
+  const p1View = buildPlayerView(state, 'p1');
+  const p2View = buildPlayerView(state, 'p2');
+  assert.equal(typeof p1View.round.secretTarget, 'number');
+  assert.equal(typeof p2View.round.secretTarget, 'number');
+  assert.notEqual(p1View.round.spectrum.id, p2View.round.spectrum.id);
 
-  const giverView = buildPlayerView(state, giverId);
-  const otherView = buildPlayerView(state, otherId);
-  assert.equal(typeof giverView.round.secretTarget, 'number');
-  assert.equal(otherView.round.secretTarget, null, 'Secret target must never leak to guessers');
-
-  const target = giverView.round.secretTarget;
-  applyPlayerAction(state, giverId, { type: 'CAGANER_CLUE', clue: 'Posar quètxup als calçots' });
+  // Submit all 3 clues in parallel
+  applyPlayerAction(state, 'p1', { type: 'CAGANER_CLUE', clue: 'Posar quètxup als calçots' });
+  assert.equal(state.round.subPhase, 'clue');
+  applyPlayerAction(state, 'p2', { type: 'CAGANER_CLUE', clue: 'Fer un pilar a la platja' });
+  assert.equal(state.round.subPhase, 'clue');
+  applyPlayerAction(state, 'p3', { type: 'CAGANER_CLUE', clue: 'Portar fuet al cine' });
   assert.equal(state.round.subPhase, 'guess');
 
-  for (const p of state.players) {
-    if (p.id === giverId) continue;
-    applyPlayerAction(state, p.id, { type: 'CAGANER_SLIDE', value: target + 2, lock: true });
+  // Cycle through all 3 cards: guess -> card_reveal -> CAGANER_NEXT_CARD -> ... -> round_result
+  for (let cardIdx = 0; cardIdx < 3; cardIdx++) {
+    assert.equal(state.round.subPhase, 'guess');
+    const giverId = state.round.clueGiverId;
+    const otherId = state.players.find((p) => p.id !== giverId).id;
+    assert.equal(typeof buildPlayerView(state, giverId).round.secretTarget, 'number');
+    assert.equal(buildPlayerView(state, otherId).round.secretTarget, null, 'Secret target must never leak to guessers');
+    assert.equal(buildTvView(state).round.secretTarget, undefined, 'TV must never leak secretTarget during guess');
+
+    const target = state.round.secretTarget;
+    for (const p of state.players) {
+      if (p.id === giverId) continue;
+      applyPlayerAction(state, p.id, { type: 'CAGANER_SLIDE', value: target + 2, lock: true });
+    }
+
+    if (cardIdx < 2) {
+      assert.equal(state.round.subPhase, 'card_reveal');
+      assert.equal(typeof buildTvView(state).round.secretTarget, 'number');
+      applyPlayerAction(state, 'p1', { type: 'CAGANER_NEXT_CARD' });
+    }
   }
 
   assert.equal(state.phase, 'round_result');
   assert.equal(state.lastResult.success, true);
-  assert.equal(state.lastResult.deltaTier, 2);
+  assert.equal(state.lastResult.revealData.cardSummaries.length, 3);
   assert.equal(state.castellTier, 3);
 });
 
@@ -1036,11 +1060,11 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v33'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v33\s*</.test(appJs), false, 'app.js must not render visible v33 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v34'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v34\s*</.test(appJs), false, 'app.js must not render visible v34 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v33 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v34 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
   assert.deepEqual(staleVersionHits, [], `Found leftover v19-v32 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
@@ -1259,18 +1283,7 @@ test('v30: solo/bot test matches emit only event/solo/... paths and never pollut
   trackMatchEnd({ isSolo: true }, { location: prodLoc, gc: fakeGc });
 
   const paths = calls.map((c) => c.path);
-  assert.deepEqual(paths, [
-    'event/solo/match-start',
-    'event/solo/host/tv',
-    'event/solo/spice/raval',
-    'event/solo/pack/girona',
-    'event/solo/pack/nadal',
-    'event/solo/mode/caganer',
-    'event/solo/match-end'
-  ]);
-  for (const p of paths) {
-    assert.equal(p.startsWith('event/solo/'), true, `Expected event/solo/ prefix, got: ${p}`);
-  }
+  assert.deepEqual(paths, ['event/solo/match-start']);
   assert.equal(paths.some((p) => p.includes('/players/')), false, 'Solo test matches must not emit event/players/*');
 });
 
@@ -1399,28 +1412,32 @@ test('v31: large-group scaling (bomba cap <=14, tio Pinya 75%, dites 2-batch, du
   }
   assert.equal(dState.phase, 'round_result');
 
-  // Dual-clue Caganer with 6 humans
+  // Simultaneous-clue Caganer with 6 humans (each gets a unique spectrum & secretTarget)
   const cState = createInitialState({ roomCode: 'CAG-6', playStyle: 'p2p' });
   for (let i = 1; i <= 6; i++) addPlayer(cState, { id: `p${i}`, name: `P${i}` });
   startGame(cState, { forceMode: 'caganer' }, () => 0.1);
-  assert.equal(cState.round.clueGiverIds.length, 2);
-  assert.notEqual(cState.round.clueGiverIds[0], cState.round.clueGiverIds[1]);
-  const [cg1, cg2] = cState.round.clueGiverIds;
+  assert.equal(cState.round.clueGiverIds.length, 6);
+  assert.equal(cState.round.cards.length, 6);
+  assert.equal(new Set(cState.round.cards.map((c) => c.spectrum.id)).size, 6, 'All 6 cards must have unique spectrums');
+
   const tvBefore = buildTvView(cState);
   assert.equal(tvBefore.round.secretTarget, undefined, 'TV must never leak secretTarget');
-  assert.deepEqual(tvBefore.round.clueEntries, [], 'Clues must stay hidden during clue phase');
-  // Both clue-givers share the same target and cannot see each other's clue yet
-  const vCg1 = buildPlayerView(cState, cg1);
-  const vCg2 = buildPlayerView(cState, cg2);
-  assert.equal(vCg1.round.secretTarget, vCg2.round.secretTarget);
-  applyPlayerAction(cState, cg1, { type: 'CAGANER_CLUE', clue: 'Festa major' });
-  assert.equal(cState.round.subPhase, 'clue', 'Wait for second clue-giver');
-  assert.deepEqual(buildPlayerView(cState, cg2).round.clueEntries, [], 'Second clue-giver must not see first clue yet');
-  applyPlayerAction(cState, cg2, { type: 'CAGANER_CLUE', clue: 'Botifarra' });
+  assert.equal(tvBefore.round.spectrum, undefined, 'TV must not show spectrum during parallel clue phase');
+  assert.equal(tvBefore.round.clueText, undefined, 'TV must not leak clueText during clue phase');
+
+  // Players submit clues in parallel; other players cannot see submitted clues until guess phase
+  for (let i = 1; i <= 5; i++) {
+    applyPlayerAction(cState, `p${i}`, { type: 'CAGANER_CLUE', clue: `Pista ${i}` });
+    assert.equal(cState.round.subPhase, 'clue');
+    assert.equal(buildPlayerView(cState, 'p6').round.clueText, '');
+  }
+  applyPlayerAction(cState, 'p6', { type: 'CAGANER_CLUE', clue: 'Pista 6' });
   assert.equal(cState.round.subPhase, 'guess');
+
   const tvAfter = buildTvView(cState);
   assert.equal(tvAfter.round.secretTarget, undefined, 'TV must still never leak secretTarget during guess');
-  assert.equal(tvAfter.round.clueEntries.length, 2);
+  assert.equal(tvAfter.round.totalCards, 6);
+  assert.ok(tvAfter.round.clueText.length > 0);
 });
 
 test('v31: Raval 4 AM marked 18+ and 5 new Catalan packs pass full schema validation', () => {
@@ -1601,6 +1618,73 @@ test('v33: split vendor chunks, lazy import invariants, SW coverage, and accessi
   assert.ok(css.includes('color-mix(in oklab,'), 'styles.css should derive skeleton tones in oklab');
   assert.ok(css.includes('prefers-reduced-motion: no-preference'), 'styles.css should guard shimmer with prefers-reduced-motion');
   assert.ok(css.includes('forced-colors: active') && css.includes('forced-color-adjust: none'), 'styles.css should handle forced-colors');
+});
+
+test('v34: collective BRIEFING_ACK countdown/skip, mobile scroll CSS, swapped 0-100 spectrums, and article-free Catalan templates', () => {
+  // 1) Concise 2-step briefing copy without backwards "Llegiu l'escenari de dalt"
+  for (const modeId of ['coartada', 'tio', 'bomba']) {
+    const steps = MODE_META[modeId]?.briefingSteps || [];
+    assert.equal(steps.length, 2, `${modeId} should have exactly 2 briefingSteps`);
+    assert.equal(steps.some((s) => /Llegiu l’escenari de dalt/i.test(s)), false, `${modeId} must not include backwards scenario instruction`);
+  }
+
+  // 2) Collective BRIEFING_ACK: >=50% starts countdown, expiry starts round, 100% skips countdown
+  const bState = createInitialState({ roomCode: 'BRF-1', playStyle: 'p2p' });
+  addPlayer(bState, { id: 'p1', name: 'Laia', isHost: true });
+  addPlayer(bState, { id: 'p2', name: 'Quim' });
+  addPlayer(bState, { id: 'p3', name: 'Núria' });
+  addPlayer(bState, { id: 'p4', name: 'Pol' });
+  startGame(bState, { forceMode: 'coartada' }, () => 0.1);
+  assert.equal(bState.round.subPhase, 'briefing');
+  assert.equal(bState.round.briefingStartsAt, null);
+
+  // 1/4 acks (<50%) does NOT start countdown
+  applyPlayerAction(bState, 'p1', { type: 'BRIEFING_ACK' });
+  assert.equal(bState.round.briefingStartsAt, null);
+  assert.equal(buildPlayerView(bState, 'p1').round.hasAckedBriefing, true);
+  assert.equal(buildPlayerView(bState, 'p2').round.briefingAckCount, 1);
+
+  // 2/4 acks (>=50%) starts 5s countdown
+  applyPlayerAction(bState, 'p2', { type: 'BRIEFING_ACK' });
+  assert.equal(typeof bState.round.briefingStartsAt, 'number');
+  assert.equal(buildTvView(bState).round.briefingAckCount, 2);
+  assert.equal(tickHostTimers(bState, bState.round.briefingStartsAt - 100), false, 'Countdown must not fire early');
+  assert.equal(tickHostTimers(bState, bState.round.briefingStartsAt + 10), true, 'Countdown expiry must start round');
+  assert.equal(bState.round.subPhase, 'prep');
+
+  // 100% acks immediately skips countdown
+  const bState2 = createInitialState({ roomCode: 'BRF-2', playStyle: 'p2p' });
+  addPlayer(bState2, { id: 'p1', name: 'Laia', isHost: true });
+  addPlayer(bState2, { id: 'p2', name: 'Quim' });
+  startGame(bState2, { forceMode: 'bomba' }, () => 0.2);
+  applyPlayerAction(bState2, 'p1', { type: 'BRIEFING_ACK' });
+  assert.equal(bState2.round.subPhase, 'briefing');
+  assert.equal(typeof bState2.round.briefingStartsAt, 'number');
+  applyPlayerAction(bState2, 'p2', { type: 'BRIEFING_ACK' });
+  assert.equal(bState2.round.subPhase, 'active', '100% acks must skip countdown immediately');
+
+  // 3) Mobile scroll CSS invariant: body uses overflow-x: clip, no overflow-x: hidden on html, body
+  const css = fs.readFileSync(path.resolve(process.cwd(), 'public/styles.css'), 'utf8');
+  assert.equal(/html,\s*body\s*\{[^}]*overflow-x:\s*hidden/s.test(css), false, 'html, body must not set overflow-x: hidden');
+  assert.equal(/body\s*\{[^}]*overflow-x:\s*clip/s.test(css), true, 'body must use overflow-x: clip');
+
+  // 4) Spot-check swapped 0-100 spectrums (0 = worst/chaos, 100 = best/flawless)
+  const spById = Object.fromEntries(CAGANER_SPECTRUMS.map((s) => [s.id, s]));
+  assert.ok(/Caos/i.test(spById.x_sp18.left.ca) && /impecables/i.test(spById.x_sp18.right.ca));
+  assert.ok(/Mentida/i.test(spById.sp14.left.ca) && /100% creïble/i.test(spById.sp14.right.ca));
+  assert.ok(/Estranger/i.test(spById.sp32.left.ca) && /soca-rel/i.test(spById.sp32.right.ca));
+  assert.ok(/galet tristot/i.test(spById.sp62.left.ca) && /matrícula/i.test(spById.sp62.right.ca));
+  assert.ok(/Exili/i.test(spById.sp1.left.ca) && /iaia/i.test(spById.sp1.right.ca));
+  assert.ok(/5 AM/i.test(spById.sp12.left.ca) && /déus/i.test(spById.sp12.right.ca));
+
+  // 5) Zero personal-article template slips in render-games.js & game-engine.js
+  const renderGamesSrc = fs.readFileSync(path.resolve(process.cwd(), 'public/js/render-games.js'), 'utf8');
+  const engineSrc = fs.readFileSync(path.resolve(process.cwd(), 'public/js/game-engine.js'), 'utf8');
+  for (const [label, src] of [['render-games.js', renderGamesSrc], ['game-engine.js', engineSrc]]) {
+    assert.equal(src.includes('Pista de '), false, `${label} must not contain 'Pista de '`);
+    assert.equal(/Crida a /i.test(src), false, `${label} must not contain 'Crida a '`);
+    assert.equal(src.includes('a les mans de '), false, `${label} must not contain 'a les mans de '`);
+  }
 });
 
 

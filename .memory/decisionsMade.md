@@ -126,4 +126,14 @@
   3. **Accessible Risograph ghost loaders & SW split**: Add pre-JS boot skeletons (`aria-busy="true" inert aria-hidden="true"`), external `role="status"` live region, `color-mix(in oklab, ...)` tones, `@media (prefers-reduced-motion: no-preference)` shimmer, and `@media (forced-colors: active)` safe fallback. Split `sw.js` (`la-colla-v33`) into `CORE_ASSETS` (installed on `install`) and `LAZY_ASSETS` (warmed non-blockingly on `activate`).
 - **Why**: Faster first paint on mobile 4G/5G connections, smoother transitions while chunks load, resilient Catalan error recovery instead of blank screens or raw errors, and clean offline caching without blocking initial SW installation.
 
+## 2026-12-29 — `v34` Simultaneous *El Caganer*, Collective Briefing Ack, `overflow-x: clip`, Swapped Spectrums & Minimal Solo Telemetry
+- **Decision**:
+  1. **Use `overflow-x: clip` on `body` only** (never `overflow-x: hidden` on `html, body`) so mobile browsers never trap vertical scrolling, paired with compact gameplay spacing and `calc(56px + env(safe-area-inset-bottom))` bottom clearance.
+  2. **All players write *El Caganer* clues simultaneously** (unique spectrum & target per human, shuffled guessing order, `card_reveal` between cards, multi-card aggregate summary).
+  3. **Swap 32 inverted quality/rating spectrums** (`0` = worst/chaos → `100` = best/flawless), keeping intensity/quantity scales calm→extreme.
+  4. **Collective `BRIEFING_ACK` over Cap de Colla bottleneck**: ≥50% ready starts a `5s` countdown (`BRIEFING_COUNTDOWN_MS = 5000`); 100% skips it immediately; briefing copy capped at 2 bullets.
+  5. **Article-free Catalan templates** (`Pista: ${name}`, `CRIDA: ${name}`, `BUM! ${name} s’ha quedat la bomba!`) to avoid broken personal articles (`de`/`en`/`el`/`la`).
+  6. **Minimal solo telemetry**: solo/bot test matches emit only `event/solo/match-start` (dropping all detailed `host`/`spice`/`pack`/`mode`/`match-end` solo counters).
+- **Why**: Direct mobile playtest feedback exposed scroll trapping/cut-off buttons, confusing inverted 0–100 scales, turn-based waiting in *El Caganer*, overly wordy/backwards briefing modals with too much Cap de Colla control, awkward personal articles, and unnecessary solo telemetry noise.
+
 

@@ -18,8 +18,8 @@ export const EXTRA_CAGANER_SPECTRUMS = [
     id: 'x_sp1',
     spice: 'vermut',
     pack: 'tarragona',
-    left: { ca: 'Pla sagrat de diumenge al vermut de Reus' },
-    right: { ca: 'Blasfèmia que faria plorar una avellana' },
+    left: { ca: 'Blasfèmia que faria plorar una avellana' },
+    right: { ca: 'Pla sagrat de diumenge al vermut de Reus' },
     hints: {
       ca: [
         'Demanar olives farcides i sifó ben fred',
@@ -32,8 +32,8 @@ export const EXTRA_CAGANER_SPECTRUMS = [
     id: 'x_sp2',
     spice: 'vermut',
     pack: 'tarragona',
-    left: { ca: 'Postura impecable de castell de gamma extra' },
-    right: { ca: 'Llenya monumental abans d’aixecar l’aleta' },
+    left: { ca: 'Llenya monumental abans d’aixecar l’aleta' },
+    right: { ca: 'Postura impecable de castell de gamma extra' },
     hints: {
       ca: [
         'Fer pinya aguantant un desconegut suat',
@@ -134,8 +134,8 @@ export const EXTRA_CAGANER_SPECTRUMS = [
     id: 'x_sp9',
     spice: 'vermut',
     pack: 'pirineu',
-    left: { ca: 'Excursionista curtit amb botes de pell i mapa en paper' },
-    right: { ca: 'Excursionista de diumenge que puja amb bambes blanques i roba acabada d’estrenar' },
+    left: { ca: 'Excursionista de diumenge que puja amb bambes blanques i roba acabada d’estrenar' },
+    right: { ca: 'Excursionista curtit amb botes de pell i mapa en paper' },
     hints: {
       ca: [
         'Preguntar si al cim d’un tres-mil hi ha wifi o bar',
@@ -148,8 +148,8 @@ export const EXTRA_CAGANER_SPECTRUMS = [
     id: 'x_sp10',
     spice: 'correfoc',
     pack: 'pirineu',
-    left: { ca: 'Inversió intel·ligent de muntanya' },
-    right: { ca: 'Atracament a mà armada pitjor que el túnel del Cadí' },
+    left: { ca: 'Atracament a mà armada pitjor que el túnel del Cadí' },
+    right: { ca: 'Inversió intel·ligent de muntanya' },
     hints: {
       ca: [
         'Omplir el dipòsit i comprar un cartró a Andorra',
@@ -192,8 +192,8 @@ export const EXTRA_CAGANER_SPECTRUMS = [
     id: 'x_sp13',
     spice: 'vermut',
     pack: 'valles',
-    left: { ca: 'Diumenge gloriós de botifarra del Vallès i vermut' },
-    right: { ca: 'Purgatori etern a la C-58 un divendres a les 6' },
+    left: { ca: 'Purgatori etern a la C-58 un divendres a les 6' },
+    right: { ca: 'Diumenge gloriós de botifarra del Vallès i vermut' },
     hints: {
       ca: [
         'Anar a IKEA de Sabadell «només a mirar una làmpada»',
@@ -250,8 +250,8 @@ export const EXTRA_CAGANER_SPECTRUMS = [
     id: 'x_sp17',
     spice: 'vermut',
     pack: 'cap_dany',
-    left: { ca: 'Propòsit realista que arriba viu al març' },
-    right: { ca: 'Mentida èpica que mor el 3 de gener a la tarda' },
+    left: { ca: 'Mentida èpica que mor el 3 de gener a la tarda' },
+    right: { ca: 'Propòsit realista que arriba viu al març' },
     hints: {
       ca: [
         'Apuntar-se al gimnàs i anar-hi dos dimarts seguits',
@@ -264,8 +264,8 @@ export const EXTRA_CAGANER_SPECTRUMS = [
     id: 'x_sp18',
     spice: 'vermut',
     pack: 'cap_dany',
-    left: { ca: 'Campanades impecables sincronitzades amb TV3' },
-    right: { ca: 'Caos absolut empassant-se els quarts com un ànec' },
+    left: { ca: 'Caos absolut empassant-se els quarts com un ànec' },
+    right: { ca: 'Campanades impecables sincronitzades amb TV3' },
     hints: {
       ca: [
         'Pelar els dotze raïms i treure’n els pinyols abans de les 11',
@@ -278,8 +278,8 @@ export const EXTRA_CAGANER_SPECTRUMS = [
     id: 'x_sp19',
     spice: 'correfoc',
     pack: 'cap_dany',
-    left: { ca: 'Celebració amb classe i cava ben fresc' },
-    right: { ca: 'Cotilló barat de plàstic que et pica el coll' },
+    left: { ca: 'Cotilló barat de plàstic que et pica el coll' },
+    right: { ca: 'Celebració amb classe i cava ben fresc' },
     hints: {
       ca: [
         'Estrena de roba interior vermella sense etiquetes',

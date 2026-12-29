@@ -594,7 +594,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v33');
+    console.info('[LA COLLA] v34');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -1517,6 +1517,7 @@ class LaCollaApp {
     const prevSub = this.view?.round?.subPhase;
     const prevPhase = this.view?.phase;
     const prevRoundIdx = this.view?.roundIndex;
+    const prevCardIdx = this.view?.round?.cardIndex;
     this.view = view;
     if (view?.hostTerm) {
       this.currentHostTerm = Math.max(this.currentHostTerm || 0, Number(view.hostTerm) || 1);
@@ -1540,7 +1541,8 @@ class LaCollaApp {
       prevPhase !== 'playing' ||
       prevRoundIdx !== view.roundIndex ||
       prevMode !== view.round?.mode ||
-      prevSub !== view.round?.subPhase
+      prevSub !== view.round?.subPhase ||
+      prevCardIdx !== view.round?.cardIndex
     ) {
       this.caganerClueDraft = '';
       this.caganerDialDraft = 50;
@@ -2374,7 +2376,18 @@ class LaCollaApp {
 
   updateLiveTimers() {
     const r = this.view?.round;
-    if (!r || r.subPhase === 'briefing') return;
+    if (!r) return;
+    if (r.subPhase === 'briefing') {
+      const cdEl = document.getElementById('briefing-countdown');
+      if (cdEl && r.briefingStartsAt) {
+        const remSec = Math.max(0, Math.ceil((r.briefingStartsAt - Date.now()) / 1000));
+        cdEl.hidden = false;
+        cdEl.textContent = remSec > 0
+          ? `Comencem en ${remSec}s… (100% salta l’espera!)`
+          : 'Som-hi!';
+      }
+      return;
+    }
     if (r.mode === 'coartada' && r.subPhase === 'prep' && r.prepEndsAt) {
       const total = r.prepDurationMs || 65000;
       const rem = Math.max(0, r.prepEndsAt - Date.now());
@@ -2409,9 +2422,36 @@ class LaCollaApp {
       return;
     }
 
-    const isController = this.isRoomController();
-    const key = `${v.roundIndex}:${r.mode}:${isController ? 'c' : 'g'}`;
-    if (this.activeBriefingKey === key && this.briefingDialog.open) return;
+    const ackCount = r.briefingAckCount || 0;
+    const neededCount = r.briefingNeededCount || Math.max(1, (v.players || []).filter((p) => !p.isBot && p.connected).length);
+    const hasAcked = Boolean(r.hasAckedBriefing);
+    const cdSec = r.briefingStartsAt ? Math.max(0, Math.ceil((r.briefingStartsAt - Date.now()) / 1000)) : null;
+
+    const key = `${v.roundIndex}:${r.mode}`;
+    if (this.activeBriefingKey === key && this.briefingDialog.open) {
+      const ackBtn = this.briefingDialogBody.querySelector('#btn-briefing-ack');
+      if (ackBtn) {
+        ackBtn.disabled = hasAcked;
+        ackBtn.classList.toggle('btn-primary', !hasAcked);
+        ackBtn.classList.toggle('btn-gold', hasAcked);
+        ackBtn.innerHTML = hasAcked
+          ? `✓ Llest! (${ackCount}/${neededCount})`
+          : `${getSpriteSvg('flame', { size: 19 })} Entesos! Som-hi (${ackCount}/${neededCount})`;
+      }
+      const cdEl = this.briefingDialogBody.querySelector('#briefing-countdown');
+      if (cdEl) {
+        if (cdSec !== null) {
+          cdEl.hidden = false;
+          cdEl.textContent = cdSec > 0
+            ? `Comencem en ${cdSec}s… (100% salta l’espera!)`
+            : 'Som-hi!';
+        } else {
+          cdEl.hidden = true;
+          cdEl.textContent = '';
+        }
+      }
+      return;
+    }
     this.activeBriefingKey = key;
 
     const meta = MODE_META[r.mode] || {};
@@ -2440,32 +2480,32 @@ class LaCollaApp {
         ? `<div class="briefing-teaser"><strong>CATEGORIA:</strong> ${escapeHtml(t(r.prompt.category, 'ca'))}</div>`
         : '');
 
+    const cdText = cdSec !== null
+      ? (cdSec > 0 ? `Comencem en ${cdSec}s… (100% salta l’espera!)` : 'Som-hi!')
+      : '';
+
     this.briefingDialogBody.innerHTML = `
       <div class="briefing-header">
         <span class="card-medallion card-medallion--lg">${getSpriteSvg(meta.icon || r.mode, { size: 28 })}</span>
         <div>
-          <div class="section-kicker">INSTRUCCIONS • ABANS DEL TEMPS</div>
+          <div class="section-kicker">ABANS DEL TEMPS</div>
           <h1 id="briefing-dialog-title" class="briefing-title">${escapeHtml(t(meta.title, 'ca'))}</h1>
         </div>
         <span class="briefing-clock">${r.mode === 'bomba' ? `~${durationSec}s` : `${durationSec}s`}</span>
       </div>
       ${caseTeaser}
       <ol class="briefing-steps">${stepsHtml}</ol>
-      ${isController ? `
-        <button type="button" class="btn btn-primary btn-full" id="btn-briefing-start" autofocus>
-          ${getSpriteSvg('flame', { size: 19 })} Comença el temps! (${r.mode === 'bomba' ? `~${durationSec}s` : `${durationSec}s`})
-        </button>
-      ` : `
-        <div class="briefing-wait">
-          <span class="status-dot"></span>
-          <span>Esperant que el Cap de Colla premi <strong>«Comença el temps!»</strong>…</span>
-        </div>
-      `}
+      <div class="briefing-wait" id="briefing-countdown" ${cdSec === null ? 'hidden' : ''}>${escapeHtml(cdText)}</div>
+      <button type="button" class="btn ${hasAcked ? 'btn-gold' : 'btn-primary'} btn-full" id="btn-briefing-ack" ${hasAcked ? 'disabled' : 'autofocus'}>
+        ${hasAcked
+          ? `✓ Llest! (${ackCount}/${neededCount})`
+          : `${getSpriteSvg('flame', { size: 19 })} Entesos! Som-hi (${ackCount}/${neededCount})`}
+      </button>
     `;
 
-    this.briefingDialogBody.querySelector('#btn-briefing-start')?.addEventListener('click', () => {
+    this.briefingDialogBody.querySelector('#btn-briefing-ack')?.addEventListener('click', () => {
       sound.playGrallaFanfare();
-      this.sendAction({ type: 'ROUND_START_TIMER' });
+      this.sendAction({ type: 'BRIEFING_ACK' });
     });
 
     if (!this.briefingDialog.open) {

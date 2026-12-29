@@ -42,7 +42,13 @@ button, input, label, summary, a {
   touch-action: manipulation;
 }
 
-html, body {
+html {
+  margin: 0;
+  padding: 0;
+  height: auto;
+}
+
+body {
   margin: 0;
   padding: 0;
   min-height: 100dvh;
@@ -56,7 +62,8 @@ html, body {
   color: var(--ink);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   overscroll-behavior-y: contain;
 }
 
@@ -79,10 +86,10 @@ html, body {
   width: 100%;
   max-width: 480px;
   margin: 0 auto;
-  padding: 12px 14px calc(26px + env(safe-area-inset-bottom));
+  padding: 10px 14px calc(56px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 #app-root {
@@ -260,7 +267,7 @@ select:focus-visible {
 #festa-canvas {
   display: block;
   width: 100%;
-  height: 114px;
+  height: 90px;
 }
 
 .stage-footer-bar {
@@ -300,11 +307,11 @@ select:focus-visible {
 }
 
 .panel-body {
-  padding: 14px 15px 16px;
+  padding: 12px 14px 14px;
   background: var(--card);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .card-banner {
@@ -1092,7 +1099,7 @@ p.muted {
 
 .game-lead {
   margin: 0;
-  padding: 0 4px 10px;
+  padding: 0 4px 8px;
   border-bottom: 1.5px dashed rgba(22, 18, 26, 0.16);
   font-size: 0.85rem;
   font-weight: 600;
@@ -1111,7 +1118,7 @@ p.muted {
 .gauge-wrap {
   position: relative;
   width: 100%;
-  max-width: 312px;
+  max-width: 268px;
   margin: 0 auto;
 }
 
@@ -1972,6 +1979,10 @@ input[type="checkbox"][switch]:checked::after {
   font-weight: 700;
   color: var(--ink);
   text-align: center;
+}
+
+.briefing-wait[hidden] {
+  display: none;
 }
 
 .scanner-box {

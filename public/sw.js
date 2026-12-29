@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-colla-v33';
+const CACHE_NAME = 'la-colla-v34';
 
 // Fast core assets cached immediately on install (keeps first load & SW install light)
 const CORE_ASSETS = [

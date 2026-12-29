@@ -22,6 +22,7 @@ import {
   BOMBA_DURATION_MS,
   BOMBA_MAX_MS,
   BOMBA_MIN_MS,
+  BRIEFING_COUNTDOWN_MS,
   COARTADA_PREP_MS,
   DEFAULT_ALLOWED_MODES,
   MAX_PLAYERS,
@@ -36,6 +37,7 @@ export {
   BOMBA_DURATION_MS,
   BOMBA_MAX_MS,
   BOMBA_MIN_MS,
+  BRIEFING_COUNTDOWN_MS,
   COARTADA_PREP_MS,
   DEFAULT_ALLOWED_MODES,
   MAX_PLAYERS,
@@ -386,34 +388,48 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
 
   if (mode === 'caganer') {
     const pool = filterByPacksAndSpice(CAGANER_SPECTRUMS, state.allowedPacks, state.spice);
-    const spectrum = pickWeightedBySpice(pool, used, state.spice, rng);
-    const clueGiver = pickNextActor(state, 'caganerOrder', actorPool, rng);
-    const clueGiverIds = [clueGiver.id];
-    if (humanPlayers.length >= 6) {
-      const otherPool = actorPool.filter((p) => p.id !== clueGiver.id);
-      if (otherPool.length > 0) {
-        const second = pickNextActor(state, 'caganerOrder', otherPool, rng);
-        if (second && second.id !== clueGiver.id) clueGiverIds.push(second.id);
-      }
+    let clueGivers = humanPlayers.length > 0 ? [...humanPlayers] : [...connectedPlayers];
+    if (clueGivers.length === 0) clueGivers = [...state.players];
+    if (state.playStyle === 'solo' && humanPlayers.length === 1) {
+      const botPartner = connectedPlayers.find((p) => p.isBot);
+      if (botPartner) clueGivers.push(botPartner);
     }
-    const target = Math.floor(12 + rng() * 76); // 12..87
 
-    const guesses = {};
-    for (const p of state.players) {
-      if (!clueGiverIds.includes(p.id)) guesses[p.id] = { value: 50, locked: false };
+    const drawnSpectrums = [];
+    const drawnTargets = [];
+    for (let i = 0; i < clueGivers.length; i++) {
+      const sp = pickWeightedBySpice(pool, used, state.spice, rng);
+      if (sp) {
+        used.add(sp.id);
+        if (!Array.isArray(state.usedIds)) state.usedIds = [];
+        if (!state.usedIds.includes(sp.id)) state.usedIds.push(sp.id);
+      }
+      drawnSpectrums.push(sp);
+      drawnTargets.push(Math.floor(12 + rng() * 76)); // 12..87
     }
+
+    const cards = clueGivers.map((p, idx) => ({
+      authorId: p.id,
+      spectrum: drawnSpectrums[idx],
+      secretTarget: drawnTargets[idx],
+      clueText: '',
+      guesses: {},
+      result: null
+    }));
 
     state.round = {
       mode: 'caganer',
-      subPhase: 'clue', // 'clue' | 'guess'
-      spectrum,
-      clueGiverId: clueGiver.id,
-      clueGiverIds,
-      secretTarget: target,
+      subPhase: 'clue', // 'clue' | 'guess' | 'card_reveal'
+      clueGiverIds: clueGivers.map((p) => p.id),
+      clueGiverId: clueGivers[0].id,
+      cards,
+      cardIndex: 0,
+      spectrum: drawnSpectrums[0],
+      secretTarget: drawnTargets[0],
       clues: {},
       clueEntries: [],
       clueText: '',
-      guesses
+      guesses: {}
     };
   } else if (mode === 'coartada') {
     const pool = filterByPacksAndSpice(COARTADA_CASES, state.allowedPacks, state.spice);
@@ -430,6 +446,8 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     state.round = {
       mode: 'coartada',
       subPhase: 'briefing', // 'briefing' | 'prep' | 'interrogate'
+      briefingAcks: {},
+      briefingStartsAt: null,
       kase,
       secretClues,
       prepEndsAt: null,
@@ -463,6 +481,8 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     const round = {
       mode: 'tio',
       subPhase: 'briefing', // 'briefing' | 'blitz'
+      briefingAcks: {},
+      briefingStartsAt: null,
       boards,
       controlValues,
       allControls: allControlIds,
@@ -523,6 +543,8 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     state.round = {
       mode: 'bomba',
       subPhase: 'briefing', // 'briefing' | 'active'
+      briefingAcks: {},
+      briefingStartsAt: null,
       prompt: {
         id: promptItem.id,
         pack: promptItem.pack,
@@ -668,6 +690,45 @@ function resetSkipAndSoftTimer(r) {
   r.softDeadlineAt = null;
 }
 
+function getBriefingAckStatus(state, viewerId = null) {
+  const r = state.round;
+  if (!r || r.subPhase !== 'briefing') {
+    return { ackIds: [], ackCount: 0, neededCount: 0, startsAt: null, hasAcked: false };
+  }
+  const activeHumans = state.players.filter((p) => !p.isBot && p.connected);
+  const eligible = activeHumans.length > 0 ? activeHumans : state.players.filter((p) => p.connected);
+  const acks = r.briefingAcks || {};
+  const ackIds = eligible.filter((p) => Boolean(acks[p.id])).map((p) => p.id);
+  return {
+    ackIds,
+    ackCount: ackIds.length,
+    neededCount: eligible.length,
+    startsAt: r.briefingStartsAt || null,
+    hasAcked: Boolean(viewerId && acks[viewerId])
+  };
+}
+
+function startBriefingRound(state, now = Date.now()) {
+  const r = state.round;
+  if (!r || r.subPhase !== 'briefing') return false;
+  if (r.mode === 'coartada') {
+    r.subPhase = 'prep';
+    r.prepEndsAt = now + (r.prepDurationMs || COARTADA_PREP_MS);
+  } else if (r.mode === 'tio') {
+    r.subPhase = 'blitz';
+    r.endsAt = now + (r.blitzDurationMs || TIO_BLITZ_MS);
+  } else if (r.mode === 'bomba') {
+    r.subPhase = 'active';
+    r.startedAt = now;
+    r.endsAt = now + (r.durationMs || BOMBA_DURATION_MS);
+    r.lastFuseState = 'calm';
+  }
+  r.briefingStartsAt = null;
+  resetSkipAndSoftTimer(r);
+  triggerFx(state, 'sparks', 'SOM-HI!');
+  return true;
+}
+
 function getWaitingProgress(state) {
   const r = state.round;
   if (!r || state.phase !== 'playing') return null;
@@ -676,13 +737,17 @@ function getWaitingProgress(state) {
 
   if (r.mode === 'caganer') {
     if (r.subPhase === 'clue') {
+      const cards = Array.isArray(r.cards) ? r.cards : [];
+      if (cards.length > 0) {
+        const responded = cards.filter((c) => Boolean(c.clueText)).length;
+        return { responded, total: cards.length };
+      }
       const ids = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
       const responded = ids.filter((id) => Boolean(r.clues?.[id] || (ids.length === 1 && r.clueText))).length;
       return { responded, total: ids.length };
     }
     if (r.subPhase === 'guess') {
-      const ids = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
-      const guessers = activeHumans.filter((p) => !ids.includes(p.id));
+      const guessers = activeHumans.filter((p) => p.id !== r.clueGiverId);
       const responded = guessers.filter((p) => Boolean(r.guesses?.[p.id]?.locked)).length;
       return { responded, total: guessers.length };
     }
@@ -734,8 +799,57 @@ function getCaganerClueGiverIds(r) {
   return r.clueGiverId ? [r.clueGiverId] : [];
 }
 
-function finalizeCaganerClues(state) {
+function syncActiveCaganerCard(state) {
   const r = state.round;
+  if (!r || !Array.isArray(r.cards) || r.cards.length === 0) return;
+  const idx = Math.max(0, Math.min(r.cards.length - 1, r.cardIndex || 0));
+  r.cardIndex = idx;
+  const card = r.cards[idx];
+  if (!card.guesses) card.guesses = {};
+  for (const p of state.players) {
+    if (p.id !== card.authorId && !card.guesses[p.id]) {
+      card.guesses[p.id] = { value: 50, locked: false };
+    }
+  }
+  r.clueGiverId = card.authorId;
+  r.spectrum = card.spectrum;
+  r.secretTarget = card.secretTarget;
+  r.clueText = card.clueText || '';
+  r.guesses = card.guesses;
+  const author = state.players.find((pl) => pl.id === card.authorId);
+  r.clueEntries = [{ playerId: card.authorId, name: author?.name || 'Amic', text: r.clueText }];
+}
+
+function advanceCaganerCard(state) {
+  const r = state.round;
+  if (!r || r.mode !== 'caganer' || r.subPhase !== 'card_reveal') return state;
+  if (!Array.isArray(r.cards) || r.cardIndex >= r.cards.length - 1) return state;
+  r.cardIndex += 1;
+  r.subPhase = 'guess';
+  syncActiveCaganerCard(state);
+  resetSkipAndSoftTimer(r);
+  return state;
+}
+
+function finalizeCaganerClues(state, rng = Math.random) {
+  const r = state.round;
+  if (Array.isArray(r.cards) && r.cards.length > 0) {
+    let submitted = r.cards.filter((c) => Boolean(c.clueText));
+    if (submitted.length === 0) {
+      const first = r.cards[0];
+      const fallback = (first.spectrum?.hints?.ca || [])[0] || 'Festa Major';
+      first.clueText = fallback;
+      r.clues = { ...(r.clues || {}), [first.authorId]: fallback };
+      submitted = [first];
+    }
+    r.cards = shuffle(submitted, rng);
+    r.cardIndex = 0;
+    r.subPhase = 'guess';
+    syncActiveCaganerCard(state);
+    resetSkipAndSoftTimer(r);
+    return;
+  }
+
   const ids = getCaganerClueGiverIds(r);
   const entries = [];
   for (const id of ids) {
@@ -769,11 +883,15 @@ export function forceAdvanceSubPhase(state, rng = Math.random) {
 
   if (r.mode === 'caganer') {
     if (r.subPhase === 'clue') {
-      finalizeCaganerClues(state);
+      finalizeCaganerClues(state, rng);
       return state;
     }
     if (r.subPhase === 'guess') {
       checkCaganerResolve(state, rng, { force: true });
+      return state;
+    }
+    if (r.subPhase === 'card_reveal') {
+      advanceCaganerCard(state);
       return state;
     }
   } else if (r.mode === 'coartada') {
@@ -864,21 +982,24 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
 
   // --- PRE-TIMER BRIEFING START (Coartada, Caga Tió! & Passa la Bomba!) ---
   if (action.type === 'ROUND_START_TIMER' && r.subPhase === 'briefing') {
+    startBriefingRound(state, Date.now());
+    return state;
+  }
+
+  if (action.type === 'BRIEFING_ACK' && r.subPhase === 'briefing') {
+    if (!r.briefingAcks) r.briefingAcks = {};
+    r.briefingAcks[playerId] = true;
+    const status = getBriefingAckStatus(state, playerId);
     const now = Date.now();
-    if (r.mode === 'coartada') {
-      r.subPhase = 'prep';
-      r.prepEndsAt = now + (r.prepDurationMs || COARTADA_PREP_MS);
-    } else if (r.mode === 'tio') {
-      r.subPhase = 'blitz';
-      r.endsAt = now + (r.blitzDurationMs || TIO_BLITZ_MS);
-    } else if (r.mode === 'bomba') {
-      r.subPhase = 'active';
-      r.startedAt = now;
-      r.endsAt = now + (r.durationMs || BOMBA_DURATION_MS);
-      r.lastFuseState = 'calm';
+    if (status.neededCount > 0 && status.ackCount >= status.neededCount) {
+      startBriefingRound(state, now);
+    } else if (
+      status.neededCount > 0 &&
+      status.ackCount >= Math.ceil(status.neededCount * 0.5) &&
+      !r.briefingStartsAt
+    ) {
+      r.briefingStartsAt = now + BRIEFING_COUNTDOWN_MS;
     }
-    resetSkipAndSoftTimer(r);
-    triggerFx(state, 'sparks', 'SOM-HI!');
     return state;
   }
 
@@ -890,24 +1011,39 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       if (!cleaned) return state;
       if (!r.clues) r.clues = {};
       r.clues[playerId] = cleaned;
+      if (Array.isArray(r.cards) && r.cards.length > 0) {
+        const card = r.cards.find((c) => c.authorId === playerId);
+        if (!card) return state;
+        card.clueText = cleaned;
+        if (r.cards.every((c) => Boolean(c.clueText))) {
+          finalizeCaganerClues(state, rng);
+        } else {
+          maybeArmSoftTimer(state);
+        }
+        return state;
+      }
       if (cgIds.length === 1 || cgIds.every((id) => Boolean(r.clues[id]))) {
-        finalizeCaganerClues(state);
+        finalizeCaganerClues(state, rng);
       } else {
         maybeArmSoftTimer(state);
       }
       return state;
     }
-    if (action.type === 'CAGANER_SLIDE' && r.subPhase === 'guess' && !cgIds.includes(playerId)) {
+    if (action.type === 'CAGANER_SLIDE' && r.subPhase === 'guess' && playerId !== r.clueGiverId) {
       if (!r.guesses[playerId]) r.guesses[playerId] = { value: 50, locked: false };
       const rawVal = Number(action.value);
       r.guesses[playerId].value = Math.max(0, Math.min(100, Number.isFinite(rawVal) ? Math.round(rawVal) : 50));
       if (action.lock) r.guesses[playerId].locked = true;
       checkCaganerResolve(state, rng);
-      if (state.phase === 'playing') maybeArmSoftTimer(state);
+      if (state.phase === 'playing' && r.subPhase === 'guess') maybeArmSoftTimer(state);
       return state;
     }
     if (action.type === 'CAGANER_FORCE_LOCK' && r.subPhase === 'guess') {
       checkCaganerResolve(state, rng, { force: true });
+      return state;
+    }
+    if (action.type === 'CAGANER_NEXT_CARD' && r.subPhase === 'card_reveal') {
+      advanceCaganerCard(state);
       return state;
     }
   }
@@ -1163,8 +1299,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
 
 function checkCaganerResolve(state, rng = Math.random, { force = false } = {}) {
   const r = state.round;
-  const cgIds = getCaganerClueGiverIds(r);
-  const guessers = state.players.filter((p) => !cgIds.includes(p.id) && p.connected);
+  const guessers = state.players.filter((p) => p.id !== r.clueGiverId && p.connected);
   const lockedGuessers = guessers.filter((p) => r.guesses[p.id]?.locked);
   if (!force && (lockedGuessers.length < guessers.length || guessers.length === 0)) return;
   const scoredGuessers = lockedGuessers.length > 0 ? lockedGuessers : guessers;
@@ -1174,8 +1309,72 @@ function checkCaganerResolve(state, rng = Math.random, { force = false } = {}) {
     scoredGuessers.reduce((sum, p) => sum + (r.guesses[p.id]?.value ?? 50), 0) / scoredGuessers.length
   );
   const diff = Math.abs(avg - r.secretTarget);
+  const bullseye = diff <= 10;
+  const success = diff <= 22;
 
-  if (diff <= 10) {
+  const hasCards = Array.isArray(r.cards) && r.cards.length > 0;
+  if (hasCards) {
+    const activeCard = r.cards[r.cardIndex];
+    if (activeCard) {
+      activeCard.result = { avg, diff, success, bullseye };
+    }
+    if (r.cardIndex < r.cards.length - 1) {
+      r.subPhase = 'card_reveal';
+      resetSkipAndSoftTimer(r);
+      triggerFx(state, bullseye ? 'fireworks' : (success ? 'sparks' : 'wobble'), bullseye ? 'CLAVAT!' : (success ? 'MOLT A PROP!' : 'AI, PER POC!'));
+      return;
+    }
+
+    const total = r.cards.length;
+    const hits = r.cards.filter((c) => c.result?.success).length;
+    const roundSuccess = total === 1 ? success : hits >= Math.ceil(total / 2);
+    const cardSummaries = r.cards.map((c) => {
+      const author = state.players.find((pl) => pl.id === c.authorId);
+      return {
+        authorId: c.authorId,
+        authorName: author?.name || 'Amic',
+        clueText: c.clueText || '',
+        target: c.secretTarget,
+        avg: c.result?.avg ?? avg,
+        diff: c.result?.diff ?? diff,
+        success: Boolean(c.result?.success),
+        bullseye: Boolean(c.result?.bullseye)
+      };
+    });
+
+    const headlineKey = total === 1
+      ? (bullseye ? 'caganer_bullseye' : (success ? 'caganer_close' : 'caganer_miss'))
+      : (hits === total ? 'caganer_bullseye' : (roundSuccess ? 'caganer_close' : 'caganer_miss'));
+    const detailCa = total === 1
+      ? (bullseye
+        ? `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (només ${diff} de marge!). Clavat!`
+        : (success
+          ? `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (a ${diff} punts). Molt a prop!`
+          : `Objectiu: ${r.secretTarget}, la colla ha marcat ${avg} (${diff} de diferència!). Cap problema, a la propera cau!`))
+      : (roundSuccess
+        ? `Heu encertat ${hits} de ${total} pistes! Prova superada!`
+        : `Heu encertat ${hits} de ${total} pistes. Cap problema, a la propera cau!`);
+
+    finishRound(state, {
+      success: roundSuccess,
+      deltaTier: hits === total ? 2 : (roundSuccess ? 1 : -1),
+      deltaHeat: roundSuccess ? 8 : 15,
+      headline: pickHeadline(headlineKey, rng),
+      detail: { ca: detailCa },
+      revealData: {
+        target: r.secretTarget,
+        average: avg,
+        diff,
+        guesses: r.guesses,
+        spectrum: r.spectrum,
+        clueText: r.clueText,
+        cardSummaries
+      }
+    });
+    return;
+  }
+
+  if (bullseye) {
     finishRound(state, {
       success: true,
       deltaTier: 2,
@@ -1186,7 +1385,7 @@ function checkCaganerResolve(state, rng = Math.random, { force = false } = {}) {
       },
       revealData: { target: r.secretTarget, average: avg, diff, guesses: r.guesses }
     });
-  } else if (diff <= 22) {
+  } else if (success) {
     finishRound(state, {
       success: true,
       deltaTier: 1,
@@ -1281,7 +1480,7 @@ function checkRauxaResolve(state, rng = Math.random, { force = false } = {}) {
       deltaHeat: 10,
       headline: pickHeadline(ratio === 1 ? 'rauxa_perfect' : 'rauxa_pass', rng),
       detail: {
-        ca: `${matches} de ${scored.length} amics han encertat la jugada de ${hotPlayer?.name || 'la víctima'}!`
+        ca: `${matches} de ${scored.length} amics han encertat què triaria (${hotPlayer?.name || 'la víctima'})!`
       },
       revealData: {
         hotSeatId: r.hotSeatId,
@@ -1300,7 +1499,7 @@ function checkRauxaResolve(state, rng = Math.random, { force = false } = {}) {
       deltaHeat: 16,
       headline: pickHeadline('rauxa_fail', rng),
       detail: {
-        ca: `Només ${matches} de ${scored.length} han endevinat què faria ${hotPlayer?.name}!`
+        ca: `Només ${matches} de ${scored.length} han endevinat què triaria (${hotPlayer?.name || 'la víctima'})!`
       },
       revealData: {
         hotSeatId: r.hotSeatId,
@@ -1485,8 +1684,8 @@ function resolveBombaBoom(state, rng = Math.random) {
     headline: pickHeadline(survived ? 'bomba_survive' : 'bomba_boom', rng),
     detail: {
       ca: survived
-        ? `Ha petat a les mans de ${holderName}, però havíeu fet ${r.passCount} / ${r.targetPasses} passades!`
-        : `BUM a les mans de ${holderName}! Només ${r.passCount} / ${r.targetPasses} passades. Cap problema, a la propera cau!`
+        ? `BUM! ${holderName} s’ha quedat la bomba, però havíeu fet ${r.passCount} / ${r.targetPasses} passades!`
+        : `BUM! ${holderName} s’ha quedat la bomba! Només ${r.passCount} / ${r.targetPasses} passades. Cap problema, a la propera cau!`
     },
     revealData: {
       passCount: r.passCount,
@@ -1536,7 +1735,7 @@ function checkQuiCollaResolve(state, rng = Math.random, { force = false } = {}) 
     headline: pickHeadline(hasConsensus ? 'qui_colla_consensus' : 'qui_colla_split', rng),
     detail: {
       ca: hasConsensus
-        ? `Consens! ${topCount} de ${voters.length} vots apunten a ${winnerNames}. Prova superada!`
+        ? `Consens! ${winnerNames} s’endú la majoria (${topCount} de ${voters.length} vots). Prova superada!`
         : `Divisió total (${topCount} / ${Math.max(1, voters.length)} vots màxims per ${winnerNames || 'ningú'}). No arribeu al 50%.`
     },
     revealData: {
@@ -1661,7 +1860,12 @@ function checkPreuJustResolve(state, rng = Math.random, { force = false } = {}) 
 export function tickHostTimers(state, now = Date.now(), rng = Math.random) {
   if (state.phase !== 'playing' || !state.round) return false;
   const r = state.round;
-  if (r.subPhase === 'briefing') return false;
+  if (r.subPhase === 'briefing') {
+    if (r.briefingStartsAt && now >= r.briefingStartsAt) {
+      return startBriefingRound(state, now);
+    }
+    return false;
+  }
   let changed = false;
 
   if (r.softDeadlineAt && now >= r.softDeadlineAt) {
@@ -1726,16 +1930,26 @@ export function runBotStep(state, rng = Math.random) {
   if (r.mode === 'caganer') {
     const cgIds = getCaganerClueGiverIds(r);
     if (r.subPhase === 'clue') {
-      const pendingBotId = cgIds.find((id) => bots.some((b) => b.id === id) && !r.clues?.[id]);
-      if (pendingBotId) {
-        const hints = r.spectrum.hints.ca || [];
-        const clue = hints[Math.floor(rng() * hints.length)] || 'Festa Major a tope';
-        applyPlayerAction(state, pendingBotId, { type: 'CAGANER_CLUE', clue }, rng);
-        return true;
+      if (Array.isArray(r.cards) && r.cards.length > 0) {
+        const pendingCard = r.cards.find((c) => !c.clueText && bots.some((b) => b.id === c.authorId));
+        if (pendingCard) {
+          const hints = pendingCard.spectrum?.hints?.ca || [];
+          const clue = hints[Math.floor(rng() * hints.length)] || 'Festa Major a tope';
+          applyPlayerAction(state, pendingCard.authorId, { type: 'CAGANER_CLUE', clue }, rng);
+          return true;
+        }
+      } else {
+        const pendingBotId = cgIds.find((id) => bots.some((b) => b.id === id) && !r.clues?.[id]);
+        if (pendingBotId) {
+          const hints = r.spectrum.hints.ca || [];
+          const clue = hints[Math.floor(rng() * hints.length)] || 'Festa Major a tope';
+          applyPlayerAction(state, pendingBotId, { type: 'CAGANER_CLUE', clue }, rng);
+          return true;
+        }
       }
     }
     if (r.subPhase === 'guess') {
-      const unlockedBot = bots.find((b) => !cgIds.includes(b.id) && !r.guesses[b.id]?.locked);
+      const unlockedBot = bots.find((b) => b.id !== r.clueGiverId && !r.guesses[b.id]?.locked);
       if (unlockedBot) {
         const jitter = Math.round((rng() - 0.5) * 28);
         const val = Math.max(4, Math.min(96, r.secretTarget + jitter));
@@ -1920,24 +2134,95 @@ export function buildPlayerView(state, viewerId) {
 
   if (r.mode === 'caganer') {
     const cgIds = getCaganerClueGiverIds(r);
-    const isClueGiver = cgIds.includes(viewerId);
-    const cluesSubmittedCount = cgIds.filter((id) => Boolean(r.clues?.[id] || (cgIds.length === 1 && r.clueText))).length;
-    base.round = {
-      mode: 'caganer',
-      meta: MODE_META.caganer,
-      subPhase: r.subPhase,
-      spectrum: r.spectrum,
-      clueGiverId: r.clueGiverId,
-      clueGiverIds: cgIds,
-      isClueGiver,
-      secretTarget: isClueGiver ? r.secretTarget : null,
-      myClueSubmitted: Boolean(r.clues?.[viewerId] || (cgIds.length === 1 && isClueGiver && r.clueText)),
-      cluesSubmittedCount,
-      cluesNeededCount: cgIds.length,
-      clueEntries: r.subPhase === 'guess' ? (r.clueEntries || []) : [],
-      clueText: r.subPhase === 'guess' ? r.clueText : '',
-      guesses: r.guesses
-    };
+    const hasCards = Array.isArray(r.cards) && r.cards.length > 0;
+    if (hasCards) {
+      if (r.subPhase === 'clue') {
+        const myCard = r.cards.find((c) => c.authorId === viewerId) || null;
+        const submittedAuthorIds = r.cards.filter((c) => Boolean(c.clueText)).map((c) => c.authorId);
+        base.round = {
+          mode: 'caganer',
+          meta: MODE_META.caganer,
+          subPhase: 'clue',
+          spectrum: myCard ? myCard.spectrum : null,
+          clueGiverId: myCard ? myCard.authorId : r.clueGiverId,
+          clueGiverIds: cgIds,
+          isClueGiver: Boolean(myCard),
+          secretTarget: myCard ? myCard.secretTarget : null,
+          hasSubmittedClue: Boolean(myCard?.clueText),
+          myClueSubmitted: Boolean(myCard?.clueText),
+          cluesSubmittedCount: submittedAuthorIds.length,
+          cluesNeededCount: r.cards.length,
+          submittedAuthorIds,
+          cardIndex: 0,
+          totalCards: r.cards.length,
+          clueEntries: [],
+          clueText: '',
+          guesses: {}
+        };
+      } else if (r.subPhase === 'guess') {
+        const isClueGiver = viewerId === r.clueGiverId;
+        base.round = {
+          mode: 'caganer',
+          meta: MODE_META.caganer,
+          subPhase: 'guess',
+          spectrum: r.spectrum,
+          clueGiverId: r.clueGiverId,
+          clueGiverIds: [r.clueGiverId],
+          isClueGiver,
+          secretTarget: isClueGiver ? r.secretTarget : null,
+          hasSubmittedClue: true,
+          myClueSubmitted: true,
+          cluesSubmittedCount: r.cards.length,
+          cluesNeededCount: r.cards.length,
+          cardIndex: r.cardIndex || 0,
+          totalCards: r.cards.length,
+          clueEntries: r.clueEntries || [],
+          clueText: r.clueText,
+          guesses: r.guesses
+        };
+      } else {
+        const activeCard = r.cards[r.cardIndex || 0];
+        base.round = {
+          mode: 'caganer',
+          meta: MODE_META.caganer,
+          subPhase: 'card_reveal',
+          spectrum: r.spectrum,
+          clueGiverId: r.clueGiverId,
+          clueGiverIds: [r.clueGiverId],
+          isClueGiver: viewerId === r.clueGiverId,
+          secretTarget: r.secretTarget,
+          hasSubmittedClue: true,
+          myClueSubmitted: true,
+          cluesSubmittedCount: r.cards.length,
+          cluesNeededCount: r.cards.length,
+          cardIndex: r.cardIndex || 0,
+          totalCards: r.cards.length,
+          clueEntries: r.clueEntries || [],
+          clueText: r.clueText,
+          guesses: r.guesses,
+          cardResult: activeCard?.result || null
+        };
+      }
+    } else {
+      const isClueGiver = cgIds.includes(viewerId);
+      const cluesSubmittedCount = cgIds.filter((id) => Boolean(r.clues?.[id] || (cgIds.length === 1 && r.clueText))).length;
+      base.round = {
+        mode: 'caganer',
+        meta: MODE_META.caganer,
+        subPhase: r.subPhase,
+        spectrum: r.spectrum,
+        clueGiverId: r.clueGiverId,
+        clueGiverIds: cgIds,
+        isClueGiver,
+        secretTarget: isClueGiver ? r.secretTarget : null,
+        myClueSubmitted: Boolean(r.clues?.[viewerId] || (cgIds.length === 1 && isClueGiver && r.clueText)),
+        cluesSubmittedCount,
+        cluesNeededCount: cgIds.length,
+        clueEntries: r.subPhase === 'guess' ? (r.clueEntries || []) : [],
+        clueText: r.subPhase === 'guess' ? r.clueText : '',
+        guesses: r.guesses
+      };
+    }
   } else if (r.mode === 'coartada') {
     base.round = {
       mode: 'coartada',
@@ -2069,6 +2354,14 @@ export function buildPlayerView(state, viewerId) {
 
   if (base.round) {
     base.round.softDeadlineAt = r.softDeadlineAt || null;
+    if (r.subPhase === 'briefing') {
+      const ack = getBriefingAckStatus(state, viewerId);
+      base.round.briefingAckIds = ack.ackIds;
+      base.round.briefingAckCount = ack.ackCount;
+      base.round.briefingNeededCount = ack.neededCount;
+      base.round.briefingStartsAt = ack.startsAt;
+      base.round.hasAckedBriefing = ack.hasAcked;
+    }
   }
 
   return base;
@@ -2111,20 +2404,73 @@ export function buildTvView(state) {
 
   if (r.mode === 'caganer') {
     const cgIds = getCaganerClueGiverIds(r);
-    const cluesSubmittedCount = cgIds.filter((id) => Boolean(r.clues?.[id] || (cgIds.length === 1 && r.clueText))).length;
-    base.round = {
-      mode: 'caganer',
-      meta: MODE_META.caganer,
-      subPhase: r.subPhase,
-      spectrum: r.spectrum,
-      clueGiverId: r.clueGiverId,
-      clueGiverIds: cgIds,
-      cluesSubmittedCount,
-      cluesNeededCount: cgIds.length,
-      clueEntries: r.subPhase === 'guess' ? (r.clueEntries || []) : [],
-      clueText: r.subPhase === 'guess' ? r.clueText : '',
-      guesses: r.guesses
-    };
+    const hasCards = Array.isArray(r.cards) && r.cards.length > 0;
+    if (hasCards) {
+      if (r.subPhase === 'clue') {
+        const submittedAuthorIds = r.cards.filter((c) => Boolean(c.clueText)).map((c) => c.authorId);
+        base.round = {
+          mode: 'caganer',
+          meta: MODE_META.caganer,
+          subPhase: 'clue',
+          clueGiverIds: cgIds,
+          cluesSubmittedCount: submittedAuthorIds.length,
+          cluesNeededCount: r.cards.length,
+          submittedAuthorIds,
+          cardIndex: 0,
+          totalCards: r.cards.length
+        };
+      } else if (r.subPhase === 'guess') {
+        const guessers = state.players.filter((p) => p.id !== r.clueGiverId && p.connected);
+        const lockedCount = guessers.filter((p) => Boolean(r.guesses?.[p.id]?.locked)).length;
+        base.round = {
+          mode: 'caganer',
+          meta: MODE_META.caganer,
+          subPhase: 'guess',
+          spectrum: r.spectrum,
+          clueGiverId: r.clueGiverId,
+          clueGiverIds: [r.clueGiverId],
+          clueText: r.clueText,
+          clueEntries: r.clueEntries || [],
+          cardIndex: r.cardIndex || 0,
+          totalCards: r.cards.length,
+          guesses: r.guesses,
+          lockedCount,
+          totalGuessers: guessers.length
+        };
+      } else {
+        const activeCard = r.cards[r.cardIndex || 0];
+        base.round = {
+          mode: 'caganer',
+          meta: MODE_META.caganer,
+          subPhase: 'card_reveal',
+          spectrum: r.spectrum,
+          clueGiverId: r.clueGiverId,
+          clueGiverIds: [r.clueGiverId],
+          clueText: r.clueText,
+          clueEntries: r.clueEntries || [],
+          cardIndex: r.cardIndex || 0,
+          totalCards: r.cards.length,
+          secretTarget: r.secretTarget,
+          guesses: r.guesses,
+          cardResult: activeCard?.result || null
+        };
+      }
+    } else {
+      const cluesSubmittedCount = cgIds.filter((id) => Boolean(r.clues?.[id] || (cgIds.length === 1 && r.clueText))).length;
+      base.round = {
+        mode: 'caganer',
+        meta: MODE_META.caganer,
+        subPhase: r.subPhase,
+        spectrum: r.spectrum,
+        clueGiverId: r.clueGiverId,
+        clueGiverIds: cgIds,
+        cluesSubmittedCount,
+        cluesNeededCount: cgIds.length,
+        clueEntries: r.subPhase === 'guess' ? (r.clueEntries || []) : [],
+        clueText: r.subPhase === 'guess' ? r.clueText : '',
+        guesses: r.guesses
+      };
+    }
   } else if (r.mode === 'coartada') {
     base.round = {
       mode: 'coartada',
@@ -2231,6 +2577,13 @@ export function buildTvView(state) {
 
   if (base.round) {
     base.round.softDeadlineAt = r.softDeadlineAt || null;
+    if (r.subPhase === 'briefing') {
+      const ack = getBriefingAckStatus(state, null);
+      base.round.briefingAckIds = ack.ackIds;
+      base.round.briefingAckCount = ack.ackCount;
+      base.round.briefingNeededCount = ack.neededCount;
+      base.round.briefingStartsAt = ack.startsAt;
+    }
   }
 
   return base;

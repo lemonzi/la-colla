@@ -11,8 +11,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp1',
     spice: 'vermut',
     pack: 'sobretaula',
-    left: { ca: 'La iaia t’aplaudeix a la calçotada' },
-    right: { ca: 'Exili immediat de Catalunya' },
+    left: { ca: 'Exili immediat de Catalunya' },
+    right: { ca: 'La iaia t’aplaudeix a la calçotada' },
     hints: {
       ca: ['Demanar quètxup pels calçots', 'Demanar paella congelada a la Rambla', 'Beure a galet sense tacar-te']
     }
@@ -31,8 +31,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp3',
     spice: 'correfoc',
     pack: 'barcelona',
-    left: { ca: 'Detall top en una primera cita al Born' },
-    right: { ca: 'Bandera vermella pitjor que Rodalies' },
+    left: { ca: 'Bandera vermella pitjor que Rodalies' },
+    right: { ca: 'Detall top en una primera cita al Born' },
     hints: {
       ca: ['Fer un Bizum d’1,80 € pel cafè', 'Portar el teu propi fuet al cine', 'Parlar del teu ex mirant el Tibidabo']
     }
@@ -71,8 +71,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp7',
     spice: 'raval',
     pack: 'barcelona',
-    left: { ca: 'Còctel elegant a l’Eixample' },
-    right: { ca: 'Beure cava calent d’un con d’obra' },
+    left: { ca: 'Beure cava calent d’un con d’obra' },
+    right: { ca: 'Còctel elegant a l’Eixample' },
     hints: {
       ca: ['Colar un porró a Razzmatazz', 'Fer una migdiada tàctica en un banc', 'Cantar karaoke descalç a Gràcia']
     }
@@ -125,8 +125,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp12',
     spice: 'vermut',
     pack: 'nadal',
-    left: { ca: 'Menjar dels déus catalans' },
-    right: { ca: 'Només comestible a les 5 AM amb gana' },
+    left: { ca: 'Només comestible a les 5 AM amb gana' },
+    right: { ca: 'Menjar dels déus catalans' },
     hints: {
       ca: ['Escudella de Nadal de la padrina', 'Bikini cremat de màquina expenedora', 'Fuet tallat massa gruixut']
     }
@@ -135,8 +135,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp13',
     spice: 'correfoc',
     pack: 'sobretaula',
-    left: { ca: 'Compliment educat d’ascensor' },
-    right: { ca: 'Dard enverinat de dinar familiar' },
+    left: { ca: 'Dard enverinat de dinar familiar' },
+    right: { ca: 'Compliment educat d’ascensor' },
     hints: {
       ca: ['"I tu, parella encara res?"', '"Quina cara de cansat que fas avui"', '"Com t’has atrevit amb aquest pentinat!"']
     }
@@ -145,8 +145,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp14',
     spice: 'correfoc',
     pack: 'barcelona',
-    left: { ca: 'Excusa 100% creïble a la feina' },
-    right: { ca: 'Mentida que no s’empassa ni el Tió' },
+    left: { ca: 'Mentida que no s’empassa ni el Tió' },
+    right: { ca: 'Excusa 100% creïble a la feina' },
     hints: {
       ca: ['"S’ha aturat la línia R2 de Rodalies"', '"M’ha picat una medusa a la dutxa"', '"El gos s’ha menjat el carregador"']
     }
@@ -155,8 +155,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp15',
     spice: 'vermut',
     pack: 'festa',
-    left: { ca: 'Personatge estimat de poble' },
-    right: { ca: 'Llegenda urbana que fa por' },
+    left: { ca: 'Llegenda urbana que fa por' },
+    right: { ca: 'Personatge estimat de poble' },
     hints: {
       ca: ['El veí que rega les plantes a les 3 AM', 'El gat obès del forn de pa', 'El senyor que balla sardanes tot sol']
     }
@@ -179,8 +179,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp17',
     spice: 'correfoc',
     pack: 'nadal',
-    left: { ca: 'Regal d’amic invisible brillant' },
-    right: { ca: 'Declaració de guerra en paper de regal' },
+    left: { ca: 'Declaració de guerra en paper de regal' },
+    right: { ca: 'Regal d’amic invisible brillant' },
     hints: {
       ca: ['Una caixa de galetes Trias', 'Un desodorant amb nota de "per si de cas"', 'Un val fet a mà que mai compliràs']
     }
@@ -199,8 +199,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp19',
     spice: 'raval',
     pack: 'festa',
-    left: { ca: 'Decisió brillant de persona adulta' },
-    right: { ca: 'Error que et perseguirà fins als 60' },
+    left: { ca: 'Error que et perseguirà fins als 60' },
+    right: { ca: 'Decisió brillant de persona adulta' },
     hints: {
       ca: [
         'Tatuar-te el nom d’un lligue d’estiu',
@@ -279,8 +279,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp25',
     spice: 'correfoc',
     pack: 'barcelona',
-    left: { ca: 'Company de pis ideal de postal' },
-    right: { ca: 'Motiu oficial per mudar-se a Lleida' },
+    left: { ca: 'Motiu oficial per mudar-se a Lleida' },
+    right: { ca: 'Company de pis ideal de postal' },
     hints: {
       ca: [
         'Deixar una olla "en remull" dues setmanes',
@@ -335,8 +335,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp29',
     spice: 'vermut',
     pack: 'sobretaula',
-    left: { ca: 'Gastronomia de la padrina sagrada' },
-    right: { ca: 'Experiment de laboratori sense perdó' },
+    left: { ca: 'Experiment de laboratori sense perdó' },
+    right: { ca: 'Gastronomia de la padrina sagrada' },
     hints: {
       ca: ['Crema catalana acabada de cremar', 'Sopa de sobre amb formatge ratllat fred', 'Croquetes de la iaia fetes a mà']
     }
@@ -373,8 +373,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp32',
     spice: 'vermut',
     pack: 'barcelona',
-    left: { ca: 'Català de soca-rel certificat' },
-    right: { ca: 'Estranger acabat d’aterrar al Prat' },
+    left: { ca: 'Estranger acabat d’aterrar al Prat' },
+    right: { ca: 'Català de soca-rel certificat' },
     hints: {
       ca: [
         'Dir "déu n’hi do" per qualsevol tragèdia',
@@ -415,8 +415,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp35',
     spice: 'vermut',
     pack: 'sobretaula',
-    left: { ca: 'Objecte que mai sobra a la motxilla' },
-    right: { ca: 'Trasto inútil que sempre carregues' },
+    left: { ca: 'Trasto inútil que sempre carregues' },
+    right: { ca: 'Objecte que mai sobra a la motxilla' },
     hints: {
       ca: ['Un pot de romesco portàtil per si de cas', 'Sis mocadors de paper mig arrugats', 'Un carregador que no serveix pel teu mòbil']
     }
@@ -425,8 +425,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp36',
     spice: 'raval',
     pack: 'festa',
-    left: { ca: 'Consell savi d’un amic fidel' },
-    right: { ca: 'Trampa mortal vestida de bon pla' },
+    left: { ca: 'Trampa mortal vestida de bon pla' },
+    right: { ca: 'Consell savi d’un amic fidel' },
     hints: {
       ca: [
         '"Avui sortim una estoneta i a casa d’hora"',
@@ -439,8 +439,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp37',
     spice: 'vermut',
     pack: 'costa_brava',
-    left: { ca: 'Ritual sagrat de l’estiu català' },
-    right: { ca: 'Tortura tèrmica sense aire condicionat' },
+    left: { ca: 'Tortura tèrmica sense aire condicionat' },
+    right: { ca: 'Ritual sagrat de l’estiu català' },
     hints: {
       ca: ['Fer la migdiada amb el ventilador al 3', 'Anar a l’IKEA un dissabte a la tarda d’agost', 'Fer un bany de nit a una cala amagada']
     }
@@ -477,8 +477,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp40',
     spice: 'vermut',
     pack: 'barcelona',
-    left: { ca: 'Gaudir la vida com un senyor' },
-    right: { ca: 'Mode supervivència de pis de 32 m²' },
+    left: { ca: 'Mode supervivència de pis de 32 m²' },
+    right: { ca: 'Gaudir la vida com un senyor' },
     hints: {
       ca: [
         'Vermut a una terrassa al sol un dijous al migdia',
@@ -505,8 +505,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp42',
     spice: 'vermut',
     pack: 'nadal',
-    left: { ca: 'Propietat sagrada de tota família catalana' },
-    right: { ca: 'Record de la fira que fa nosa' },
+    left: { ca: 'Record de la fira que fa nosa' },
+    right: { ca: 'Propietat sagrada de tota família catalana' },
     hints: {
       ca: [
         'La cassola de fang dels canelons de Sant Esteve',
@@ -533,8 +533,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp44',
     spice: 'correfoc',
     pack: 'sobretaula',
-    left: { ca: 'Fet que t’alegra tot el mes' },
-    right: { ca: 'Micro-tragèdia que t’arruïna el dimarts' },
+    left: { ca: 'Micro-tragèdia que t’arruïna el dimarts' },
+    right: { ca: 'Fet que t’alegra tot el mes' },
     hints: {
       ca: [
         'Trobar 10 € a la butxaca d’un abric d’hivern',
@@ -651,8 +651,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp53',
     spice: 'vermut',
     pack: 'banyoles',
-    left: { ca: 'Comoditat moderna amb calefacció' },
-    right: { ca: 'Supervivència pura al poblat neolític de la Draga' },
+    left: { ca: 'Supervivència pura al poblat neolític de la Draga' },
+    right: { ca: 'Comoditat moderna amb calefacció' },
     hints: {
       ca: ['Muntar una cabana de troncs i fang', 'Cuinar sense microones durant una setmana', 'Tallar verdura amb una eina de pedra polida']
     }
@@ -661,8 +661,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp54',
     spice: 'raval',
     pack: 'banyoles',
-    left: { ca: 'Excursió impecable en barca de rem' },
-    right: { ca: 'Naufragi tragicòmic a deu metres de la riba' },
+    left: { ca: 'Naufragi tragicòmic a deu metres de la riba' },
+    right: { ca: 'Excursió impecable en barca de rem' },
     hints: {
       ca: ['Remar en cercles durant mitja hora', 'Perdre un rem i fer servir una xancleta', 'Remullar el mòbil abans d’arribar a Porqueres']
     }
@@ -755,8 +755,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp61',
     spice: 'vermut',
     pack: 'nadal',
-    left: { ca: 'Obra mestra dels Pastorets del poble' },
-    right: { ca: 'Desastre teatral que encara recorda el rector' },
+    left: { ca: 'Desastre teatral que encara recorda el rector' },
+    right: { ca: 'Obra mestra dels Pastorets del poble' },
     hints: {
       ca: [
         'En Rovelló oblidant el text davant de tot el teatre',
@@ -769,8 +769,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp62',
     spice: 'vermut',
     pack: 'nadal',
-    left: { ca: 'Escudella i carn d’olla de matrícula' },
-    right: { ca: 'Aigua tèbia amb un galet tristot' },
+    left: { ca: 'Aigua tèbia amb un galet tristot' },
+    right: { ca: 'Escudella i carn d’olla de matrícula' },
     hints: {
       ca: [
         'Pilota gegant de la mida d’un puny amb all i julivert',
@@ -783,8 +783,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp63',
     spice: 'correfoc',
     pack: 'nadal',
-    left: { ca: 'Cap d’Any elegant amb brindis de postal' },
-    right: { ca: 'Campanades caòtiques amb raïm pel terra' },
+    left: { ca: 'Campanades caòtiques amb raïm pel terra' },
+    right: { ca: 'Cap d’Any elegant amb brindis de postal' },
     hints: {
       ca: [
         'Equivocar-se entre els quarts i les campanades de debò',
@@ -797,8 +797,8 @@ export const CAGANER_SPECTRUMS_DB = [
     id: 'sp64',
     spice: 'vermut',
     pack: 'nadal',
-    left: { ca: 'Sort divina del Tortell de Reis' },
-    right: { ca: 'Maledicció de pagar el tortell fins al 2030' },
+    left: { ca: 'Maledicció de pagar el tortell fins al 2030' },
+    right: { ca: 'Sort divina del Tortell de Reis' },
     hints: {
       ca: [
         'Trobar el rei i portar la corona fins al vespre',

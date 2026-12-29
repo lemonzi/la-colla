@@ -4000,40 +4000,6 @@ dialog.settings-dialog:modal {
   50% { transform: scale(1.04); }
 }
 
-.caganer-dual-clues {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.caganer-dual-clue-card {
-  background: var(--saffron-soft);
-  border: 2px solid var(--ink);
-  border-radius: var(--radius-sm);
-  padding: 8px 10px;
-  box-shadow: 2px 2px 0 var(--ink);
-  text-align: center;
-}
-
-.caganer-dual-clue-author {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  margin-bottom: 2px;
-}
-
-.caganer-dual-clue-text {
-  font-family: var(--font-display);
-  font-size: 0.96rem;
-  font-weight: 800;
-  color: var(--ink);
-  word-break: break-word;
-}
-
 .badge-18 {
   display: inline-flex;
   align-items: center;

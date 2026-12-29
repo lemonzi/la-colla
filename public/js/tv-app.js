@@ -6,7 +6,8 @@ import {
   formatUserError,
   installGlobalErrorBoundary,
   lazyImport,
-  scheduleIdle
+  scheduleIdle,
+  setLazyImportErrorHandler
 } from './resilience.js';
 import { buildRoomUrl, extractRoomId } from './sdp-codec.js';
 import { getSpriteSvg } from './sprites.js';
@@ -23,7 +24,7 @@ const loadGameEngineMod = () => lazyImport(
   () => import('./game-engine.js'),
   { key: 'js/game-engine', label: 'el motor de la partida' }
 );
-import { isSoloTestMatch, trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
+import { isSoloTestMatch, trackError, trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
 import {
   FUSE_LABELS_CA,
   MODE_LABELS,
@@ -103,8 +104,12 @@ class LaCollaTvApp {
       this.updateNetworkBanner();
       this.showToast('Connexió recuperada!', 2200);
     });
+    setLazyImportErrorHandler(() => trackError('chunk-load'));
     installGlobalErrorBoundary({
-      onError: (msg) => this.showToast(msg, 4000)
+      onError: (msg) => {
+        trackError('runtime');
+        this.showToast(msg, 4000);
+      }
     });
   }
 
@@ -124,7 +129,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v34 · Mode TV');
+    console.info('[LA COLLA] v35 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -260,6 +265,7 @@ class LaCollaTvApp {
       this.isBooting = false;
       // If BroadcastChannel already delivered a view locally, stay happy!
       if (!this.view) {
+        trackError('connect-timeout');
         this.bootError = formatUserError(err, `No s’ha pogut connectar a ${roomCode}.`);
         this.statusMessage = this.bootError;
         this.statusAnnouncer.announce(this.bootError);
@@ -284,8 +290,11 @@ class LaCollaTvApp {
     this.render();
 
     try {
-      await this.ensureEngine();
-      const { roomCode } = await this.net.startPeerHost({ name: 'TV', avatar: 'diable' });
+      const [, { roomCode }] = await Promise.all([
+        this.ensureEngine(),
+        this.net.startPeerHost({ name: 'TV', avatar: 'diable' }),
+        loadQrLib().catch(() => null)
+      ]);
       this.hostState = this.engine.createInitialState({
         roomCode,
         hostPlayer: null,
@@ -624,6 +633,7 @@ class LaCollaTvApp {
 
       this.renderActiveStageAndBoard(v);
     } catch (err) {
+      trackError('runtime');
       this.bootError = formatUserError(err);
       this.showToast(this.bootError, 4000);
     }

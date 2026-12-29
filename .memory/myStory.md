@@ -109,7 +109,13 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
   - **Minimal solo telemetry** (`telemetry.js`): dropped detailed `event/solo/{host,spice,pack,mode,match-end}` events; solo/bot test runs now emit **only** `event/solo/match-start`.
   - Verified: `npm run build` (`dist/la-colla.html` **`786 KB`**), `node --check`, **`38/38` unit tests**, Catalan template check, and live browser QA (`390×844` mobile full *El Caganer* parallel flow + `Passa la Bomba!` briefing ack + `1280×720` TV Lobby, `0` app JS errors).
 
+- Shipped **`v35` — Lightweight Error/Failover Telemetry, Parallel Lazy Loading & Code Audit Fixes**:
+  - **High-signal zero-PII telemetry** (`telemetry.js`, `resilience.js`, `app.js`, `tv-app.js`): added session-deduped whitelisted `trackError('connect-timeout' | 'chunk-load' | 'runtime')` and `trackFailover()` (max 1 hit per kind/session, zero stack traces/PII), wired via `setLazyImportErrorHandler` (keeping `resilience.js` zero-dep), error boundaries, `render()` catch blocks, room connect failures, and host failover. Collapsed full-pack starts to a single **`event/pack/all`** hit instead of 12 separate events.
+  - **Eliminated lazy-load waterfalls** (`app.js`, `tv-app.js`): parallelized `ensureEngine()` + `startPeerHost()` + `loadQrLib()` with `Promise.all(...)` in both `launchHostQr()` and `startJackboxTvHost()`, fixed `launchHostQr()` so `LAZY_LOAD_FAILED` shows a retryable error card instead of looping into offline fallback, and added guarded `scheduleIdle(..., 600)` prefetch on Home for QR, `render-games.js`, and (non-invite) `game-engine.js`.
+  - **Code audit cleanup** (`game-engine.js`, `styles.css`): fixed disconnected-author deadlock during simultaneous *El Caganer* `clue` phase (`isConnectedPlayer`) and removed dead `.caganer-dual-clues*` CSS.
+  - Verified: `npm run build`, `node --check`, and **`39/39` unit tests** passing (`321ms`).
+
 ### Current State
-- Ready on `main` (`v34`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v34`, `38/38` unit tests passing, `786 KB` offline bundle, **507 total items** across **12 packs** and **8 modes**, **73% JS deferred** on initial Home load, live visual QA **PASS**.
+- Ready on `main` (`v35`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v35`, `39/39` unit tests passing, **507 total items** across **12 packs** and **8 modes**, **73% JS deferred** on initial Home first paint with idle prefetch & parallel boot, lightweight session-deduped error/failover telemetry.
 
 

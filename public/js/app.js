@@ -18,7 +18,8 @@ import {
   formatUserError,
   installGlobalErrorBoundary,
   lazyImport,
-  scheduleIdle
+  scheduleIdle,
+  setLazyImportErrorHandler
 } from './resilience.js';
 import {
   buildInviteUrl,
@@ -39,7 +40,14 @@ import {
   setStickyRoomHash
 } from './session-store.js';
 import { getSpriteSvg } from './sprites.js';
-import { isSoloTestMatch, trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
+import {
+  isSoloTestMatch,
+  trackError,
+  trackFailover,
+  trackMatchEnd,
+  trackMatchStart,
+  trackRoundStart
+} from './telemetry.js';
 import {
   applyHostConfigPatch,
   escapeHtml,
@@ -297,8 +305,10 @@ class LaCollaApp {
       this.updateNetworkBanner();
       this.showToast('Connexió recuperada!', 2200);
     });
+    setLazyImportErrorHandler(() => trackError('chunk-load'));
     this.cleanupErrorBoundary = installGlobalErrorBoundary({
       onError: (message) => {
+        trackError('runtime');
         this.showToast(message, 4000);
       }
     });
@@ -594,7 +604,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v34');
+    console.info('[LA COLLA] v35');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -1221,6 +1231,7 @@ class LaCollaApp {
       this.stopFailoverWatchdog();
 
       await this.net.promoteGuestToHost(next.roomCode, this.net.localId, this.getMyProfile());
+      trackFailover();
       saveStickySession({ roomCode: next.roomCode, role: 'host', localId: this.net.localId });
       saveHostSnapshot(this.hostState);
       setStickyRoomHash(next.roomCode);
@@ -1759,8 +1770,11 @@ class LaCollaApp {
     this.render();
 
     try {
-      await this.ensureEngine();
-      const { roomCode } = await this.net.startPeerHost(this.getMyProfile(), { localId: this.tabId });
+      const [, { roomCode }] = await Promise.all([
+        this.ensureEngine(),
+        this.net.startPeerHost(this.getMyProfile(), { localId: this.tabId }),
+        loadQrLib().catch(() => null)
+      ]);
       this.connectingStatus = '';
       this.hostState = this.engine.createInitialState({
         roomCode,
@@ -1781,6 +1795,16 @@ class LaCollaApp {
       this.startHostLoops();
       this.syncAllViews();
     } catch (err) {
+      if (err?.code === 'LAZY_LOAD_FAILED') {
+        this.connectingStatus = '';
+        sound.playWobble();
+        this.showErrorCard({
+          title: 'No s’ha pogut obrir la sala',
+          message: formatUserError(err),
+          onRetry: () => this.launchHostQr()
+        });
+        return;
+      }
       this.showToast(err.message || 'Sense senyalitzador — canviant a Mode Sense Internet (QR doble).', 3800);
       this.launchOfflineHostQr();
     }
@@ -1839,6 +1863,7 @@ class LaCollaApp {
       setStickyRoomHash(upperRoom);
       this.startFailoverWatchdog();
     } catch (err) {
+      trackError('connect-timeout');
       this.connectingStatus = '';
       sound.playWobble();
       this.showErrorCard({
@@ -2535,6 +2560,7 @@ class LaCollaApp {
       }
       this.syncBriefingDialog();
     } catch (err) {
+      trackError('runtime');
       this.showErrorCard({
         title: 'Error en mostrar la pantalla',
         message: formatUserError(err),
@@ -2698,6 +2724,20 @@ class LaCollaApp {
       this.launchJoinQr();
     });
     this.root.querySelector('#btn-install-pwa')?.addEventListener('click', () => this.triggerPwaInstall());
+
+    if (!this.homePrefetchScheduled && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      this.homePrefetchScheduled = true;
+      scheduleIdle(() => {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        loadQrLib().catch(() => {});
+        if (!this.gameRenderers) {
+          loadRenderGamesMod().then((m) => { this.gameRenderers = m; }).catch(() => {});
+        }
+        if (!this.pendingJoinInvite && !this.engine) {
+          loadGameEngineMod().then((m) => { this.engine = m; }).catch(() => {});
+        }
+      }, 600);
+    }
   }
 
   renderLobby() {

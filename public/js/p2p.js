@@ -150,7 +150,7 @@ export class CollaNetwork {
     const mqttUp = this.mqttConns.filter((c) => c?.connected).length;
     const peerUp = Boolean(this.peer?.open);
     const dcUp = Boolean(this.guestDataConn?.open);
-    return `v34 · relay:${mqttUp}/${this.mqttConns.length} · p2p:${dcUp ? 'dc' : (peerUp ? 'sig' : 'no')}`;
+    return `v35 · relay:${mqttUp}/${this.mqttConns.length} · p2p:${dcUp ? 'dc' : (peerUp ? 'sig' : 'no')}`;
   }
 
   reset() {
@@ -486,7 +486,7 @@ export class CollaNetwork {
           clearTimeout(this.backupBrokerTimer);
           this.helloRetryTimer = 0;
           this.backupBrokerTimer = 0;
-          reject(new Error(`Temps esgotat connectant a ${this.roomCode} (${this.getDebugStatus()}). Comprova que els dos dispositius tinguin la v34 i la sala oberta!`));
+          reject(new Error(`Temps esgotat connectant a ${this.roomCode} (${this.getDebugStatus()}). Comprova que els dos dispositius tinguin la v35 i la sala oberta!`));
         }
       }, 14000);
 

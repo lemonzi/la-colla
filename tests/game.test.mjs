@@ -52,6 +52,9 @@ import {
 import {
   isSoloTestMatch,
   isTelemetryEnabled,
+  resetTelemetrySession,
+  trackError,
+  trackFailover,
   trackMatchEnd,
   trackMatchStart,
   trackRoundStart
@@ -1060,11 +1063,11 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v34'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v34\s*</.test(appJs), false, 'app.js must not render visible v34 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v35'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v35\s*</.test(appJs), false, 'app.js must not render visible v35 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v34 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v35 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
   assert.deepEqual(staleVersionHits, [], `Found leftover v19-v32 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
@@ -1685,6 +1688,64 @@ test('v34: collective BRIEFING_ACK countdown/skip, mobile scroll CSS, swapped 0-
     assert.equal(/Crida a /i.test(src), false, `${label} must not contain 'Crida a '`);
     assert.equal(src.includes('a les mans de '), false, `${label} must not contain 'a les mans de '`);
   }
+});
+
+test('v35: lightweight error/failover telemetry (once per session), event/pack/all collapsing, offline Caganer guard, dead CSS removal, and parallel boot', () => {
+  resetTelemetrySession();
+  const calls = [];
+  const fakeGc = { count: (evt) => calls.push(evt) };
+  const prodLoc = { protocol: 'https:', hostname: 'lemonzi.github.io' };
+  const deps = { location: prodLoc, gc: fakeGc };
+
+  // All 12 packs collapse to a single event/pack/all hit
+  trackMatchStart({ hostType: 'phone', spice: 'correfoc', playerCount: 4, packs: PACK_IDS, totalPacks: PACK_IDS.length }, deps);
+  assert.ok(calls.some((c) => c.path === 'event/pack/all'));
+  assert.equal(calls.some((c) => c.path === 'event/pack/barcelona'), false);
+
+  // Filtered packs still report individually
+  calls.length = 0;
+  trackMatchStart({ hostType: 'phone', spice: 'vermut', playerCount: 3, packs: ['girona', 'nadal'], totalPacks: PACK_IDS.length }, deps);
+  assert.equal(calls.some((c) => c.path === 'event/pack/all'), false);
+  assert.ok(calls.some((c) => c.path === 'event/pack/girona'));
+  assert.ok(calls.some((c) => c.path === 'event/pack/nadal'));
+
+  // Session-deduped error & failover counters (whitelist only, never raw text)
+  calls.length = 0;
+  assert.equal(trackError('connect-timeout', deps), true);
+  assert.equal(trackError('connect-timeout', deps), false, 'Duplicate error in same session must be suppressed');
+  assert.equal(trackError('chunk-load', deps), true);
+  assert.equal(trackError('runtime', deps), true);
+  assert.equal(trackError('TypeError: secret stack', deps), false, 'Unknown error kind must be rejected');
+  assert.equal(trackFailover(deps), true);
+  assert.equal(trackFailover(deps), false, 'Duplicate failover in same session must be suppressed');
+  assert.deepEqual(calls.map((c) => c.path), [
+    'event/err/connect-timeout',
+    'event/err/chunk-load',
+    'event/err/runtime',
+    'event/net/failover'
+  ]);
+
+  // Disconnected player during simultaneous El Caganer clue phase must not deadlock the round
+  const st = createInitialState({ roomCode: 'OFF-1', playStyle: 'p2p' });
+  addPlayer(st, { id: 'p1', name: 'Laia', isHost: true });
+  addPlayer(st, { id: 'p2', name: 'Quim' });
+  addPlayer(st, { id: 'p3', name: 'Núria' });
+  startGame(st, { forceMode: 'caganer' }, () => 0.3);
+  removeOrMarkOffline(st, 'p3');
+  applyPlayerAction(st, 'p1', { type: 'CAGANER_CLUE', clue: 'Pista 1' });
+  assert.equal(st.round.subPhase, 'clue');
+  applyPlayerAction(st, 'p2', { type: 'CAGANER_CLUE', clue: 'Pista 2' });
+  assert.equal(st.round.subPhase, 'guess', 'Must advance once all connected authors submit');
+
+  // Dead .caganer-dual-clues CSS removed
+  const css = fs.readFileSync(path.resolve(process.cwd(), 'public/styles.css'), 'utf8');
+  assert.equal(css.includes('.caganer-dual-clues'), false, 'Dead .caganer-dual-clues CSS should be removed');
+
+  // Parallel host boot in app.js & tv-app.js
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
+  const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
+  assert.ok(/async launchHostQr\([\s\S]*?Promise\.all\(\[[\s\S]*?this\.ensureEngine\(\)[\s\S]*?this\.net\.startPeerHost/.test(appJs), 'app.js launchHostQr must parallelize engine + startPeerHost');
+  assert.ok(/async startJackboxTvHost\([\s\S]*?Promise\.all\(\[[\s\S]*?this\.ensureEngine\(\)[\s\S]*?this\.net\.startPeerHost/.test(tvJs), 'tv-app.js startJackboxTvHost must parallelize engine + startPeerHost');
 });
 
 

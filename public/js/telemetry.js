@@ -38,6 +38,30 @@ export function trackEvent(path, title = '', deps = {}) {
   }
 }
 
+const sentSessionEvents = new Set();
+const ALLOWED_ERROR_KINDS = new Set(['connect-timeout', 'chunk-load', 'runtime']);
+
+export function resetTelemetrySession() {
+  sentSessionEvents.clear();
+}
+
+export function trackOncePerSession(path, title = '', deps = {}) {
+  if (!path || sentSessionEvents.has(path)) return false;
+  const ok = trackEvent(path, title, deps);
+  if (ok) sentSessionEvents.add(path);
+  return ok;
+}
+
+export function trackError(kind, deps = {}) {
+  const safeKind = slug(kind);
+  if (!ALLOWED_ERROR_KINDS.has(safeKind)) return false;
+  return trackOncePerSession(`event/err/${safeKind}`, `err:${safeKind}`, deps);
+}
+
+export function trackFailover(deps = {}) {
+  return trackOncePerSession('event/net/failover', 'net:failover', deps);
+}
+
 export function isSoloTestMatch(state) {
   if (!state) return false;
   if (state.playStyle === 'solo') return true;
@@ -48,7 +72,7 @@ export function isSoloTestMatch(state) {
 }
 
 export function trackMatchStart(
-  { hostType = 'phone', spice = 'correfoc', playerCount = 2, packs = [], isSolo = false } = {},
+  { hostType = 'phone', spice = 'correfoc', playerCount = 2, packs = [], totalPacks = 12, isSolo = false } = {},
   deps = {}
 ) {
   const safeHost = slug(hostType) || 'phone';
@@ -67,8 +91,12 @@ export function trackMatchStart(
 
   if (Array.isArray(packs)) {
     const uniquePacks = [...new Set(packs.map(slug).filter(Boolean))];
-    for (const p of uniquePacks) {
-      trackEvent(`event/pack/${p}`, `pack:${p}`, deps);
+    if (uniquePacks.length >= totalPacks && totalPacks > 0) {
+      trackEvent('event/pack/all', 'pack:all', deps);
+    } else {
+      for (const p of uniquePacks) {
+        trackEvent(`event/pack/${p}`, `pack:${p}`, deps);
+      }
     }
   }
 }

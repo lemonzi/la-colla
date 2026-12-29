@@ -136,4 +136,12 @@
   6. **Minimal solo telemetry**: solo/bot test matches emit only `event/solo/match-start` (dropping all detailed `host`/`spice`/`pack`/`mode`/`match-end` solo counters).
 - **Why**: Direct mobile playtest feedback exposed scroll trapping/cut-off buttons, confusing inverted 0–100 scales, turn-based waiting in *El Caganer*, overly wordy/backwards briefing modals with too much Cap de Colla control, awkward personal articles, and unnecessary solo telemetry noise.
 
+## 2026-12-29 — `v35` Session-Deduped Error/Failover Telemetry, `event/pack/all` Collapsing & Parallel Lazy Boot
+- **Decision**:
+  1. **Emit only whitelisted, session-deduped error/failover slugs** (`event/err/connect-timeout`, `event/err/chunk-load`, `event/err/runtime`, `event/net/failover`) via `trackOncePerSession`, never raw error text or stack traces. Wire `chunk-load` via `setLazyImportErrorHandler` so `resilience.js` stays zero-dependency.
+  2. **Collapse unfiltered pack telemetry** to `event/pack/all` instead of firing 12 individual pack events per default match.
+  3. **Parallelize boot (`Promise.all`) + guarded Home idle prefetch** so lazy loading feels instant without slowing Home first paint or adding any artificial loading delay, and guard `LAZY_LOAD_FAILED` in `launchHostQr()` against looping into `launchOfflineHostQr()`.
+  4. **Guard simultaneous *El Caganer* clues against disconnected authors** (`isConnectedPlayer`) and remove dead `.caganer-dual-clues*` CSS.
+- **Why**: High-signal observability on real phones without SDK bloat or GoatCounter noise, faster room creation, and cleaner post-refactor state/CSS invariants.
+
 

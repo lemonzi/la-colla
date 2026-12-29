@@ -729,6 +729,10 @@ function startBriefingRound(state, now = Date.now()) {
   return true;
 }
 
+function isConnectedPlayer(state, playerId) {
+  return Boolean(state.players.find((p) => p.id === playerId)?.connected);
+}
+
 function getWaitingProgress(state) {
   const r = state.round;
   if (!r || state.phase !== 'playing') return null;
@@ -739,8 +743,9 @@ function getWaitingProgress(state) {
     if (r.subPhase === 'clue') {
       const cards = Array.isArray(r.cards) ? r.cards : [];
       if (cards.length > 0) {
-        const responded = cards.filter((c) => Boolean(c.clueText)).length;
-        return { responded, total: cards.length };
+        const connectedCards = cards.filter((c) => isConnectedPlayer(state, c.authorId));
+        const responded = connectedCards.filter((c) => Boolean(c.clueText)).length;
+        return { responded, total: connectedCards.length };
       }
       const ids = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
       const responded = ids.filter((id) => Boolean(r.clues?.[id] || (ids.length === 1 && r.clueText))).length;
@@ -1015,7 +1020,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
         const card = r.cards.find((c) => c.authorId === playerId);
         if (!card) return state;
         card.clueText = cleaned;
-        if (r.cards.every((c) => Boolean(c.clueText))) {
+        if (r.cards.every((c) => Boolean(c.clueText) || !isConnectedPlayer(state, c.authorId))) {
           finalizeCaganerClues(state, rng);
         } else {
           maybeArmSoftTimer(state);

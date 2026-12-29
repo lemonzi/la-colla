@@ -21,6 +21,12 @@ export function clearLazyImportCache(key) {
   }
 }
 
+let onLazyImportError = null;
+
+export function setLazyImportErrorHandler(fn) {
+  onLazyImportError = typeof fn === 'function' ? fn : null;
+}
+
 export async function lazyImport(loaderFn, {
   key,
   label = 'mòdul',
@@ -55,6 +61,7 @@ export async function lazyImport(loaderFn, {
     }
 
     inflightCache.delete(cacheKey);
+    try { onLazyImportError?.(cacheKey, lastErr); } catch {}
     const wrapped = new Error(`No s’ha pogut carregar ${label}. Comprova la connexió i torna-ho a provar.`, {
       cause: lastErr
     });

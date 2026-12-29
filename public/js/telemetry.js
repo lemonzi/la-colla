@@ -53,7 +53,7 @@ export function trackMatchStart(
 ) {
   const safeHost = slug(hostType) || 'phone';
   const safeSpice = slug(spice) || 'correfoc';
-  const safePlayers = Math.max(1, Math.min(6, Number(playerCount) || 1));
+  const safePlayers = Math.max(1, Math.min(10, Number(playerCount) || 1));
   const solo = Boolean(isSolo || safeHost === 'solo');
   const prefix = solo ? 'event/solo' : 'event';
 

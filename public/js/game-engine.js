@@ -29,6 +29,8 @@ export const MODE_ORDER = [
   'preu_just'
 ];
 export const DEFAULT_ALLOWED_MODES = ['caganer', 'dites', 'bomba', 'qui_colla', 'preu_just'];
+export const MAX_PLAYERS = 10;
+export const SOFT_TIMER_MS = 14000;
 export const COARTADA_PREP_MS = 65000;
 export const TIO_BLITZ_MS = 42000;
 export const BOMBA_MIN_MS = 28000;
@@ -265,6 +267,9 @@ export function createInitialState({
     round: null,
     lastResult: null,
     history: [],
+    nextRoundVotes: {},
+    hostTerm: 1,
+    hostId: hostPlayer?.id || null,
     fxEvent: null // { type, seq, label }
   };
 }
@@ -277,7 +282,7 @@ export function addPlayer(state, profile) {
     existing.connected = true;
     return existing;
   }
-  if (state.players.length >= 6) return null;
+  if (state.players.length >= MAX_PLAYERS) return null;
   const hasHost = state.players.some((p) => p.isHost);
   const usedAvatars = new Set(state.players.map((p) => p.avatar));
   let chosenAvatar = profile.avatar;
@@ -365,8 +370,8 @@ export function startGame(state, options = {}, rng = Math.random) {
     state.allowedModes = [...DEFAULT_ALLOWED_MODES];
   }
 
-  // Ensure at least 2 players (auto-add witty bots if host launches solo!)
-  if (state.players.length < 2) {
+  // Only auto-add witty bots when launched explicitly via Mode Demo (playStyle === 'solo')
+  if (state.playStyle === 'solo' && state.players.length < 2) {
     const usedAvatars = new Set(state.players.map((p) => p.avatar));
     const altAvatars = ['gegant', 'graller', 'drac', 'porro', 'calcot', 'iaia', 'enxaneta', 'diable'];
     for (const bot of BOT_ROSTER) {
@@ -425,11 +430,19 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     const pool = filterByPacksAndSpice(CAGANER_SPECTRUMS, state.allowedPacks, state.spice);
     const spectrum = pickWeightedBySpice(pool, used, state.spice, rng);
     const clueGiver = pickNextActor(state, 'caganerOrder', actorPool, rng);
+    const clueGiverIds = [clueGiver.id];
+    if (humanPlayers.length >= 6) {
+      const otherPool = actorPool.filter((p) => p.id !== clueGiver.id);
+      if (otherPool.length > 0) {
+        const second = pickNextActor(state, 'caganerOrder', otherPool, rng);
+        if (second && second.id !== clueGiver.id) clueGiverIds.push(second.id);
+      }
+    }
     const target = Math.floor(12 + rng() * 76); // 12..87
 
     const guesses = {};
     for (const p of state.players) {
-      if (p.id !== clueGiver.id) guesses[p.id] = { value: 50, locked: false };
+      if (!clueGiverIds.includes(p.id)) guesses[p.id] = { value: 50, locked: false };
     }
 
     state.round = {
@@ -437,7 +450,10 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
       subPhase: 'clue', // 'clue' | 'guess'
       spectrum,
       clueGiverId: clueGiver.id,
+      clueGiverIds,
       secretTarget: target,
+      clues: {},
+      clueEntries: [],
       clueText: '',
       guesses
     };
@@ -452,7 +468,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
       secretClues[p.id] = c1 === c2 ? [c1] : [c1, c2];
     });
 
-    // Timed mode: ALWAYS begins in 'briefing' with timer paused until Cap de Colla starts!
+    // Timed mode: ALWAYS begins in 'briefing' with timer paused until started!
     state.round = {
       mode: 'coartada',
       subPhase: 'briefing', // 'briefing' | 'prep' | 'interrogate'
@@ -485,7 +501,7 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     });
 
     const targetScore = Math.min(12, 4 + state.players.length * 2);
-    // Timed mode: ALWAYS begins in 'briefing' with timer paused until Cap de Colla starts!
+    // Timed mode: ALWAYS begins in 'briefing' with timer paused until started!
     const round = {
       mode: 'tio',
       subPhase: 'briefing', // 'briefing' | 'blitz'
@@ -508,21 +524,44 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
   } else if (mode === 'dites') {
     const pool = filterByPacksAndSpice(DITES_DB, state.allowedPacks, state.spice);
     const item = pickWeightedBySpice(pool, used, state.spice, rng);
-    state.round = {
-      mode: 'dites',
-      subPhase: 'write', // 'write' | 'vote'
-      item,
-      submissions: {},
-      options: [],
-      votes: {}
-    };
+    if (connectedPlayers.length >= 7 && pool.length >= 2) {
+      const itemB = pickWeightedBySpice(pool, used, state.spice, rng);
+      const shuffledPlayers = shuffle(connectedPlayers, rng);
+      const half = Math.ceil(shuffledPlayers.length / 2);
+      const groupA = shuffledPlayers.slice(0, half).map((p) => p.id);
+      const groupB = shuffledPlayers.slice(half).map((p) => p.id);
+      state.round = {
+        mode: 'dites',
+        subPhase: 'write', // 'write' | 'vote'
+        item,
+        submissions: {},
+        options: [],
+        votes: {},
+        activeBatch: 0,
+        batches: [
+          { item, authorIds: groupA, submissions: {}, options: [], votes: {}, revealed: null },
+          { item: itemB, authorIds: groupB, submissions: {}, options: [], votes: {}, revealed: null }
+        ]
+      };
+    } else {
+      state.round = {
+        mode: 'dites',
+        subPhase: 'write', // 'write' | 'vote'
+        item,
+        submissions: {},
+        options: [],
+        votes: {},
+        activeBatch: 0,
+        batches: null
+      };
+    }
   } else if (mode === 'bomba') {
     const pool = filterByPacksAndSpice(BOMBA_PROMPTS_DB, state.allowedPacks, state.spice);
     const promptItem = pickWeightedBySpice(pool, used, state.spice, rng);
     const holder = pickNextActor(state, 'bombaOrder', bombaPool, rng);
-    const targetPasses = Math.max(5, state.players.length * 2);
+    const targetPasses = Math.min(14, Math.max(5, state.players.length * 2));
     const durationMs = Math.round(BOMBA_MIN_MS + rng() * (BOMBA_MAX_MS - BOMBA_MIN_MS));
-    // Timed mode: ALWAYS begins in 'briefing' with timer paused until Cap de Colla starts!
+    // Timed mode: ALWAYS begins in 'briefing' with timer paused until started!
     state.round = {
       mode: 'bomba',
       subPhase: 'briefing', // 'briefing' | 'active'
@@ -585,6 +624,9 @@ export function startNextRound(state, forceMode = null, rng = Math.random) {
     };
   }
 
+  state.round.skipVotes = {};
+  state.round.softDeadlineAt = null;
+  state.nextRoundVotes = {};
   state.usedIds = Array.from(used);
   return state;
 }
@@ -643,7 +685,182 @@ function finishRound(state, { success, deltaTier, deltaHeat, headline, detail, r
     success,
     deltaTier
   });
+  state.nextRoundVotes = {};
   state.phase = 'round_result';
+  return state;
+}
+
+export function getSkipVoteStatus(state, viewerId = null) {
+  if (!state) return { count: 0, needed: 1, myVoted: false };
+  const activeHumans = state.players.filter((p) => !p.isBot && p.connected);
+  const pool = activeHumans.length > 0 ? activeHumans : state.players.filter((p) => p.connected);
+  const needed = Math.max(1, Math.floor(pool.length / 2) + 1);
+  const map = state.phase === 'round_result' ? (state.nextRoundVotes || {}) : (state.round?.skipVotes || {});
+  const validIds = new Set(pool.map((p) => p.id));
+  let count = 0;
+  for (const id of Object.keys(map)) {
+    if (map[id] && validIds.has(id)) count += 1;
+  }
+  return { count, needed, myVoted: Boolean(viewerId && map[viewerId]) };
+}
+
+function resetSkipAndSoftTimer(r) {
+  if (!r) return;
+  r.skipVotes = {};
+  r.softDeadlineAt = null;
+}
+
+function getWaitingProgress(state) {
+  const r = state.round;
+  if (!r || state.phase !== 'playing') return null;
+  const activeHumans = state.players.filter((p) => !p.isBot && p.connected);
+  if (activeHumans.length === 0) return null;
+
+  if (r.mode === 'caganer') {
+    if (r.subPhase === 'clue') {
+      const ids = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
+      const responded = ids.filter((id) => Boolean(r.clues?.[id] || (ids.length === 1 && r.clueText))).length;
+      return { responded, total: ids.length };
+    }
+    if (r.subPhase === 'guess') {
+      const ids = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
+      const guessers = activeHumans.filter((p) => !ids.includes(p.id));
+      const responded = guessers.filter((p) => Boolean(r.guesses?.[p.id]?.locked)).length;
+      return { responded, total: guessers.length };
+    }
+  } else if (r.mode === 'coartada' && r.subPhase === 'interrogate') {
+    const ans = r.answers[r.qIndex] || {};
+    const responded = activeHumans.filter((p) => ans[p.id] !== undefined).length;
+    return { responded, total: activeHumans.length };
+  } else if (r.mode === 'rauxa' && r.subPhase === 'predict') {
+    const predictors = activeHumans.filter((p) => p.id !== r.hotSeatId);
+    const responded = predictors.filter((p) => r.predictions[p.id] !== undefined).length;
+    return { responded, total: predictors.length };
+  } else if (r.mode === 'dites') {
+    if (r.subPhase === 'write') {
+      const responded = activeHumans.filter((p) => Boolean(r.submissions[p.id])).length;
+      return { responded, total: activeHumans.length };
+    }
+    if (r.subPhase === 'vote') {
+      const responded = activeHumans.filter((p) => Boolean(r.votes[p.id])).length;
+      return { responded, total: activeHumans.length };
+    }
+  } else if (r.mode === 'qui_colla' && r.subPhase === 'vote') {
+    const responded = activeHumans.filter((p) => Boolean(r.votes[p.id])).length;
+    return { responded, total: activeHumans.length };
+  } else if (r.mode === 'preu_just' && r.subPhase === 'guess') {
+    const responded = activeHumans.filter((p) => Boolean(r.guesses[p.id]?.locked)).length;
+    return { responded, total: activeHumans.length };
+  }
+  return null;
+}
+
+function maybeArmSoftTimer(state, now = Date.now()) {
+  const r = state.round;
+  if (!r || state.phase !== 'playing') return false;
+  const activeHumans = state.players.filter((p) => !p.isBot && p.connected);
+  if (activeHumans.length < 3) return false;
+  const prog = getWaitingProgress(state);
+  if (!prog || prog.total < 3) return false;
+  if (prog.responded < prog.total && prog.responded / prog.total >= 0.75) {
+    if (!r.softDeadlineAt) {
+      r.softDeadlineAt = now + SOFT_TIMER_MS;
+      return true;
+    }
+  }
+  return false;
+}
+
+function getCaganerClueGiverIds(r) {
+  if (Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0) return r.clueGiverIds;
+  return r.clueGiverId ? [r.clueGiverId] : [];
+}
+
+function finalizeCaganerClues(state) {
+  const r = state.round;
+  const ids = getCaganerClueGiverIds(r);
+  const entries = [];
+  for (const id of ids) {
+    const text = r.clues?.[id];
+    if (text) {
+      const p = state.players.find((pl) => pl.id === id);
+      entries.push({ playerId: id, name: p?.name || 'Amic', text });
+    }
+  }
+  if (entries.length === 0 && r.clueText) {
+    const p = state.players.find((pl) => pl.id === r.clueGiverId);
+    entries.push({ playerId: r.clueGiverId, name: p?.name || 'Amic', text: r.clueText });
+  }
+  r.clueEntries = entries;
+  r.clueText = entries.map((e) => e.text).join(' · ') || 'Sense pista (saltada!)';
+  r.subPhase = 'guess';
+  resetSkipAndSoftTimer(r);
+}
+
+export function forceAdvanceSubPhase(state, rng = Math.random) {
+  if (!state) return state;
+  if (state.phase === 'round_result') {
+    return startNextRound(state, null, rng);
+  }
+  if (state.phase !== 'playing' || !state.round) return state;
+  const r = state.round;
+
+  if (r.subPhase === 'briefing') {
+    return applyPlayerAction(state, 'system', { type: 'ROUND_START_TIMER' }, rng);
+  }
+
+  if (r.mode === 'caganer') {
+    if (r.subPhase === 'clue') {
+      finalizeCaganerClues(state);
+      return state;
+    }
+    if (r.subPhase === 'guess') {
+      checkCaganerResolve(state, rng, { force: true });
+      return state;
+    }
+  } else if (r.mode === 'coartada') {
+    if (r.subPhase === 'prep') {
+      r.subPhase = 'interrogate';
+      r.qIndex = 0;
+      resetSkipAndSoftTimer(r);
+      return state;
+    }
+    if (r.subPhase === 'interrogate') {
+      checkCoartadaQuestion(state, rng, { force: true });
+      return state;
+    }
+  } else if (r.mode === 'tio' && r.subPhase === 'blitz') {
+    return applyPlayerAction(state, 'system', { type: 'TIO_TIMEOUT' }, rng);
+  } else if (r.mode === 'bomba' && r.subPhase === 'active') {
+    resolveBombaBoom(state, rng);
+    return state;
+  } else if (r.mode === 'rauxa') {
+    if (r.subPhase === 'hotseat') {
+      r.hotSeatChoice = Math.floor(rng() * 4);
+      r.subPhase = 'predict';
+      resetSkipAndSoftTimer(r);
+      return state;
+    }
+    if (r.subPhase === 'predict') {
+      checkRauxaResolve(state, rng, { force: true });
+      return state;
+    }
+  } else if (r.mode === 'dites') {
+    if (r.subPhase === 'write') {
+      checkDitesReadyToVote(state, rng, { force: true });
+      return state;
+    }
+    if (r.subPhase === 'vote') {
+      checkDitesResolve(state, rng, { force: true });
+      return state;
+    }
+  } else if (r.mode === 'qui_colla' && r.subPhase === 'vote') {
+    checkQuiCollaResolve(state, rng, { force: true });
+    return state;
+  } else if (r.mode === 'preu_just' && r.subPhase === 'guess') {
+    checkPreuJustResolve(state, rng, { force: true });
+    return state;
+  }
   return state;
 }
 
@@ -651,7 +868,40 @@ function finishRound(state, { success, deltaTier, deltaHeat, headline, detail, r
  * Apply any player action on the authoritative host state machine.
  */
 export function applyPlayerAction(state, playerId, action, rng = Math.random) {
-  if (!state || state.phase !== 'playing' || !state.round) return state;
+  if (!state || !action) return state;
+
+  // --- COLLECTIVE SKIP / ADVANCE VOTE (>50% connected humans) ---
+  if (action.type === 'SKIP_VOTE') {
+    if (state.phase === 'round_result') {
+      if (!state.nextRoundVotes) state.nextRoundVotes = {};
+      if (state.nextRoundVotes[playerId]) {
+        delete state.nextRoundVotes[playerId];
+      } else {
+        state.nextRoundVotes[playerId] = true;
+      }
+      const st = getSkipVoteStatus(state, playerId);
+      if (st.count >= st.needed) {
+        startNextRound(state, null, rng);
+      }
+      return state;
+    }
+    if (state.phase === 'playing' && state.round) {
+      if (!state.round.skipVotes) state.round.skipVotes = {};
+      if (state.round.skipVotes[playerId]) {
+        delete state.round.skipVotes[playerId];
+      } else {
+        state.round.skipVotes[playerId] = true;
+      }
+      const st = getSkipVoteStatus(state, playerId);
+      if (st.count >= st.needed) {
+        forceAdvanceSubPhase(state, rng);
+      }
+      return state;
+    }
+    return state;
+  }
+
+  if (state.phase !== 'playing' || !state.round) return state;
   const r = state.round;
 
   // --- PRE-TIMER BRIEFING START (Coartada, Caga Tió! & Passa la Bomba!) ---
@@ -669,30 +919,37 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       r.endsAt = now + (r.durationMs || BOMBA_DURATION_MS);
       r.lastFuseState = 'calm';
     }
+    resetSkipAndSoftTimer(r);
     triggerFx(state, 'sparks', 'SOM-HI!');
     return state;
   }
 
   // --- MODE 1: EL CAGANER AMAGAT ---
   if (r.mode === 'caganer') {
-    if (action.type === 'CAGANER_CLUE' && r.subPhase === 'clue' && playerId === r.clueGiverId) {
+    const cgIds = getCaganerClueGiverIds(r);
+    if (action.type === 'CAGANER_CLUE' && r.subPhase === 'clue' && cgIds.includes(playerId)) {
       const cleaned = String(action.clue || '').trim().slice(0, 90);
       if (!cleaned) return state;
-      r.clueText = cleaned;
-      r.subPhase = 'guess';
+      if (!r.clues) r.clues = {};
+      r.clues[playerId] = cleaned;
+      if (cgIds.length === 1 || cgIds.every((id) => Boolean(r.clues[id]))) {
+        finalizeCaganerClues(state);
+      } else {
+        maybeArmSoftTimer(state);
+      }
       return state;
     }
-    if (action.type === 'CAGANER_SLIDE' && r.subPhase === 'guess' && playerId !== r.clueGiverId) {
+    if (action.type === 'CAGANER_SLIDE' && r.subPhase === 'guess' && !cgIds.includes(playerId)) {
       if (!r.guesses[playerId]) r.guesses[playerId] = { value: 50, locked: false };
       const rawVal = Number(action.value);
       r.guesses[playerId].value = Math.max(0, Math.min(100, Number.isFinite(rawVal) ? Math.round(rawVal) : 50));
       if (action.lock) r.guesses[playerId].locked = true;
       checkCaganerResolve(state, rng);
+      if (state.phase === 'playing') maybeArmSoftTimer(state);
       return state;
     }
     if (action.type === 'CAGANER_FORCE_LOCK' && r.subPhase === 'guess') {
-      for (const g of Object.values(r.guesses)) g.locked = true;
-      checkCaganerResolve(state, rng);
+      checkCaganerResolve(state, rng, { force: true });
       return state;
     }
   }
@@ -702,6 +959,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
     if (action.type === 'COARTADA_START_EXAM' && (r.subPhase === 'prep' || r.subPhase === 'briefing')) {
       r.subPhase = 'interrogate';
       r.qIndex = 0;
+      resetSkipAndSoftTimer(r);
       return state;
     }
     if (action.type === 'COARTADA_ANSWER' && r.subPhase === 'interrogate') {
@@ -712,6 +970,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
         r.answers[qi][playerId] = optIdx;
       }
       checkCoartadaQuestion(state, rng);
+      if (state.phase === 'playing') maybeArmSoftTimer(state);
       return state;
     }
   }
@@ -771,7 +1030,9 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
         delete r.pinyaEvent.holders[playerId];
       }
       const activeHumans = state.players.filter((p) => p.connected);
-      const needed = Math.max(1, activeHumans.length);
+      const needed = activeHumans.length >= 6
+        ? Math.ceil(activeHumans.length * 0.75)
+        : Math.max(1, activeHumans.length);
       if (Object.keys(r.pinyaEvent.holders).length >= needed) {
         r.pinyaEvent.active = false;
         r.pinyaDone += 1;
@@ -817,6 +1078,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       if (idx >= 0 && idx <= 3) {
         r.hotSeatChoice = idx;
         r.subPhase = 'predict';
+        resetSkipAndSoftTimer(r);
       }
       return state;
     }
@@ -825,6 +1087,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       if (idx >= 0 && idx <= 3) {
         r.predictions[playerId] = idx;
         checkRauxaResolve(state, rng);
+        if (state.phase === 'playing') maybeArmSoftTimer(state);
       }
       return state;
     }
@@ -836,7 +1099,12 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       const cleaned = String(action.text || '').trim().slice(0, 140);
       if (!cleaned) return state;
       r.submissions[playerId] = cleaned;
+      if (Array.isArray(r.batches) && r.batches.length === 2) {
+        const b = r.batches.find((bt) => bt.authorIds.includes(playerId)) || r.batches[0];
+        b.submissions[playerId] = cleaned;
+      }
       checkDitesReadyToVote(state, rng);
+      if (state.phase === 'playing' && r.subPhase === 'write') maybeArmSoftTimer(state);
       return state;
     }
     if (action.type === 'DITES_VOTE' && r.subPhase === 'vote') {
@@ -845,7 +1113,11 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       // Never allow voting for your own invented answer
       if (opt.authorId === playerId) return state;
       r.votes[playerId] = opt.id;
+      if (Array.isArray(r.batches) && r.batches[r.activeBatch]) {
+        r.batches[r.activeBatch].votes[playerId] = opt.id;
+      }
       checkDitesResolve(state, rng);
+      if (state.phase === 'playing' && r.subPhase === 'vote') maybeArmSoftTimer(state);
       return state;
     }
   }
@@ -905,6 +1177,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       if (!targetExists) return state;
       r.votes[playerId] = action.targetId;
       checkQuiCollaResolve(state, rng);
+      if (state.phase === 'playing') maybeArmSoftTimer(state);
       return state;
     }
   }
@@ -921,6 +1194,7 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
       };
       if (action.lock) {
         checkPreuJustResolve(state, rng);
+        if (state.phase === 'playing') maybeArmSoftTimer(state);
       }
       return state;
     }
@@ -929,14 +1203,17 @@ export function applyPlayerAction(state, playerId, action, rng = Math.random) {
   return state;
 }
 
-function checkCaganerResolve(state, rng = Math.random) {
+function checkCaganerResolve(state, rng = Math.random, { force = false } = {}) {
   const r = state.round;
-  const guessers = state.players.filter((p) => p.id !== r.clueGiverId && p.connected);
-  const allLocked = guessers.every((p) => r.guesses[p.id]?.locked);
-  if (!allLocked || guessers.length === 0) return;
+  const cgIds = getCaganerClueGiverIds(r);
+  const guessers = state.players.filter((p) => !cgIds.includes(p.id) && p.connected);
+  const lockedGuessers = guessers.filter((p) => r.guesses[p.id]?.locked);
+  if (!force && (lockedGuessers.length < guessers.length || guessers.length === 0)) return;
+  const scoredGuessers = lockedGuessers.length > 0 ? lockedGuessers : guessers;
+  if (scoredGuessers.length === 0) return;
 
   const avg = Math.round(
-    guessers.reduce((sum, p) => sum + (r.guesses[p.id]?.value ?? 50), 0) / guessers.length
+    scoredGuessers.reduce((sum, p) => sum + (r.guesses[p.id]?.value ?? 50), 0) / scoredGuessers.length
   );
   const diff = Math.abs(avg - r.secretTarget);
 
@@ -976,25 +1253,29 @@ function checkCaganerResolve(state, rng = Math.random) {
   }
 }
 
-function checkCoartadaQuestion(state, rng = Math.random) {
+function checkCoartadaQuestion(state, rng = Math.random, { force = false } = {}) {
   const r = state.round;
   const active = state.players.filter((p) => p.connected);
   const qi = r.qIndex;
   const ans = r.answers[qi] || {};
-  if (active.some((p) => ans[p.id] === undefined)) return;
+  const respondents = active.filter((p) => ans[p.id] !== undefined);
+  if (!force && respondents.length < active.length) return;
+  if (respondents.length === 0 && !force) return;
 
   const counts = {};
-  for (const p of active) {
+  for (const p of respondents) {
     const choice = ans[p.id];
     counts[choice] = (counts[choice] || 0) + 1;
   }
-  const topCount = Math.max(...Object.values(counts));
-  const consensusRatio = topCount / active.length;
-  const passed = consensusRatio >= 0.6;
-  r.qResults.push({ qIndex: qi, passed, topCount, total: active.length, answers: { ...ans } });
+  const topCount = Object.values(counts).length > 0 ? Math.max(...Object.values(counts)) : 0;
+  const denom = Math.max(1, respondents.length);
+  const consensusRatio = topCount / denom;
+  const passed = consensusRatio >= 0.6 && respondents.length > 0;
+  r.qResults.push({ qIndex: qi, passed, topCount, total: denom, answers: { ...ans } });
 
   if (qi + 1 < r.kase.questions.length) {
     r.qIndex += 1;
+    resetSkipAndSoftTimer(r);
     return;
   }
 
@@ -1024,13 +1305,15 @@ function checkCoartadaQuestion(state, rng = Math.random) {
   }
 }
 
-function checkRauxaResolve(state, rng = Math.random) {
+function checkRauxaResolve(state, rng = Math.random, { force = false } = {}) {
   const r = state.round;
   const predictors = state.players.filter((p) => p.id !== r.hotSeatId && p.connected);
-  if (predictors.some((p) => r.predictions[p.id] === undefined)) return;
+  const answered = predictors.filter((p) => r.predictions[p.id] !== undefined);
+  if (!force && answered.length < predictors.length) return;
+  const scored = answered.length > 0 ? answered : predictors;
 
-  const matches = predictors.filter((p) => r.predictions[p.id] === r.hotSeatChoice).length;
-  const ratio = predictors.length > 0 ? matches / predictors.length : 1;
+  const matches = scored.filter((p) => r.predictions[p.id] === r.hotSeatChoice).length;
+  const ratio = scored.length > 0 ? matches / scored.length : 1;
   const hotPlayer = state.players.find((p) => p.id === r.hotSeatId);
 
   if (ratio >= 0.5) {
@@ -1040,7 +1323,7 @@ function checkRauxaResolve(state, rng = Math.random) {
       deltaHeat: 10,
       headline: pickHeadline(ratio === 1 ? 'rauxa_perfect' : 'rauxa_pass', rng),
       detail: {
-        ca: `${matches} de ${predictors.length} amics han encertat la jugada de ${hotPlayer?.name || 'la víctima'}!`
+        ca: `${matches} de ${scored.length} amics han encertat la jugada de ${hotPlayer?.name || 'la víctima'}!`
       },
       revealData: {
         hotSeatId: r.hotSeatId,
@@ -1049,7 +1332,7 @@ function checkRauxaResolve(state, rng = Math.random) {
         dilemma: r.dilemma,
         predictions: r.predictions,
         matches,
-        total: predictors.length
+        total: scored.length
       }
     });
   } else {
@@ -1059,7 +1342,7 @@ function checkRauxaResolve(state, rng = Math.random) {
       deltaHeat: 16,
       headline: pickHeadline('rauxa_fail', rng),
       detail: {
-        ca: `Només ${matches} de ${predictors.length} han endevinat què faria ${hotPlayer?.name}!`
+        ca: `Només ${matches} de ${scored.length} han endevinat què faria ${hotPlayer?.name}!`
       },
       revealData: {
         hotSeatId: r.hotSeatId,
@@ -1068,50 +1351,66 @@ function checkRauxaResolve(state, rng = Math.random) {
         dilemma: r.dilemma,
         predictions: r.predictions,
         matches,
-        total: predictors.length
+        total: scored.length
       }
     });
   }
 }
 
-function checkDitesReadyToVote(state, rng = Math.random) {
-  const r = state.round;
-  const active = state.players.filter((p) => p.connected);
-  if (active.length === 0) return;
-  if (active.some((p) => !r.submissions[p.id])) return;
-
+function buildDitesBatchOptions(item, submissions, playerIds, lang, rng) {
   const rawOptions = [
     {
       id: 'opt_real',
-      text: t(r.item.answer, state.lang),
+      text: t(item.answer, lang),
       isReal: true,
       authorId: null
     }
   ];
-  for (const p of active) {
-    const text = r.submissions[p.id];
+  for (const pid of playerIds) {
+    const text = submissions[pid];
     if (!text) continue;
     rawOptions.push({
-      id: `opt_${p.id}`,
+      id: `opt_${pid}`,
       text,
       isReal: false,
-      authorId: p.id
+      authorId: pid
     });
   }
-  r.options = shuffle(rawOptions, rng);
-  r.subPhase = 'vote';
-  r.votes = {};
+  return shuffle(rawOptions, rng);
 }
 
-function checkDitesResolve(state, rng = Math.random) {
+function checkDitesReadyToVote(state, rng = Math.random, { force = false } = {}) {
   const r = state.round;
   const active = state.players.filter((p) => p.connected);
   if (active.length === 0) return;
-  if (active.some((p) => !r.votes[p.id])) return;
+  if (!force && active.some((p) => !r.submissions[p.id])) return;
+
+  if (Array.isArray(r.batches) && r.batches.length === 2) {
+    r.activeBatch = 0;
+    const b0 = r.batches[0];
+    b0.options = buildDitesBatchOptions(b0.item, b0.submissions, b0.authorIds, state.lang, rng);
+    b0.votes = {};
+    r.item = b0.item;
+    r.options = b0.options;
+    r.votes = {};
+  } else {
+    r.options = buildDitesBatchOptions(r.item, r.submissions, active.map((p) => p.id), state.lang, rng);
+    r.votes = {};
+  }
+  r.subPhase = 'vote';
+  resetSkipAndSoftTimer(r);
+}
+
+function checkDitesResolve(state, rng = Math.random, { force = false } = {}) {
+  const r = state.round;
+  const active = state.players.filter((p) => p.connected);
+  if (active.length === 0) return;
+  const voters = active.filter((p) => Boolean(r.votes[p.id]));
+  if (!force && voters.length < active.length) return;
 
   const votersByOption = {};
   for (const opt of r.options) votersByOption[opt.id] = [];
-  for (const p of active) {
+  for (const p of voters) {
     const chosenId = r.votes[p.id];
     if (chosenId && votersByOption[chosenId]) votersByOption[chosenId].push(p.id);
   }
@@ -1121,18 +1420,18 @@ function checkDitesResolve(state, rng = Math.random) {
   const fooledBy = {};
 
   const revealedOptions = r.options.map((opt) => {
-    const voters = votersByOption[opt.id] || [];
-    if (!opt.isReal && opt.authorId && voters.length > 0) {
-      fooledBy[opt.authorId] = (fooledBy[opt.authorId] || 0) + voters.length;
+    const optVoters = votersByOption[opt.id] || [];
+    if (!opt.isReal && opt.authorId && optVoters.length > 0) {
+      fooledBy[opt.authorId] = (fooledBy[opt.authorId] || 0) + optVoters.length;
       const author = state.players.find((p) => p.id === opt.authorId);
-      if (author) author.points = (author.points || 0) + voters.length;
+      if (author) author.points = (author.points || 0) + optVoters.length;
     }
     return {
       id: opt.id,
       text: opt.text,
       isReal: opt.isReal,
       authorId: opt.authorId,
-      votes: voters
+      votes: optVoters
     };
   });
 
@@ -1141,8 +1440,7 @@ function checkDitesResolve(state, rng = Math.random) {
     if (p) p.points = (p.points || 0) + 2;
   }
 
-  const needed = Math.ceil(active.length / 2);
-  const revealData = {
+  const batchReveal = {
     item: {
       id: r.item.id,
       kind: r.item.kind,
@@ -1157,7 +1455,29 @@ function checkDitesResolve(state, rng = Math.random) {
     fooledBy
   };
 
-  if (correctIds.length === active.length) {
+  if (Array.isArray(r.batches) && r.batches.length === 2) {
+    r.batches[r.activeBatch].revealed = batchReveal;
+    if (r.activeBatch === 0) {
+      r.activeBatch = 1;
+      const b1 = r.batches[1];
+      b1.options = buildDitesBatchOptions(b1.item, b1.submissions, b1.authorIds, state.lang, rng);
+      b1.votes = {};
+      r.item = b1.item;
+      r.options = b1.options;
+      r.votes = {};
+      resetSkipAndSoftTimer(r);
+      triggerFx(state, 'sparks', 'SEGONA RONDA!');
+      return;
+    }
+  }
+
+  const denom = Math.max(1, voters.length);
+  const needed = Math.ceil(denom / 2);
+  const revealData = Array.isArray(r.batches) && r.batches.length === 2
+    ? { ...batchReveal, batches: r.batches.map((b) => b.revealed).filter(Boolean) }
+    : batchReveal;
+
+  if (voters.length > 0 && correctIds.length === voters.length) {
     finishRound(state, {
       success: true,
       deltaTier: 2,
@@ -1168,14 +1488,14 @@ function checkDitesResolve(state, rng = Math.random) {
       },
       revealData
     });
-  } else if (correctIds.length >= needed) {
+  } else if (correctIds.length >= needed && voters.length > 0) {
     finishRound(state, {
       success: true,
       deltaTier: 1,
       deltaHeat: 12,
       headline: pickHeadline('dites_partial', rng),
       detail: {
-        ca: `${correctIds.length} de ${active.length} heu trobat la bona («${t(r.item.answer, state.lang)}»). Molt bé!`
+        ca: `${correctIds.length} de ${denom} heu trobat la bona («${t(r.item.answer, state.lang)}»). Molt bé!`
       },
       revealData
     });
@@ -1186,7 +1506,7 @@ function checkDitesResolve(state, rng = Math.random) {
       deltaHeat: 16,
       headline: pickHeadline('dites_fail', rng),
       detail: {
-        ca: `Només ${correctIds.length} de ${active.length} han encertat la real: «${t(r.item.answer, state.lang)}». Cap problema, a la propera cau!`
+        ca: `Només ${correctIds.length} de ${denom} han encertat la real: «${t(r.item.answer, state.lang)}». Cap problema, a la propera cau!`
       },
       revealData
     });
@@ -1221,29 +1541,32 @@ function resolveBombaBoom(state, rng = Math.random) {
   });
 }
 
-function checkQuiCollaResolve(state, rng = Math.random) {
+function checkQuiCollaResolve(state, rng = Math.random, { force = false } = {}) {
   const r = state.round;
   const active = state.players.filter((p) => p.connected);
   if (active.length === 0) return;
-  if (active.some((p) => !r.votes[p.id])) return;
+  const voters = active.filter((p) => Boolean(r.votes[p.id]));
+  if (!force && voters.length < active.length) return;
+  const scored = voters.length > 0 ? voters : active;
 
   const tally = {};
-  for (const p of active) {
+  for (const p of scored) {
     const targetId = r.votes[p.id];
     if (!targetId) continue;
     tally[targetId] = (tally[targetId] || 0) + 1;
   }
-  const topCount = Math.max(...Object.values(tally));
+  const values = Object.values(tally);
+  const topCount = values.length > 0 ? Math.max(...values) : 0;
   const winnerIds = Object.keys(tally).filter((id) => tally[id] === topCount);
-  const consensusRatio = topCount / active.length;
-  const hasConsensus = consensusRatio >= 0.5;
+  const consensusRatio = voters.length > 0 ? topCount / voters.length : 0;
+  const hasConsensus = consensusRatio >= 0.5 && voters.length > 0;
 
   const winnerNames = winnerIds
     .map((id) => state.players.find((p) => p.id === id)?.name || id)
     .join(' i ');
 
   if (hasConsensus) {
-    for (const p of active) {
+    for (const p of voters) {
       if (winnerIds.includes(r.votes[p.id])) p.points = (p.points || 0) + 1;
     }
   }
@@ -1255,8 +1578,8 @@ function checkQuiCollaResolve(state, rng = Math.random) {
     headline: pickHeadline(hasConsensus ? 'qui_colla_consensus' : 'qui_colla_split', rng),
     detail: {
       ca: hasConsensus
-        ? `Consens! ${topCount} de ${active.length} vots apunten a ${winnerNames}. Prova superada!`
-        : `Divisió total (${topCount} / ${active.length} vots màxims per ${winnerNames}). No arribeu al 50%.`
+        ? `Consens! ${topCount} de ${voters.length} vots apunten a ${winnerNames}. Prova superada!`
+        : `Divisió total (${topCount} / ${Math.max(1, voters.length)} vots màxims per ${winnerNames || 'ningú'}). No arribeu al 50%.`
     },
     revealData: {
       prompt: r.prompt,
@@ -1264,17 +1587,19 @@ function checkQuiCollaResolve(state, rng = Math.random) {
       tally,
       votes: { ...r.votes },
       topCount,
-      total: active.length,
+      total: voters.length || active.length,
       consensusRatio
     }
   });
 }
 
-function checkPreuJustResolve(state, rng = Math.random) {
+function checkPreuJustResolve(state, rng = Math.random, { force = false } = {}) {
   const r = state.round;
   const active = state.players.filter((p) => p.connected);
   if (active.length === 0) return;
-  if (active.some((p) => !r.guesses[p.id]?.locked)) return;
+  const locked = active.filter((p) => Boolean(r.guesses[p.id]?.locked));
+  if (!force && locked.length < active.length) return;
+  const scored = locked.length > 0 ? locked : active;
 
   const min = Number(r.item.min);
   const max = Number(r.item.max);
@@ -1284,14 +1609,14 @@ function checkPreuJustResolve(state, rng = Math.random) {
 
   let minErr = Infinity;
   let sumVal = 0;
-  for (const p of active) {
+  for (const p of scored) {
     const val = Number(r.guesses[p.id]?.value ?? min);
     sumVal += val;
     const err = Math.abs(val - answer);
     if (err < minErr) minErr = err;
   }
 
-  const closestIds = active
+  const closestIds = scored
     .filter((p) => Math.abs(Math.abs(Number(r.guesses[p.id]?.value ?? min) - answer) - minErr) < 1e-9)
     .map((p) => p.id);
 
@@ -1301,7 +1626,7 @@ function checkPreuJustResolve(state, rng = Math.random) {
   }
 
   const errorPct = Math.round((minErr / range) * 1000) / 10;
-  const avgRaw = sumVal / active.length;
+  const avgRaw = sumVal / scored.length;
   const avgValue = stepDecimals > 0 ? Number(avgRaw.toFixed(stepDecimals)) : Math.round(avgRaw);
   const avgErrorPct = Math.round((Math.abs(avgRaw - answer) / range) * 1000) / 10;
   const unit = r.item.unit ? ` ${r.item.unit}` : '';
@@ -1381,9 +1706,15 @@ export function tickHostTimers(state, now = Date.now(), rng = Math.random) {
   if (r.subPhase === 'briefing') return false;
   let changed = false;
 
+  if (r.softDeadlineAt && now >= r.softDeadlineAt) {
+    forceAdvanceSubPhase(state, rng);
+    return true;
+  }
+
   if (r.mode === 'coartada' && r.subPhase === 'prep' && r.prepEndsAt && now >= r.prepEndsAt) {
     r.subPhase = 'interrogate';
     r.qIndex = 0;
+    resetSkipAndSoftTimer(r);
     changed = true;
   }
 
@@ -1435,14 +1766,18 @@ export function runBotStep(state, rng = Math.random) {
   let changed = false;
 
   if (r.mode === 'caganer') {
-    if (r.subPhase === 'clue' && bots.some((b) => b.id === r.clueGiverId)) {
-      const hints = r.spectrum.hints.ca || [];
-      const clue = hints[Math.floor(rng() * hints.length)] || 'Festa Major a tope';
-      applyPlayerAction(state, r.clueGiverId, { type: 'CAGANER_CLUE', clue }, rng);
-      return true;
+    const cgIds = getCaganerClueGiverIds(r);
+    if (r.subPhase === 'clue') {
+      const pendingBotId = cgIds.find((id) => bots.some((b) => b.id === id) && !r.clues?.[id]);
+      if (pendingBotId) {
+        const hints = r.spectrum.hints.ca || [];
+        const clue = hints[Math.floor(rng() * hints.length)] || 'Festa Major a tope';
+        applyPlayerAction(state, pendingBotId, { type: 'CAGANER_CLUE', clue }, rng);
+        return true;
+      }
     }
     if (r.subPhase === 'guess') {
-      const unlockedBot = bots.find((b) => b.id !== r.clueGiverId && !r.guesses[b.id]?.locked);
+      const unlockedBot = bots.find((b) => !cgIds.includes(b.id) && !r.guesses[b.id]?.locked);
       if (unlockedBot) {
         const jitter = Math.round((rng() - 0.5) * 28);
         const val = Math.max(4, Math.min(96, r.secretTarget + jitter));
@@ -1507,15 +1842,20 @@ export function runBotStep(state, rng = Math.random) {
     if (r.subPhase === 'write') {
       const waitingBot = bots.find((b) => !r.submissions[b.id]);
       if (waitingBot) {
+        const batch = Array.isArray(r.batches) && r.batches.length === 2
+          ? (r.batches.find((bt) => bt.authorIds.includes(waitingBot.id)) || r.batches[0])
+          : null;
+        const targetItem = batch ? batch.item : r.item;
+        const targetSubs = batch ? batch.submissions : r.submissions;
         const norm = (s) => String(s || '').trim().toLowerCase();
-        const usedTexts = new Set(Object.values(r.submissions).map(norm));
+        const usedTexts = new Set(Object.values(targetSubs).map(norm));
         const fallbackDecoys = [
           'Un costum antic que només recorden les iaies del barri',
           'Expressió que es crida quan s’acaba el vermut massa d’hora',
           'Excusa oficial per fer una migdiada llarga després de dinar',
           'Objecte misteriós que sempre acaba perdut al fons del calaix'
         ];
-        const fakeList = (r.item.fakeHints || []).map((h) => t(h, state.lang)).filter(Boolean);
+        const fakeList = (targetItem.fakeHints || []).map((h) => t(h, state.lang)).filter(Boolean);
         const fresh = fakeList.filter((txt) => !usedTexts.has(norm(txt)));
         const freshFallback = fallbackDecoys.filter((txt) => !usedTexts.has(norm(txt)));
         const pool = fresh.length > 0 ? fresh : (freshFallback.length > 0 ? freshFallback : fallbackDecoys);
@@ -1607,6 +1947,10 @@ export function buildPlayerView(state, viewerId) {
     lastResult: state.lastResult,
     history: state.history,
     fxEvent: state.fxEvent,
+    hostTerm: state.hostTerm || 1,
+    hostId: state.hostId || null,
+    skipVotes: getSkipVoteStatus(state, viewerId),
+    nextRoundVotes: state.phase === 'round_result' ? getSkipVoteStatus(state, viewerId) : null,
     viewerId,
     isController: Boolean(viewer?.isHost),
     rank: getCollaRank(state.castellTier),
@@ -1617,15 +1961,23 @@ export function buildPlayerView(state, viewerId) {
   const r = state.round;
 
   if (r.mode === 'caganer') {
+    const cgIds = getCaganerClueGiverIds(r);
+    const isClueGiver = cgIds.includes(viewerId);
+    const cluesSubmittedCount = cgIds.filter((id) => Boolean(r.clues?.[id] || (cgIds.length === 1 && r.clueText))).length;
     base.round = {
       mode: 'caganer',
       meta: MODE_META.caganer,
       subPhase: r.subPhase,
       spectrum: r.spectrum,
       clueGiverId: r.clueGiverId,
-      isClueGiver: viewerId === r.clueGiverId,
-      secretTarget: viewerId === r.clueGiverId ? r.secretTarget : null,
-      clueText: r.clueText,
+      clueGiverIds: cgIds,
+      isClueGiver,
+      secretTarget: isClueGiver ? r.secretTarget : null,
+      myClueSubmitted: Boolean(r.clues?.[viewerId] || (cgIds.length === 1 && isClueGiver && r.clueText)),
+      cluesSubmittedCount,
+      cluesNeededCount: cgIds.length,
+      clueEntries: r.subPhase === 'guess' ? (r.clueEntries || []) : [],
+      clueText: r.subPhase === 'guess' ? r.clueText : '',
       guesses: r.guesses
     };
   } else if (r.mode === 'coartada') {
@@ -1672,16 +2024,23 @@ export function buildPlayerView(state, viewerId) {
       pinyaEvent: r.pinyaEvent
     };
   } else if (r.mode === 'dites') {
+    const hasBatches = Array.isArray(r.batches) && r.batches.length === 2;
+    const myWriteBatch = hasBatches
+      ? (r.batches.find((b) => b.authorIds.includes(viewerId)) || r.batches[0])
+      : null;
+    const shownItem = (r.subPhase === 'write' && myWriteBatch) ? myWriteBatch.item : r.item;
     base.round = {
       mode: 'dites',
       meta: MODE_META.dites,
       subPhase: r.subPhase,
-      kind: r.item.kind,
-      pack: r.item.pack,
-      prompt: r.item.prompt,
-      fakeHints: r.subPhase === 'write' ? (r.item.fakeHints || []) : [],
+      kind: shownItem.kind,
+      pack: shownItem.pack,
+      prompt: shownItem.prompt,
+      fakeHints: r.subPhase === 'write' ? (shownItem.fakeHints || []) : [],
       mySubmission: r.submissions[viewerId] ?? null,
       submittedIds: Object.keys(r.submissions),
+      batchIndex: r.activeBatch || 0,
+      batchCount: hasBatches ? r.batches.length : 1,
       options: r.subPhase === 'vote'
         ? r.options.map((o) => ({ id: o.id, text: o.text, isMine: o.authorId === viewerId }))
         : [],
@@ -1750,6 +2109,10 @@ export function buildPlayerView(state, viewerId) {
     };
   }
 
+  if (base.round) {
+    base.round.softDeadlineAt = r.softDeadlineAt || null;
+  }
+
   return base;
 }
 
@@ -1777,6 +2140,10 @@ export function buildTvView(state) {
     lastResult: state.lastResult,
     history: state.history,
     fxEvent: state.fxEvent,
+    hostTerm: state.hostTerm || 1,
+    hostId: state.hostId || null,
+    skipVotes: getSkipVoteStatus(state, null),
+    nextRoundVotes: state.phase === 'round_result' ? getSkipVoteStatus(state, null) : null,
     rank: getCollaRank(state.castellTier),
     round: null
   };
@@ -1785,13 +2152,19 @@ export function buildTvView(state) {
   const r = state.round;
 
   if (r.mode === 'caganer') {
+    const cgIds = getCaganerClueGiverIds(r);
+    const cluesSubmittedCount = cgIds.filter((id) => Boolean(r.clues?.[id] || (cgIds.length === 1 && r.clueText))).length;
     base.round = {
       mode: 'caganer',
       meta: MODE_META.caganer,
       subPhase: r.subPhase,
       spectrum: r.spectrum,
       clueGiverId: r.clueGiverId,
-      clueText: r.clueText,
+      clueGiverIds: cgIds,
+      cluesSubmittedCount,
+      cluesNeededCount: cgIds.length,
+      clueEntries: r.subPhase === 'guess' ? (r.clueEntries || []) : [],
+      clueText: r.subPhase === 'guess' ? r.clueText : '',
       guesses: r.guesses
     };
   } else if (r.mode === 'coartada') {
@@ -1824,14 +2197,19 @@ export function buildTvView(state) {
       pinyaEvent: r.pinyaEvent
     };
   } else if (r.mode === 'dites') {
+    const hasBatches = Array.isArray(r.batches) && r.batches.length === 2;
     base.round = {
       mode: 'dites',
       meta: MODE_META.dites,
       subPhase: r.subPhase,
       kind: r.item.kind,
       pack: r.item.pack,
-      prompt: r.item.prompt,
+      prompt: r.subPhase === 'write' && hasBatches
+        ? { ca: 'Cada grup inventa una resposta al seu mòbil!' }
+        : r.item.prompt,
       submittedIds: Object.keys(r.submissions),
+      batchIndex: r.activeBatch || 0,
+      batchCount: hasBatches ? r.batches.length : 1,
       options: r.subPhase === 'vote'
         ? r.options.map((o) => ({ id: o.id, text: o.text }))
         : [],
@@ -1891,6 +2269,10 @@ export function buildTvView(state) {
       hotSeatId: r.hotSeatId,
       predictedIds: Object.keys(r.predictions)
     };
+  }
+
+  if (base.round) {
+    base.round.softDeadlineAt = r.softDeadlineAt || null;
   }
 
   return base;

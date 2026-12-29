@@ -57,6 +57,7 @@ html, body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overscroll-behavior-y: contain;
 }
 
 /* Bold Catalan Senyera top ribbon */
@@ -3928,3 +3929,154 @@ dialog.settings-dialog:modal {
 .quick-join-card {
   overflow: hidden;
 }
+
+/* Collective skip / soft timer / dual-clue / 18+ / 10-player helpers */
+.skip-vote-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1.5px dashed rgba(22, 18, 26, 0.22);
+}
+
+.btn-skip-vote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--card-warm);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.btn-skip-vote:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.btn-skip-vote.is-voted {
+  background: var(--saffron);
+  color: var(--ink);
+}
+
+.soft-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--vermilion);
+  color: #FFFBF2;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  animation: softTimerPulse 1s ease-in-out infinite;
+}
+
+@keyframes softTimerPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+.caganer-dual-clues {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.caganer-dual-clue-card {
+  background: var(--saffron-soft);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  box-shadow: 2px 2px 0 var(--ink);
+  text-align: center;
+}
+
+.caganer-dual-clue-author {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 2px;
+}
+
+.caganer-dual-clue-text {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.badge-18 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: var(--vermilion);
+  color: #FFFBF2;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  vertical-align: middle;
+}
+
+.btn-leave-room {
+  margin-top: 6px;
+  opacity: 0.85;
+}
+
+.btn-leave-room:hover {
+  opacity: 1;
+}
+
+.player-grid-compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.batch-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--saffron);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.lobby-leave-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.settings-pack-grid {
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+

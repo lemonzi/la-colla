@@ -108,7 +108,8 @@ class LaCollaTvApp {
           this.showToast('S’ha desconnectat del Cap de Colla.');
         }
       },
-      onMessage: ({ from, msg }) => this.onNetMessage(from, msg)
+      onMessage: ({ from, msg }) => this.onNetMessage(from, msg),
+      onRoomBroadcast: ({ msg }) => this.onRoomBroadcast(msg)
     });
 
     this.hostLoopId = 0;
@@ -125,7 +126,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v30 · Mode TV');
+    console.info('[LA COLLA] v31 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -364,6 +365,14 @@ class LaCollaTvApp {
     this.syncJackboxViews();
   }
 
+  onRoomBroadcast(msg) {
+    if (!msg) return;
+    if (this.mode === 'spectator' && msg.kind === 'HOST_MIGRATED') {
+      this.showToast(`${msg.newHostName || 'Un amic'} ha agafat el relleu com a amfitrió!`, 3500);
+      this.net.sendToHost?.({ kind: 'TV_HELLO' });
+    }
+  }
+
   onNetMessage(from, msg) {
     if (!msg) return;
     if (this.mode === 'spectator') {
@@ -413,6 +422,11 @@ class LaCollaTvApp {
           this.hostState.totalRounds = this.hostState.roundQueue.length;
           this.syncJackboxViews();
         } else if (cmd.type === 'START_GAME') {
+          const humanCount = this.hostState.players.filter((p) => p.connected && !p.isBot).length;
+          if (this.hostState.playStyle !== 'solo' && humanCount < 2) {
+            this.showToast('Calen com a mínim 2 jugadors per començar!');
+            return;
+          }
           sound.playGrallaFanfare();
           const requestedPacks = Array.isArray(cmd.allowedPacks) && cmd.allowedPacks.length > 0
             ? cmd.allowedPacks.filter((id) => PACK_IDS.includes(id))
@@ -426,7 +440,6 @@ class LaCollaTvApp {
             allowedPacks: requestedPacks.length > 0 ? requestedPacks : (this.hostState.allowedPacks || [...PACK_IDS])
           });
           const solo = isSoloTestMatch(this.hostState);
-          const humanCount = this.hostState.players.filter((p) => !p.isBot).length;
           trackMatchStart({
             hostType: 'tv',
             spice: this.hostState.spice,
@@ -489,7 +502,7 @@ class LaCollaTvApp {
       ? `RONDA <strong>${v.roundIndex}/${v.totalRounds}</strong>`
       : 'ESTAT <strong>SALA</strong>';
     this.hudLives.innerHTML = `SUPERADES <strong>${wins}</strong>`;
-    this.hudHeat.innerHTML = `JUGADORS <strong>${v ? v.players.length : 0}/6</strong>`;
+    this.hudHeat.innerHTML = `JUGADORS <strong>${v ? v.players.length : 0}/10</strong>`;
   }
 
   updateLiveTimers() {
@@ -511,6 +524,12 @@ class LaCollaTvApp {
       if (fill) fill.style.width = `${Math.min(100, (rem / total) * 100)}%`;
       if (sec) sec.textContent = `${Math.ceil(rem / 1000)}s`;
     }
+    this.root?.querySelectorAll('[data-soft-deadline]').forEach((el) => {
+      const deadline = Number(el.dataset.softDeadline);
+      if (!Number.isFinite(deadline) || deadline <= 0) return;
+      const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      el.textContent = `⏱ ${sec}s`;
+    });
   }
 
   ensureStageMounted() {
@@ -726,12 +745,14 @@ class LaCollaTvApp {
       <div class="tv-col">
         <section class="tv-board">
           <div style="display:flex;flex-direction:column;gap:12px;">
-            <div class="tv-kicker">${getSpriteSvg('senyera', { size: 22 })} LA COLLA (${v.players.length}/6)</div>
+            <div class="tv-kicker">${getSpriteSvg('senyera', { size: 22 })} LA COLLA (${v.players.length}/10)</div>
             <h2 class="tv-title">Prepareu els mòbils per a la Festa Major!</h2>
             <p class="tv-subtitle">
               ${v.players.length === 0
                 ? 'El primer mòbil que entri serà el Cap de Colla i podrà engegar la partida.'
-                : 'Quan hi sigueu tots, el Cap de Colla prem «Encén el Correfoc!» al seu mòbil.'}
+                : v.players.length === 1
+                  ? 'Cal com a mínim 1 amic més (mín. 2 jugadors) per engegar la partida!'
+                  : 'Quan hi sigueu tots, el Cap de Colla prem «Encén el Correfoc!» al seu mòbil.'}
             </p>
           </div>
 
@@ -1040,9 +1061,15 @@ class LaCollaTvApp {
       `;
     }
 
+    const softTimerPill = r.softDeadlineAt
+      ? `<span class="soft-timer-pill" data-soft-deadline="${r.softDeadlineAt}">⏱ ${Math.max(0, Math.ceil((r.softDeadlineAt - Date.now()) / 1000))}s</span>`
+      : '';
+
     // ---- MODE 1: EL CAGANER AMAGAT (zero secretTarget!) ----
     if (r.mode === 'caganer') {
-      const clueGiver = v.players.find((p) => p.id === r.clueGiverId);
+      const cgIds = Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId];
+      const clueGivers = cgIds.map((id) => v.players.find((p) => p.id === id)?.name || 'El Caganer');
+      const clueNamesLabel = clueGivers.length > 1 ? `${clueGivers.join(' i ')}` : (clueGivers[0] || 'El Caganer');
       const leftTxt = t(r.spectrum.left, 'ca');
       const rightTxt = t(r.spectrum.right, 'ca');
       const pins = Object.entries(r.guesses || {}).map(([pid, g]) => {
@@ -1050,14 +1077,24 @@ class LaCollaTvApp {
         const av = AVATARS.find((a) => a.id === p?.avatar);
         return { name: p?.name || '?', value: g.value, color: av?.color || '#1957A6' };
       });
+      const clueHeaderHtml = r.subPhase === 'clue'
+        ? `<h2 class="tv-title">${escapeHtml(clueNamesLabel)} ${clueGivers.length > 1 ? 'estan pensant una pista en paral·lel…' : 'està pensant una pista…'}</h2>`
+        : (Array.isArray(r.clueEntries) && r.clueEntries.length > 1
+          ? `<div class="caganer-dual-clues">${r.clueEntries.map((entry) => `
+              <div class="caganer-dual-clue-card">
+                <span class="caganer-dual-clue-author">${escapeHtml(entry.name || 'Amic')}</span>
+                <span class="caganer-dual-clue-text">«${escapeHtml(entry.text)}»</span>
+              </div>
+            `).join('')}</div>`
+          : `<div class="tv-clue-banner">«${escapeHtml(r.clueText)}»</div>`);
       return `
         <section class="tv-board">
           <div style="display:flex;flex-direction:column;gap:10px;">
-            <div class="tv-kicker">${getSpriteSvg('caganer', { size: 24 })} EL CAGANER AMAGAT</div>
-            ${r.subPhase === 'clue'
-              ? `<h2 class="tv-title">${escapeHtml(clueGiver?.name || 'El Caganer')} està pensant una pista…</h2>`
-              : `<div class="tv-clue-banner">«${escapeHtml(r.clueText)}»</div>`
-            }
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+              <div class="tv-kicker">${getSpriteSvg('caganer', { size: 24 })} EL CAGANER AMAGAT</div>
+              ${softTimerPill}
+            </div>
+            ${clueHeaderHtml}
           </div>
           ${this.renderPorroGaugeSvg({ target: null, needle: null, pins: r.subPhase === 'guess' ? pins : [], uid: 'tvcag' })}
           <div class="spectrum-plates tv-spectrum-plates">
@@ -1111,9 +1148,12 @@ class LaCollaTvApp {
       `).join('');
       return `
         <section class="tv-board">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div class="tv-kicker">${getSpriteSvg('coartada', { size: 24 })} INTERROGATORI ${r.qIndex + 1}/${r.kase.questionCount}</div>
-            <span class="tv-round-pill">${(r.answeredIds || []).length}/${v.players.length} HAN RESPOST</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${softTimerPill}
+              <span class="tv-round-pill">${(r.answeredIds || []).length}/${v.players.length} HAN RESPOST</span>
+            </div>
           </div>
           <h2 class="tv-title">${escapeHtml(t(qObj.q, 'ca'))}</h2>
           <div class="tv-options-grid">${optsHtml}</div>
@@ -1167,16 +1207,19 @@ class LaCollaTvApp {
       const neededVotes = Math.max(0, v.players.length - 1);
       return `
         <section class="tv-board">
-          <div class="tv-hotseat-hero">
-            <div class="tv-hotseat-avatar">${getSpriteSvg(hotAvatar.id, { size: 44 })}</div>
-            <div>
-              <div class="tv-kicker">${getSpriteSvg('rauxa', { size: 22 })} AL FOC: ${escapeHtml((hotPlayer?.name || 'AMIC').toUpperCase())}</div>
-              <div class="tv-subtitle">
-                ${r.subPhase === 'hotseat'
-                  ? 'Està triant en secret què faria DE VERITAT…'
-                  : `Votació en marxa (${(r.predictedIds || []).length}/${neededVotes})!`}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div class="tv-hotseat-hero">
+              <div class="tv-hotseat-avatar">${getSpriteSvg(hotAvatar.id, { size: 44 })}</div>
+              <div>
+                <div class="tv-kicker">${getSpriteSvg('rauxa', { size: 22 })} AL FOC: ${escapeHtml((hotPlayer?.name || 'AMIC').toUpperCase())}</div>
+                <div class="tv-subtitle">
+                  ${r.subPhase === 'hotseat'
+                    ? 'Està triant en secret què faria DE VERITAT…'
+                    : `Votació en marxa (${(r.predictedIds || []).length}/${neededVotes})!`}
+                </div>
               </div>
             </div>
+            ${softTimerPill}
           </div>
           <h2 class="tv-title">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</h2>
           <div class="tv-options-grid">${optsHtml}</div>
@@ -1206,15 +1249,21 @@ class LaCollaTvApp {
           <section class="tv-board tv-board-dites">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
               <div class="tv-kicker">${getSpriteSvg('dites', { size: 24 })} DITES I MOTS</div>
-              <span class="tv-round-pill">${submittedSet.size}/${activeTotal} ENVIADES</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                ${softTimerPill}
+                <span class="tv-round-pill">${submittedSet.size}/${activeTotal} ENVIADES</span>
+              </div>
             </div>
             <div class="tv-dites-card">
               <span class="tv-dites-kind">${kindLabel}</span>
+              ${(r.batchCount || 1) > 1 ? `<span class="batch-pill">${r.batchCount} grups en paral·lel</span>` : ''}
               <h2 class="tv-dites-prompt">${escapeHtml(t(r.prompt, 'ca'))}</h2>
             </div>
             <div style="display:flex;flex-direction:column;gap:10px;">
               <p class="tv-subtitle" style="text-align:center;color:var(--ink);">
-                Inventeu una definició o final creïble al mòbil per despistar la colla!
+                ${(r.batchCount || 1) > 1
+                  ? 'Sou colla gran! Escriviu en paral·lel en 2 grups i després votareu una dita rere l’altra.'
+                  : 'Inventeu una definició o final creïble al mòbil per despistar la colla!'}
               </p>
               <div class="tv-players-grid">${statusGrid}</div>
             </div>
@@ -1234,7 +1283,11 @@ class LaCollaTvApp {
         <section class="tv-board tv-board-dites">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div class="tv-kicker">${getSpriteSvg('dites', { size: 24 })} TROBEU LA REAL!</div>
-            <span class="tv-round-pill">${votedCount}/${activeTotal} HAN VOTAT</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${(r.batchCount || 1) > 1 ? `<span class="batch-pill">Votació ${(r.batchIndex ?? 0) + 1}/${r.batchCount}</span>` : ''}
+              ${softTimerPill}
+              <span class="tv-round-pill">${votedCount}/${activeTotal} HAN VOTAT</span>
+            </div>
           </div>
           <div class="tv-dites-card" style="padding:14px 20px;">
             <span class="tv-dites-kind">${kindLabel}</span>
@@ -1315,7 +1368,10 @@ class LaCollaTvApp {
         <section class="tv-board tv-board-qui_colla">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div class="tv-kicker">${getSpriteSvg('qui_colla', { size: 24 })} QUI DE LA COLLA…?</div>
-            <span class="tv-round-pill">${votedSet.size}/${activeTotal} HAN VOTAT</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${softTimerPill}
+              <span class="tv-round-pill">${votedSet.size}/${activeTotal} HAN VOTAT</span>
+            </div>
           </div>
           <div class="tv-qui-prompt">${escapeHtml(t(r.prompt, 'ca'))}</div>
           <div class="tv-qui-grid">${cardsHtml}</div>
@@ -1349,7 +1405,10 @@ class LaCollaTvApp {
         <section class="tv-board tv-board-preu_just">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div class="tv-kicker">${getSpriteSvg('preu_just', { size: 24 })} EL PREU JUST</div>
-            <span class="tv-round-pill">${lockedSet.size}/${activeTotal} BLOQUEJATS</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${softTimerPill}
+              <span class="tv-round-pill">${lockedSet.size}/${activeTotal} BLOQUEJATS</span>
+            </div>
           </div>
           <div class="tv-preu-card">
             <h2 class="tv-preu-question">${escapeHtml(t(item.question, 'ca'))}</h2>

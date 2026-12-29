@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  AVATARS,
   BOMBA_PROMPTS_DB,
   CAGANER_SPECTRUMS,
   COARTADA_CASES,
@@ -14,6 +15,7 @@ import {
   QUI_COLLA_DB,
   RAUXA_DILEMMAS,
   ROUND_HEADLINES,
+  SPICE_LEVELS,
   TIO_CONTROLS,
   filterByPacks
 } from '../public/js/content.js';
@@ -21,7 +23,9 @@ import {
   BOMBA_DURATION_MS,
   COARTADA_PREP_MS,
   DEFAULT_ALLOWED_MODES,
+  MAX_PLAYERS,
   MODE_ORDER,
+  SOFT_TIMER_MS,
   TIO_BLITZ_MS,
   addPlayer,
   applyPlayerAction,
@@ -29,6 +33,7 @@ import {
   buildRoundQueue,
   buildTvView,
   createInitialState,
+  getSkipVoteStatus,
   normalizeModeRounds,
   pickWeightedBySpice,
   removeOrMarkOffline,
@@ -484,7 +489,11 @@ test('MQTT 3.1.1 packet encoder & streaming parser handle large fragmented Catal
   assert.deepEqual(JSON.parse(decoded[1].payload), { ok: true });
 });
 
-const EXPECTED_PACK_IDS = ['barcelona', 'girona', 'banyoles', 'costa_brava', 'sobretaula', 'festa', 'nadal'];
+const EXPECTED_PACK_IDS = [
+  'barcelona', 'girona', 'banyoles', 'costa_brava',
+  'tarragona', 'lleida', 'pirineu', 'valles',
+  'sobretaula', 'festa', 'nadal', 'cap_dany'
+];
 const VALID_SPICES = new Set(['vermut', 'correfoc', 'raval']);
 
 function countByPack(items) {
@@ -504,9 +513,9 @@ function assertUniqueIds(list, label) {
   }
 }
 
-test('PACKS, MODE_ORDER, DEFAULT_ALLOWED_MODES and MODE_META expose the full 8-mode / 7-pack contract', () => {
+test('PACKS, MODE_ORDER, DEFAULT_ALLOWED_MODES and MODE_META expose the full 8-mode / 12-pack contract', () => {
   assert.deepEqual(PACK_IDS, EXPECTED_PACK_IDS);
-  assert.equal(PACKS.length, 7);
+  assert.equal(PACKS.length, 12);
   for (const p of PACKS) {
     assert.ok(p.label?.ca && p.tagline?.ca, `Missing ca label/tagline on pack ${p.id}`);
   }
@@ -1000,7 +1009,7 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28|v29)\b|\?v=(?:19|22|23|24|25|26|27|28|29)\b/.test(content)) {
+    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28|v29|v30)\b|\?v=(?:19|22|23|24|25|26|27|28|29|30)\b/.test(content)) {
       staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
@@ -1015,13 +1024,13 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v30'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v30\s*</.test(appJs), false, 'app.js must not render visible v30 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v31'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v31\s*</.test(appJs), false, 'app.js must not render visible v31 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v30 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v31 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
-  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v29 references in: ${staleVersionHits.join(', ')}`);
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v30 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });
 
@@ -1209,9 +1218,10 @@ test('v30: solo/bot test matches emit only event/solo/... paths and never pollut
   startGame(soloExplicit, { forceMode: 'caganer' });
   assert.equal(isSoloTestMatch(soloExplicit), true);
 
-  // Even in a normal p2p/TV lobby, 1 human auto-filled with bots is a test match
+  // Even in a normal p2p/TV lobby, 1 human paired with explicit bots is a test match
   const p2pSoloWithBots = createInitialState({ roomCode: 'P-1', playStyle: 'p2p' });
   addPlayer(p2pSoloWithBots, { id: 'p1', name: 'Marc' });
+  addPlayer(p2pSoloWithBots, { id: 'bot-1', name: 'Bot 1', isBot: true });
   startGame(p2pSoloWithBots, { forceMode: 'dites' });
   assert.equal(isSoloTestMatch(p2pSoloWithBots), true);
 
@@ -1248,5 +1258,207 @@ test('v30: solo/bot test matches emit only event/solo/... paths and never pollut
   }
   assert.equal(paths.some((p) => p.includes('/players/')), false, 'Solo test matches must not emit event/players/*');
 });
+
+test('v31: MAX_PLAYERS=10, unique avatars, and min-2 guard (bots only in solo mode)', () => {
+  assert.equal(MAX_PLAYERS, 10);
+  assert.equal(AVATARS.length, 10);
+  assert.equal(new Set(AVATARS.map((a) => a.id)).size, 10);
+
+  const st = createInitialState({ roomCode: 'TEN-1', playStyle: 'p2p' });
+  for (let i = 1; i <= 10; i++) {
+    addPlayer(st, { id: `p${i}`, name: `Amic ${i}`, avatar: '' });
+  }
+  assert.equal(st.players.length, 10);
+  assert.equal(new Set(st.players.map((p) => p.avatar)).size, 10, '10 players should get 10 distinct avatars');
+  // 11th player must be rejected
+  addPlayer(st, { id: 'p11', name: 'Amic 11', avatar: '' });
+  assert.equal(st.players.length, 10);
+
+  // p2p & tv must NOT auto-add bots when started with < 2 players
+  const p2pOne = createInitialState({ roomCode: 'ONE-P', playStyle: 'p2p' });
+  addPlayer(p2pOne, { id: 'h1', name: 'Sola' });
+  startGame(p2pOne, { forceMode: 'caganer' });
+  assert.equal(p2pOne.players.some((p) => p.isBot), false, 'p2p must not auto-add bots');
+
+  const tvOne = createInitialState({ roomCode: 'ONE-T', playStyle: 'tv' });
+  addPlayer(tvOne, { id: 'h1', name: 'Sola' });
+  startGame(tvOne, { forceMode: 'caganer' });
+  assert.equal(tvOne.players.some((p) => p.isBot), false, 'tv must not auto-add bots');
+
+  // solo mode MUST auto-add bots
+  const soloOne = createInitialState({ roomCode: 'ONE-S', playStyle: 'solo' });
+  addPlayer(soloOne, { id: 'h1', name: 'Demo' });
+  startGame(soloOne, { forceMode: 'caganer' });
+  assert.equal(soloOne.players.some((p) => p.isBot), true, 'solo mode must auto-add bots');
+  assert.ok(soloOne.players.length >= 2);
+});
+
+test('v31: SKIP_VOTE >50% majority and SOFT_TIMER_MS auto-advance at >=75%', () => {
+  const st = createInitialState({ roomCode: 'SKP-1', playStyle: 'p2p' });
+  for (let i = 1; i <= 4; i++) addPlayer(st, { id: `p${i}`, name: `P${i}` });
+  startGame(st, { allowedModes: ['qui_colla'], modeRounds: { qui_colla: 2 } }, () => 0.1);
+  assert.equal(st.round.subPhase, 'vote');
+
+  // At 3/4 (75%) votes, softDeadlineAt must arm
+  applyPlayerAction(st, 'p1', { type: 'QUI_COLLA_VOTE', targetId: 'p2' });
+  applyPlayerAction(st, 'p2', { type: 'QUI_COLLA_VOTE', targetId: 'p2' });
+  assert.equal(st.round.softDeadlineAt, null);
+  applyPlayerAction(st, 'p3', { type: 'QUI_COLLA_VOTE', targetId: 'p2' });
+  assert.ok(Number.isFinite(st.round.softDeadlineAt), 'Expected softDeadlineAt to arm at 75%');
+  const armedDeadline = st.round.softDeadlineAt;
+  assert.equal(tickHostTimers(st, armedDeadline - 50), false);
+  assert.equal(tickHostTimers(st, armedDeadline + 10), true);
+  assert.equal(st.phase, 'round_result', 'Soft timer must resolve the waiting phase');
+
+  // SKIP_VOTE majority (>50% of 4 = 3) advances round_result to next round
+  const sv0 = getSkipVoteStatus(st);
+  assert.equal(sv0.needed, 3);
+  applyPlayerAction(st, 'p1', { type: 'SKIP_VOTE' });
+  applyPlayerAction(st, 'p2', { type: 'SKIP_VOTE' });
+  assert.equal(st.phase, 'round_result');
+  applyPlayerAction(st, 'p3', { type: 'SKIP_VOTE' });
+  assert.equal(st.phase, 'playing');
+  assert.equal(st.roundIndex, 2);
+  assert.equal(st.round.mode, 'qui_colla');
+
+  // Also test SKIP_VOTE on waiting playing subPhase (p4 absent)
+  assert.ok(SOFT_TIMER_MS >= 10000);
+  applyPlayerAction(st, 'p1', { type: 'SKIP_VOTE' });
+  applyPlayerAction(st, 'p2', { type: 'SKIP_VOTE' });
+  assert.equal(st.phase, 'playing');
+  applyPlayerAction(st, 'p3', { type: 'SKIP_VOTE' });
+  assert.equal(st.phase, 'round_result');
+});
+
+test('v31: large-group scaling (bomba cap <=14, tio Pinya 75%, dites 2-batch, dual-clue Caganer)', () => {
+  // Bomba cap with 10 players
+  const bState = createInitialState({ roomCode: 'BMB-10', playStyle: 'p2p' });
+  for (let i = 1; i <= 10; i++) addPlayer(bState, { id: `p${i}`, name: `P${i}` });
+  startGame(bState, { forceMode: 'bomba' }, () => 0.2);
+  assert.ok(bState.round.targetPasses <= 14, `Expected targetPasses <= 14, got ${bState.round.targetPasses}`);
+
+  // Tió Pinya 75% threshold with 8 players (ceil(8 * 0.75) = 6)
+  const tState = createInitialState({ roomCode: 'TIO-8', playStyle: 'p2p' });
+  for (let i = 1; i <= 8; i++) addPlayer(tState, { id: `p${i}`, name: `P${i}` });
+  startGame(tState, { forceMode: 'tio' }, () => 0.1);
+  applyPlayerAction(tState, 'p1', { type: 'ROUND_START_TIMER' });
+  tState.round.pinyaEvent = { active: true, holders: {}, expiresAt: Date.now() + 8000 };
+  const startCompleted = tState.round.completed;
+  for (let i = 1; i <= 5; i++) {
+    applyPlayerAction(tState, `p${i}`, { type: 'TIO_PINYA_HOLD', holding: true });
+  }
+  assert.equal(tState.round.pinyaEvent.active, true, '5/8 holders should not complete Pinya (need 6)');
+  applyPlayerAction(tState, 'p6', { type: 'TIO_PINYA_HOLD', holding: true });
+  assert.equal(tState.round.pinyaEvent.active, false, '6/8 holders (75%) must complete Pinya');
+  assert.ok(tState.round.completed > startCompleted);
+
+  // Dites 2-batch parallel split with 8 players
+  const dState = createInitialState({ roomCode: 'DIT-8', playStyle: 'p2p' });
+  for (let i = 1; i <= 8; i++) addPlayer(dState, { id: `p${i}`, name: `P${i}` });
+  startGame(dState, { forceMode: 'dites' }, () => 0.1);
+  assert.equal(dState.round.batches.length, 2, 'Expected 2 batches for 8 players');
+  const pGroupA = dState.round.batches[0].authorIds[0];
+  const pGroupB = dState.round.batches[1].authorIds[0];
+  const vA = buildPlayerView(dState, pGroupA);
+  const vB = buildPlayerView(dState, pGroupB);
+  assert.equal(vA.round.batchCount, 2);
+  assert.notEqual(vA.round.prompt.ca, vB.round.prompt.ca, 'Parallel Dites groups should see different prompts');
+  for (let i = 1; i <= 8; i++) {
+    applyPlayerAction(dState, `p${i}`, { type: 'DITES_SUBMIT', text: `Definició inventada ${i}` });
+  }
+  assert.equal(dState.round.subPhase, 'vote');
+  assert.equal(dState.round.activeBatch, 0);
+  // Vote batch 0 (all players vote first non-self option)
+  for (let i = 1; i <= 8; i++) {
+    const pv = buildPlayerView(dState, `p${i}`);
+    const opt = pv.round.options.find((o) => !o.isMine);
+    applyPlayerAction(dState, `p${i}`, { type: 'DITES_VOTE', optionId: opt.id });
+  }
+  assert.equal(dState.round.subPhase, 'vote', 'Should advance to batch 1 before resolving');
+  assert.equal(dState.round.activeBatch, 1);
+  // Vote batch 1
+  for (let i = 1; i <= 8; i++) {
+    const pv = buildPlayerView(dState, `p${i}`);
+    const opt = pv.round.options.find((o) => !o.isMine);
+    applyPlayerAction(dState, `p${i}`, { type: 'DITES_VOTE', optionId: opt.id });
+  }
+  assert.equal(dState.phase, 'round_result');
+
+  // Dual-clue Caganer with 6 humans
+  const cState = createInitialState({ roomCode: 'CAG-6', playStyle: 'p2p' });
+  for (let i = 1; i <= 6; i++) addPlayer(cState, { id: `p${i}`, name: `P${i}` });
+  startGame(cState, { forceMode: 'caganer' }, () => 0.1);
+  assert.equal(cState.round.clueGiverIds.length, 2);
+  assert.notEqual(cState.round.clueGiverIds[0], cState.round.clueGiverIds[1]);
+  const [cg1, cg2] = cState.round.clueGiverIds;
+  const tvBefore = buildTvView(cState);
+  assert.equal(tvBefore.round.secretTarget, undefined, 'TV must never leak secretTarget');
+  assert.deepEqual(tvBefore.round.clueEntries, [], 'Clues must stay hidden during clue phase');
+  // Both clue-givers share the same target and cannot see each other's clue yet
+  const vCg1 = buildPlayerView(cState, cg1);
+  const vCg2 = buildPlayerView(cState, cg2);
+  assert.equal(vCg1.round.secretTarget, vCg2.round.secretTarget);
+  applyPlayerAction(cState, cg1, { type: 'CAGANER_CLUE', clue: 'Festa major' });
+  assert.equal(cState.round.subPhase, 'clue', 'Wait for second clue-giver');
+  assert.deepEqual(buildPlayerView(cState, cg2).round.clueEntries, [], 'Second clue-giver must not see first clue yet');
+  applyPlayerAction(cState, cg2, { type: 'CAGANER_CLUE', clue: 'Botifarra' });
+  assert.equal(cState.round.subPhase, 'guess');
+  const tvAfter = buildTvView(cState);
+  assert.equal(tvAfter.round.secretTarget, undefined, 'TV must still never leak secretTarget during guess');
+  assert.equal(tvAfter.round.clueEntries.length, 2);
+});
+
+test('v31: Raval 4 AM marked 18+ and 5 new Catalan packs pass full schema validation', () => {
+  const raval = SPICE_LEVELS.find((s) => s.id === 'raval');
+  assert.equal(raval?.adult, true);
+  assert.equal(raval?.label?.ca?.includes('18+'), true);
+
+  const newPacks = ['tarragona', 'lleida', 'pirineu', 'valles', 'cap_dany'];
+  for (const pid of newPacks) {
+    assert.ok(PACK_IDS.includes(pid), `PACK_IDS missing ${pid}`);
+    assert.ok(PACKS.some((p) => p.id === pid), `PACKS missing ${pid}`);
+  }
+  assert.equal(PACKS.length, 12);
+
+  const validSpices = new Set(['vermut', 'correfoc', 'raval']);
+  const datasets = [
+    ['caganer', CAGANER_SPECTRUMS, true],
+    ['coartada', COARTADA_CASES, true],
+    ['tio', TIO_CONTROLS, false],
+    ['rauxa', RAUXA_DILEMMAS, true],
+    ['dites', DITES_DB, true],
+    ['bomba', BOMBA_PROMPTS_DB, true],
+    ['qui_colla', QUI_COLLA_DB, true],
+    ['preu_just', PREU_JUST_DB, true]
+  ];
+
+  for (const [name, list, requiresSpice] of datasets) {
+    const ids = list.map((x) => x.id);
+    assert.equal(new Set(ids).size, ids.length, `Duplicate IDs in ${name}`);
+    for (const item of list) {
+      assert.ok(PACK_IDS.includes(item.pack), `Invalid pack "${item.pack}" in ${name}:${item.id}`);
+      if (requiresSpice || item.spice !== undefined) {
+        assert.ok(validSpices.has(item.spice), `Invalid spice "${item.spice}" in ${name}:${item.id}`);
+      }
+    }
+    for (const pid of newPacks) {
+      assert.ok(list.some((x) => x.pack === pid), `Dataset ${name} missing items for pack ${pid}`);
+    }
+  }
+
+  for (const ctrl of TIO_CONTROLS) {
+    assert.ok(ctrl.label.ca.length <= 14, `Tió label too long (${ctrl.label.ca}): ${ctrl.id}`);
+    if (ctrl.type === 'toggle' || ctrl.type === 'slider') {
+      assert.ok(ctrl.verb.ca.includes('{v}'), `Tió ${ctrl.id} verb missing {v}`);
+    }
+  }
+
+  for (const item of PREU_JUST_DB) {
+    assert.ok(item.min < item.answer && item.answer < item.max, `PreuJust bounds invalid: ${item.id}`);
+    const rem = Math.abs(((item.answer - item.min) / item.step) - Math.round((item.answer - item.min) / item.step));
+    assert.ok(rem < 1e-6, `PreuJust answer not aligned to step: ${item.id}`);
+  }
+});
+
 
 

@@ -36,7 +36,7 @@ const HOME_PRESETS = [
   {
     id: 'classic',
     label: 'Clàssic',
-    packs: ['barcelona', 'girona', 'banyoles', 'costa_brava', 'sobretaula', 'festa'],
+    packs: ['barcelona', 'girona', 'banyoles', 'costa_brava', 'tarragona', 'lleida', 'pirineu', 'valles', 'sobretaula', 'festa'],
     modes: DEFAULT_ALLOWED_MODES,
     spice: 'correfoc'
   },
@@ -50,7 +50,7 @@ const HOME_PRESETS = [
   {
     id: 'bcn',
     label: 'Només BCN',
-    packs: ['barcelona', 'sobretaula', 'festa'],
+    packs: ['barcelona', 'valles', 'sobretaula', 'festa'],
     modes: DEFAULT_ALLOWED_MODES,
     spice: 'correfoc'
   },
@@ -62,8 +62,15 @@ const HOME_PRESETS = [
     spice: 'vermut'
   },
   {
+    id: 'cap_dany',
+    label: 'Cap d’Any',
+    packs: ['cap_dany'],
+    modes: ['caganer', 'coartada', 'dites', 'bomba', 'qui_colla', 'rauxa'],
+    spice: 'correfoc'
+  },
+  {
     id: 'raval',
-    label: 'Rauxa 4 AM',
+    label: 'Rauxa 4 AM · 18+',
     packs: [...PACK_IDS],
     modes: ['caganer', 'coartada', 'rauxa', 'dites', 'bomba', 'qui_colla'],
     spice: 'raval'
@@ -143,9 +150,111 @@ function saveProfile(p) {
   } catch {}
 }
 
+const SESSION_TTL_MS = 3 * 60 * 60 * 1000;
+const TAB_ID_KEY = 'la_colla_tab_id';
+const SESSION_KEY = 'la_colla_session';
+const HOST_SNAPSHOT_KEY = 'la_colla_host_snapshot';
+
+function getOrCreateTabId() {
+  try {
+    let id = sessionStorage.getItem(TAB_ID_KEY);
+    if (!id) {
+      id = `p_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
+      sessionStorage.setItem(TAB_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+function saveStickySession(session) {
+  try {
+    const payload = JSON.stringify({ ...session, updatedAt: Date.now() });
+    sessionStorage.setItem(SESSION_KEY, payload);
+    localStorage.setItem(SESSION_KEY, payload);
+  } catch {}
+}
+
+function loadStickySession(roomCode = null) {
+  const tryParse = (raw) => {
+    if (!raw) return null;
+    try {
+      const s = JSON.parse(raw);
+      if (!s || !s.roomCode || !s.role || !s.updatedAt) return null;
+      if (Date.now() - Number(s.updatedAt) > SESSION_TTL_MS) return null;
+      if (roomCode && String(s.roomCode).toUpperCase() !== String(roomCode).toUpperCase()) return null;
+      return s;
+    } catch {
+      return null;
+    }
+  };
+  try {
+    return tryParse(sessionStorage.getItem(SESSION_KEY)) || tryParse(localStorage.getItem(SESSION_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function saveHostSnapshot(hostState) {
+  if (!hostState) return;
+  try {
+    const raw = JSON.stringify(hostState);
+    sessionStorage.setItem(HOST_SNAPSHOT_KEY, raw);
+    localStorage.setItem(HOST_SNAPSHOT_KEY, raw);
+  } catch {}
+}
+
+function loadHostSnapshot(roomCode) {
+  const tryParse = (raw) => {
+    if (!raw) return null;
+    try {
+      const st = JSON.parse(raw);
+      if (!st || !st.roomCode) return null;
+      if (roomCode && String(st.roomCode).toUpperCase() !== String(roomCode).toUpperCase()) return null;
+      return st;
+    } catch {
+      return null;
+    }
+  };
+  try {
+    return tryParse(sessionStorage.getItem(HOST_SNAPSHOT_KEY)) || tryParse(localStorage.getItem(HOST_SNAPSHOT_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function clearStickySession() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(HOST_SNAPSHOT_KEY);
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(HOST_SNAPSHOT_KEY);
+  } catch {}
+}
+
+function setStickyRoomHash(roomCode) {
+  if (!roomCode) return;
+  try {
+    const nextHash = `#r=${encodeURIComponent(String(roomCode).toUpperCase())}`;
+    if (window.location.hash !== nextHash) {
+      history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+    }
+  } catch {}
+}
+
+function clearRoomHash() {
+  try {
+    if (window.location.hash) {
+      history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  } catch {}
+}
+
 class LaCollaApp {
   constructor() {
     this.saved = loadSavedProfile();
+    this.tabId = getOrCreateTabId();
     this.lang = 'ca';
     this.spice = this.saved.spice || 'correfoc';
     this.selectedAvatar = this.saved.avatar || '';
@@ -166,6 +275,15 @@ class LaCollaApp {
     this.hostState = null;
     this.view = null;
     this.lastFxSeq = 0;
+
+    // Host failover state (kept in JS memory only on guests)
+    this.failoverSnapshot = null;
+    this.lastHostSeenAt = 0;
+    this.currentHostTerm = 0;
+    this.lastBackupSentAt = 0;
+    this.hostHbTimer = 0;
+    this.failoverWatchTimer = 0;
+    this.promotingToHost = false;
 
     // Estat de la connexió QR
     this.activeSlotId = null;
@@ -234,9 +352,11 @@ class LaCollaApp {
       onTvDisconnected: () => this.showToast('Pantalla TV desconnectada.'),
       onGuestConnected: ({ roomCode, hostName }) => this.onGuestConnected(roomCode, hostName),
       onHostDisconnected: () => this.onHostDisconnected(),
+      onRoomBroadcast: ({ from, msg }) => this.onRoomBroadcast(from, msg),
       onIceStatus: (info) => this.onIceStatus(info),
       onMessage: ({ from, msg }) => this.onNetMessage(from, msg)
     });
+    if (this.tabId) this.net.localId = this.tabId;
 
     this.hostLoopId = 0;
     this.botLoopId = 0;
@@ -311,9 +431,21 @@ class LaCollaApp {
     if (hash.startsWith('#r=')) {
       const roomId = extractRoomId(hash);
       if (!roomId) return;
-      try {
-        history.replaceState(null, '', window.location.pathname + window.location.search);
-      } catch {}
+      const saved = loadStickySession(roomId);
+      if (saved && !this.hostState && this.screen === 'home') {
+        if (saved.role === 'host') {
+          const snap = loadHostSnapshot(roomId);
+          if (snap) {
+            this.resumeHostFromSnapshot(snap, saved.localId || this.tabId);
+            return;
+          }
+        } else if (saved.role === 'guest' && this.playerName) {
+          this.joinPeerRoomByCode(roomId, { localId: saved.localId || this.tabId, isResume: true });
+          return;
+        }
+      }
+      if (this.hostState && String(this.hostState.roomCode).toUpperCase() === roomId) return;
+      if (this.view && String(this.view.roomCode).toUpperCase() === roomId) return;
       this.pendingJoinInvite = { kind: 'room', roomId };
       this.screen = 'home';
       this.render();
@@ -323,9 +455,7 @@ class LaCollaApp {
     if (hash.startsWith('#j=')) {
       const signalCode = extractSignalCode(hash);
       if (!signalCode) return;
-      try {
-        history.replaceState(null, '', window.location.pathname + window.location.search);
-      } catch {}
+      clearRoomHash();
       this.pendingJoinInvite = { kind: 'offer', signalCode };
       this.screen = 'home';
       this.render();
@@ -348,7 +478,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v30');
+    console.info('[LA COLLA] v31');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -477,11 +607,12 @@ class LaCollaApp {
   }
 
   renderSummaryPillsHtml(total) {
+    const ravalBadge = this.spice === 'raval' ? ' <span class="badge-18">18+</span>' : '';
     return `
       <span class="settings-summary-pill">${this.selectedModes.length}/${MODE_ORDER.length} proves · ${total}r</span>
       <span class="settings-summary-pill settings-summary-pill--geo">${escapeHtml(this.getGeoSummaryText())}</span>
-      <span class="settings-summary-pill">${this.selectedPacks.length}/7 baralles</span>
-      <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}</span>
+      <span class="settings-summary-pill">${this.selectedPacks.length}/${PACK_IDS.length} baralles</span>
+      <span class="settings-summary-pill settings-summary-pill--spice">${escapeHtml(this.getSpiceShortLabel())}${ravalBadge}</span>
     `;
   }
 
@@ -500,10 +631,18 @@ class LaCollaApp {
       b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
     });
 
-    // Actualitza la targeta resum i el botó d'inici al Lobby
+    // Actualitza la targeta resum i el botó d'inici al Lobby (respectant mín. 2 jugadors)
     const startLbl = this.root.querySelector('#start-match-label');
     if (startLbl) {
-      startLbl.textContent = `Encén el Correfoc! (${total} ${total === 1 ? 'ronda' : 'rondes'})`;
+      const players = this.view?.players || this.hostState?.players || [];
+      const humanCount = players.filter((p) => p.connected && !p.isBot).length;
+      const playStyle = this.view?.playStyle || this.hostState?.playStyle || 'p2p';
+      const canStart = playStyle === 'solo' || humanCount >= 2;
+      startLbl.textContent = canStart
+        ? `Encén el Correfoc! (${total} ${total === 1 ? 'ronda' : 'rondes'})`
+        : 'Esperant 1 amic més… (mín. 2)';
+      const startBtn = this.root.querySelector('#btn-start-match');
+      if (startBtn) startBtn.disabled = !canStart;
     }
     const pillsWrap = this.root.querySelector('#lobby-settings-pills');
     if (pillsWrap) {
@@ -543,13 +682,13 @@ class LaCollaApp {
     const iconEl = document.getElementById('settings-banner-icon');
     if (iconEl) iconEl.innerHTML = getSpriteSvg('spark', { size: 22 });
 
-    const GEO_IDS = ['barcelona', 'girona', 'banyoles', 'costa_brava'];
-    const THEME_IDS = ['sobretaula', 'festa', 'nadal'];
+    const GEO_IDS = ['barcelona', 'girona', 'banyoles', 'costa_brava', 'tarragona', 'lleida', 'pirineu', 'valles'];
+    const THEME_IDS = ['sobretaula', 'festa', 'nadal', 'cap_dany'];
     const geoPacks = PACKS.filter((p) => GEO_IDS.includes(p.id));
     const themePacks = PACKS.filter((p) => THEME_IDS.includes(p.id));
 
     const MODE_SHORT_DESC = {
-      caganer: 'Una pista i un dial del Porró per clavar el punt secret.',
+      caganer: 'Una pista (o 2 amb 6+ amics!) i el dial del Porró.',
       coartada: 'Mateix cas per a tothom: compartiu detalls i pacteu UNA excusa.',
       tio: 'Ordres creuades a crits i botó PINYA! simultani.',
       rauxa: 'Dilemes de colla per endevinar què faria qui és al Foc.',
@@ -580,11 +719,13 @@ class LaCollaApp {
       <section class="settings-section">
         <div class="settings-sec-head">
           <h2 class="settings-sec-title">Àmbit geogràfic</h2>
-          <span class="settings-sec-count" id="cfg-geo-count">${activeGeo.length}/4 zones</span>
+          <span class="settings-sec-count" id="cfg-geo-count">${activeGeo.length}/${GEO_IDS.length} zones</span>
         </div>
         <div class="preset-row" role="group" aria-label="Dreceres de territori">
           <button type="button" class="preset-chip ${sameSet(activeGeo, GEO_IDS) ? 'is-on' : ''}" data-geo-preset="all">Tot</button>
-          <button type="button" class="preset-chip ${sameSet(activeGeo, ['girona', 'banyoles', 'costa_brava']) ? 'is-on' : ''}" data-geo-preset="girones">Girona · Banyoles · CB</button>
+          <button type="button" class="preset-chip ${sameSet(activeGeo, ['girona', 'banyoles', 'costa_brava']) ? 'is-on' : ''}" data-geo-preset="girones">Girona · CB</button>
+          <button type="button" class="preset-chip ${sameSet(activeGeo, ['tarragona', 'lleida']) ? 'is-on' : ''}" data-geo-preset="pon_tgn">Tarragona · Lleida</button>
+          <button type="button" class="preset-chip ${sameSet(activeGeo, ['pirineu', 'valles']) ? 'is-on' : ''}" data-geo-preset="pir_val">Pirineu · Vallès</button>
           <button type="button" class="preset-chip ${sameSet(activeGeo, ['banyoles']) ? 'is-on' : ''}" data-geo-preset="banyoles">Banyoles</button>
           <button type="button" class="preset-chip ${sameSet(activeGeo, ['barcelona']) ? 'is-on' : ''}" data-geo-preset="bcn">Només BCN</button>
           <button type="button" class="preset-chip ${activeGeo.length === 0 ? 'is-on' : ''}" data-geo-preset="none">Cap zona</button>
@@ -595,7 +736,7 @@ class LaCollaApp {
       <section class="settings-section">
         <div class="settings-sec-head">
           <h2 class="settings-sec-title">Baralles temàtiques</h2>
-          <span class="settings-sec-count" id="cfg-theme-count">${THEME_IDS.filter((id) => this.selectedPacks.includes(id)).length}/3</span>
+          <span class="settings-sec-count" id="cfg-theme-count">${THEME_IDS.filter((id) => this.selectedPacks.includes(id)).length}/${THEME_IDS.length}</span>
         </div>
         <div class="settings-pack-grid">${themePacks.map(renderPackCard).join('')}</div>
       </section>
@@ -649,7 +790,7 @@ class LaCollaApp {
         </div>
         <div class="spice-grid">
           ${SPICE_LEVELS.map((sp) => `
-            <button type="button" class="spice-btn ${this.spice === sp.id ? 'selected' : ''}" data-cfg-spice="${sp.id}" aria-pressed="${this.spice === sp.id ? 'true' : 'false'}">${escapeHtml(t(sp.label, 'ca'))}</button>
+            <button type="button" class="spice-btn ${this.spice === sp.id ? 'selected' : ''}" data-cfg-spice="${sp.id}" aria-pressed="${this.spice === sp.id ? 'true' : 'false'}">${escapeHtml(t(sp.label, 'ca').replace(/\s*\(18\+\)\s*$/, ''))}${sp.adult ? ' <span class="badge-18">18+</span>' : ''}</button>
           `).join('')}
         </div>
       </section>
@@ -659,9 +800,9 @@ class LaCollaApp {
       const aGeo = GEO_IDS.filter((id) => this.selectedPacks.includes(id));
       const aTheme = THEME_IDS.filter((id) => this.selectedPacks.includes(id));
       const geoCnt = this.settingsDialogBody.querySelector('#cfg-geo-count');
-      if (geoCnt) geoCnt.textContent = `${aGeo.length}/4 zones`;
+      if (geoCnt) geoCnt.textContent = `${aGeo.length}/${GEO_IDS.length} zones`;
       const thCnt = this.settingsDialogBody.querySelector('#cfg-theme-count');
-      if (thCnt) thCnt.textContent = `${aTheme.length}/3`;
+      if (thCnt) thCnt.textContent = `${aTheme.length}/${THEME_IDS.length}`;
       const mdCnt = this.settingsDialogBody.querySelector('#cfg-modes-count');
       if (mdCnt) mdCnt.textContent = `${this.selectedModes.length}/${MODE_ORDER.length}`;
 
@@ -690,6 +831,8 @@ class LaCollaApp {
       const geoPresets = {
         all: GEO_IDS,
         girones: ['girona', 'banyoles', 'costa_brava'],
+        pon_tgn: ['tarragona', 'lleida'],
+        pir_val: ['pirineu', 'valles'],
         banyoles: ['banyoles'],
         bcn: ['barcelona'],
         none: []
@@ -739,11 +882,15 @@ class LaCollaApp {
           ? GEO_IDS
           : key === 'girones'
             ? ['girona', 'banyoles', 'costa_brava']
-            : key === 'banyoles'
-              ? ['banyoles']
-              : key === 'none'
-                ? []
-                : ['barcelona'];
+            : key === 'pon_tgn'
+              ? ['tarragona', 'lleida']
+              : key === 'pir_val'
+                ? ['pirineu', 'valles']
+                : key === 'banyoles'
+                  ? ['banyoles']
+                  : key === 'none'
+                    ? []
+                    : ['barcelona'];
         let keptThemes = this.selectedPacks.filter((p) => THEME_IDS.includes(p));
         if (key === 'none' && keptThemes.length === 0) {
           keptThemes = ['sobretaula', 'festa'];
@@ -879,6 +1026,7 @@ class LaCollaApp {
 
   startHostLoops() {
     this.stopHostLoops();
+    this.stopFailoverWatchdog();
     this.hostLoopId = setInterval(() => {
       if (!this.hostState) return;
       if (tickHostTimers(this.hostState, Date.now())) {
@@ -892,13 +1040,157 @@ class LaCollaApp {
         this.syncAllViews();
       }
     }, 1500);
+
+    if (this.net.mode === 'peerjs') {
+      this.hostHbTimer = setInterval(() => {
+        if (this.net.role !== 'host' || !this.hostState) return;
+        this.net.publishToRoomAll({
+          kind: 'HOST_HB',
+          term: this.hostState.hostTerm || 1,
+          hostId: this.net.localId
+        });
+      }, 2500);
+    }
   }
 
   stopHostLoops() {
     clearInterval(this.hostLoopId);
     clearInterval(this.botLoopId);
+    clearInterval(this.hostHbTimer);
     this.hostLoopId = 0;
     this.botLoopId = 0;
+    this.hostHbTimer = 0;
+  }
+
+  startFailoverWatchdog() {
+    this.stopFailoverWatchdog();
+    this.lastHostSeenAt = Date.now();
+    this.failoverWatchTimer = setInterval(() => {
+      if (this.net.role !== 'guest' || this.net.mode !== 'peerjs') return;
+      if (!this.failoverSnapshot || !this.net.hasOpenMqtt() || this.promotingToHost) return;
+      const snap = this.failoverSnapshot;
+      const activeGuests = (snap.players || [])
+        .filter((p) => !p.isBot && p.connected && p.id !== snap.hostId);
+      const myRank = activeGuests.findIndex((p) => p.id === this.net.localId);
+      if (myRank < 0) return;
+      const thresholdMs = 7500 + myRank * 2000;
+      if (Date.now() - this.lastHostSeenAt >= thresholdMs) {
+        this.attemptHostPromotion();
+      }
+    }, 1500);
+  }
+
+  stopFailoverWatchdog() {
+    clearInterval(this.failoverWatchTimer);
+    this.failoverWatchTimer = 0;
+  }
+
+  async attemptHostPromotion() {
+    if (this.promotingToHost || !this.failoverSnapshot || this.net.role !== 'guest') return;
+    this.promotingToHost = true;
+    try {
+      const next = JSON.parse(JSON.stringify(this.failoverSnapshot));
+      const oldHostId = next.hostId;
+      const newTerm = Math.max(this.currentHostTerm, next.hostTerm || 1) + 1;
+      next.hostTerm = newTerm;
+      next.hostId = this.net.localId;
+      for (const p of (next.players || [])) {
+        if (p.id === oldHostId) p.connected = false;
+        p.isHost = (p.id === this.net.localId);
+      }
+      this.hostState = next;
+      this.currentHostTerm = newTerm;
+      this.stopFailoverWatchdog();
+
+      await this.net.promoteGuestToHost(next.roomCode, this.net.localId, this.getMyProfile());
+      saveStickySession({ roomCode: next.roomCode, role: 'host', localId: this.net.localId });
+      saveHostSnapshot(this.hostState);
+      setStickyRoomHash(next.roomCode);
+      this.ensureTvBroadcastChannel(next.roomCode);
+      this.startHostLoops();
+      this.net.publishToRoomAll({
+        kind: 'HOST_MIGRATED',
+        term: newTerm,
+        hostId: this.net.localId,
+        newHostName: this.playerName || 'Un amic'
+      });
+      this.showToast('Has agafat el relleu com a amfitrió de la sala!', 3500);
+      this.syncAllViews();
+    } catch {
+      this.lastHostSeenAt = Date.now();
+    } finally {
+      this.promotingToHost = false;
+    }
+  }
+
+  async resumeHostFromSnapshot(snap, savedLocalId) {
+    this.screen = snap.phase === 'lobby' ? 'lobby' : 'game';
+    this.connectingStatus = 'Recuperant la sala…';
+    this.render();
+    try {
+      const { roomCode } = await this.net.startPeerHost(this.getMyProfile(), {
+        roomCode: snap.roomCode,
+        localId: savedLocalId || snap.hostId || this.tabId
+      });
+      this.connectingStatus = '';
+      this.hostState = snap;
+      this.hostState.hostId = this.net.localId;
+      this.hostState.hostTerm = Math.max(1, Number(this.hostState.hostTerm) || 1);
+      for (const p of (this.hostState.players || [])) {
+        if (p.id === this.net.localId) {
+          p.connected = true;
+          p.isHost = true;
+        }
+      }
+      this.currentHostTerm = this.hostState.hostTerm;
+      saveStickySession({ roomCode, role: 'host', localId: this.net.localId });
+      saveHostSnapshot(this.hostState);
+      setStickyRoomHash(roomCode);
+      this.ensureTvBroadcastChannel(roomCode);
+      this.startHostLoops();
+      this.showToast('Sala recuperada!', 2800);
+      this.syncAllViews();
+    } catch (err) {
+      this.connectingStatus = '';
+      clearStickySession();
+      clearRoomHash();
+      this.screen = 'home';
+      this.showToast(err?.message || 'No s’ha pogut recuperar la sala.', 3500);
+      this.render();
+    }
+  }
+
+  onRoomBroadcast(_from, msg) {
+    if (!msg) return;
+    if (msg.kind === 'HOST_HB') {
+      const term = Number(msg.term) || 1;
+      if (this.net.role === 'guest' && term >= this.currentHostTerm) {
+        this.currentHostTerm = term;
+        this.lastHostSeenAt = Date.now();
+      }
+    } else if (msg.kind === 'HOST_BACKUP' && msg.state) {
+      const term = Number(msg.term) || 1;
+      if (this.net.role === 'guest' && term >= this.currentHostTerm) {
+        this.currentHostTerm = term;
+        this.lastHostSeenAt = Date.now();
+        this.failoverSnapshot = msg.state;
+      }
+    } else if (msg.kind === 'HOST_MIGRATED') {
+      const term = Number(msg.term) || 1;
+      if (term <= this.currentHostTerm) return;
+      this.currentHostTerm = term;
+      this.lastHostSeenAt = Date.now();
+      if (this.net.role === 'host' && msg.hostId !== this.net.localId) {
+        // An older host came back after failover — step down cleanly to guest!
+        this.stopHostLoops();
+        const rc = this.hostState?.roomCode || this.net.roomCode;
+        this.hostState = null;
+        if (rc) this.joinPeerRoomByCode(rc, { localId: this.net.localId, isResume: true });
+      } else if (this.net.role === 'guest') {
+        this.showToast(`${msg.newHostName || 'Un amic'} ha agafat el relleu com a amfitrió!`, 3500);
+        this.net.sendToHost({ kind: 'HELLO', profile: this.getMyProfile() });
+      }
+    }
   }
 
   scheduleSyncAllViews(delayMs = 120) {
@@ -929,6 +1221,24 @@ class LaCollaApp {
       this.syncCoalesceTimer = 0;
     }
     if (!this.hostState) return;
+    if (this.net.mode === 'peerjs') {
+      this.hostState.hostId = this.hostState.hostId || this.net.localId;
+      this.hostState.hostTerm = this.hostState.hostTerm || 1;
+      saveHostSnapshot(this.hostState);
+      saveStickySession({ roomCode: this.hostState.roomCode, role: 'host', localId: this.net.localId });
+      setStickyRoomHash(this.hostState.roomCode);
+      const now = Date.now();
+      if (now - this.lastBackupSentAt >= 800) {
+        this.lastBackupSentAt = now;
+        this.net.publishToRoomAll({
+          kind: 'HOST_BACKUP',
+          term: this.hostState.hostTerm,
+          hostId: this.hostState.hostId,
+          state: this.hostState
+        });
+      }
+    }
+
     const hostView = buildPlayerView(this.hostState, this.net.localId);
     this.applyIncomingView(hostView);
 
@@ -995,6 +1305,11 @@ class LaCollaApp {
         this.applyHostConfigCommand(cmd);
         this.syncAllViews();
       } else if (cmd.type === 'START_GAME') {
+        const humanCount = this.hostState.players.filter((p) => p.connected && !p.isBot).length;
+        if (this.hostState.playStyle !== 'solo' && humanCount < 2) {
+          this.showToast('Calen com a mínim 2 jugadors per començar! (Per provar sol, entra al Mode Demo des de Normes.)', 3800);
+          return;
+        }
         startGame(this.hostState, {
           spice: cmd.spice || this.spice,
           lang: 'ca',
@@ -1098,6 +1413,12 @@ class LaCollaApp {
     const prevPhase = this.view?.phase;
     const prevRoundIdx = this.view?.roundIndex;
     this.view = view;
+    if (view?.hostTerm) {
+      this.currentHostTerm = Math.max(this.currentHostTerm || 0, Number(view.hostTerm) || 1);
+    }
+    if (this.net.role === 'guest') {
+      this.lastHostSeenAt = Date.now();
+    }
     this.screen = view.phase === 'lobby' ? 'lobby' : 'game';
     if (Array.isArray(view.allowedModes) && view.allowedModes.length > 0 && this.net.role !== 'host') {
       this.selectedModes = [...view.allowedModes];
@@ -1226,6 +1547,11 @@ class LaCollaApp {
             this.applyHostConfigCommand(msg.cmd);
             this.syncAllViews();
           } else if (msg.cmd.type === 'START_GAME') {
+            const humanCount = this.hostState.players.filter((p) => p.connected && !p.isBot).length;
+            if (this.hostState.playStyle !== 'solo' && humanCount < 2) {
+              this.showToast('Calen com a mínim 2 jugadors per començar! (Per provar sol, entra al Mode Demo des de Normes.)', 3800);
+              return;
+            }
             startGame(this.hostState, {
               spice: msg.cmd.spice || this.hostState.spice,
               lang: 'ca',
@@ -1323,11 +1649,11 @@ class LaCollaApp {
     this.render();
 
     try {
-      const { roomCode } = await this.net.startPeerHost(this.getMyProfile());
+      const { roomCode } = await this.net.startPeerHost(this.getMyProfile(), { localId: this.tabId });
       this.connectingStatus = '';
       this.hostState = createInitialState({
         roomCode,
-        hostPlayer: this.getMyProfile(),
+        hostPlayer: { ...this.getMyProfile(), id: this.net.localId },
         lang: 'ca',
         spice: this.spice,
         caganerRounds: this.caganerRounds,
@@ -1336,6 +1662,10 @@ class LaCollaApp {
         allowedPacks: this.selectedPacks,
         playStyle: 'p2p'
       });
+      this.currentHostTerm = this.hostState.hostTerm || 1;
+      saveStickySession({ roomCode, role: 'host', localId: this.net.localId });
+      saveHostSnapshot(this.hostState);
+      setStickyRoomHash(roomCode);
       this.ensureTvBroadcastChannel(roomCode);
       this.startHostLoops();
       this.syncAllViews();
@@ -1366,17 +1696,26 @@ class LaCollaApp {
     this.openHostInviteQrModal();
   }
 
-  async joinPeerRoomByCode(roomId) {
+  async joinPeerRoomByCode(roomId, { localId = null, isResume = false } = {}) {
     this.persistProfile();
+    const upperRoom = String(roomId || '').trim().toUpperCase();
     this.screen = 'lobby';
     this.view = null;
-    this.connectingStatus = `Connectant a la sala ${roomId}…`;
+    this.connectingStatus = isResume ? `Reconnectant a la sala ${upperRoom}…` : `Connectant a la sala ${upperRoom}…`;
     this.render();
 
     try {
-      await this.net.joinPeerRoom(roomId, this.getMyProfile());
+      const targetId = localId || this.tabId || this.net.localId;
+      await this.net.joinPeerRoom(upperRoom, this.getMyProfile(), { localId: targetId });
+      saveStickySession({ roomCode: upperRoom, role: 'guest', localId: this.net.localId });
+      setStickyRoomHash(upperRoom);
+      this.startFailoverWatchdog();
     } catch (err) {
       this.connectingStatus = '';
+      if (isResume) {
+        clearStickySession();
+        clearRoomHash();
+      }
       sound.playWobble();
       this.showToast(err.message || 'No s’ha pogut entrar a la sala.', 4200);
       this.screen = 'home';
@@ -1635,7 +1974,7 @@ class LaCollaApp {
         <div class="rules-pillars">
           <div class="rules-pillar">
             <span class="rules-pillar-ico">${getSpriteSvg('qui_colla', { size: 18 })}</span>
-            <strong>2–6 amics</strong>
+            <strong>2–10 amics</strong>
             <span>Tots en grup</span>
           </div>
           <div class="rules-pillar">
@@ -1773,7 +2112,7 @@ class LaCollaApp {
       <div class="rules-solo-box">
         <span class="rules-solo-label">Vols provar-ho sol abans de jugar amb amics?</span>
         <button type="button" class="btn btn-ghost btn-full btn-sm" id="btn-rules-solo-play">
-          ${getSpriteSvg('flame', { size: 15 })} Partida de prova amb bots
+          ${getSpriteSvg('flame', { size: 15 })} Mode Demo (1 jugador + bots)
         </button>
       </div>
     `;
@@ -1787,6 +2126,11 @@ class LaCollaApp {
   returnHome() {
     sound.playTap();
     this.stopHostLoops();
+    this.stopFailoverWatchdog();
+    clearStickySession();
+    clearRoomHash();
+    this.failoverSnapshot = null;
+    this.currentHostTerm = 0;
     clearTimeout(this.slideThrottleTimer);
     clearTimeout(this.syncCoalesceTimer);
     this.slideThrottleTimer = 0;
@@ -1816,6 +2160,28 @@ class LaCollaApp {
     this.screen = 'home';
     this.stage.setState({ castellTier: 1, escandol: 20 });
     this.render();
+  }
+
+  renderSkipVoteBar(v, label = 'Salta qui falta') {
+    if (!v || (v.players || []).filter((p) => !p.isBot && p.connected).length < 2) return '';
+    const sv = v.skipVotes || { count: 0, needed: 1, myVoted: false };
+    const softAt = v.round?.softDeadlineAt;
+    const softSec = softAt ? Math.max(0, Math.ceil((softAt - Date.now()) / 1000)) : null;
+    return `
+      <div class="skip-vote-bar">
+        <button type="button" class="btn-skip-vote ${sv.myVoted ? 'is-voted' : ''}" data-action-skip-vote>
+          ${sv.myVoted ? 'Votat ✓' : escapeHtml(label)} (${sv.count}/${sv.needed})
+        </button>
+        ${softSec !== null ? `<span class="soft-timer-pill" data-soft-deadline="${softAt}">⏱ ${softSec}s</span>` : ''}
+      </div>
+    `;
+  }
+
+  bindSkipVoteBtn() {
+    this.root.querySelector('[data-action-skip-vote]')?.addEventListener('click', () => {
+      sound.playTap();
+      this.sendAction({ type: 'SKIP_VOTE' });
+    });
   }
 
   // ==========================================================
@@ -1867,6 +2233,12 @@ class LaCollaApp {
       if (fill) fill.style.width = `${pct}%`;
       if (lbl) lbl.textContent = `${Math.ceil(rem / 1000)}s`;
     }
+    this.root?.querySelectorAll('[data-soft-deadline]').forEach((el) => {
+      const deadline = Number(el.dataset.softDeadline);
+      if (!Number.isFinite(deadline) || deadline <= 0) return;
+      const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      el.textContent = `⏱ ${sec}s`;
+    });
   }
 
   syncBriefingDialog() {
@@ -2059,7 +2431,7 @@ class LaCollaApp {
       <section class="ticket-card home-ticket-card">
         <div class="home-poster">
           ${buildGarlanda()}
-          <span class="home-kicker-pill">FESTA MAJOR · 2–6 AMICS</span>
+          <span class="home-kicker-pill">FESTA MAJOR · 2–10 AMICS</span>
           <div class="home-sticker-parade" aria-hidden="true">${stickers}</div>
           <h2 class="home-poster-title">Riu i fes el burro amb la colla!</h2>
           <p class="home-intro">Sense comptes ni apps: entreu per QR i passeu-ho bé amb 8 proves catalanes.</p>
@@ -2183,8 +2555,8 @@ class LaCollaApp {
           ${this.connectingStatus ? `<div class="clue-card">${escapeHtml(this.connectingStatus)}</div>` : ''}
 
           <div class="field-group">
-            <span class="field-label">Colla (${v.players.length}/6)</span>
-            <div class="roster-list">${rosterHtml}</div>
+            <span class="field-label">Colla (${v.players.length}/10)</span>
+            <div class="roster-list ${v.players.length > 6 ? 'player-grid-compact' : ''}">${rosterHtml}</div>
           </div>
 
           ${!isHost ? `
@@ -2212,9 +2584,16 @@ class LaCollaApp {
               <div class="settings-summary-meta" id="lobby-settings-pills">${this.renderSummaryPillsHtml(totalRounds)}</div>
             </div>
 
-            <button type="button" class="btn btn-primary btn-full" id="btn-start-match">
-              ${getSpriteSvg('flame', { size: 19 })} <span id="start-match-label">Encén el Correfoc! (${totalRounds} ${totalRounds === 1 ? 'ronda' : 'rondes'})</span>
-            </button>
+            ${(() => {
+              const humanCount = v.players.filter((p) => p.connected && !p.isBot).length;
+              const canStart = v.playStyle === 'solo' || humanCount >= 2;
+              return `
+                <button type="button" class="btn btn-primary btn-full" id="btn-start-match" ${canStart ? '' : 'disabled'}>
+                  ${getSpriteSvg('flame', { size: 19 })} <span id="start-match-label">${canStart ? `Encén el Correfoc! (${totalRounds} ${totalRounds === 1 ? 'ronda' : 'rondes'})` : 'Esperant 1 amic més… (mín. 2)'}</span>
+                </button>
+                ${!canStart ? `<p class="muted" style="text-align:center;font-size:0.78rem;margin:2px 0 0;">Comparteix el QR o el codi. Per provar sol, entra al <strong>Mode Demo</strong> des de Normes.</p>` : ''}
+              `;
+            })()}
           ` : `
             <p class="muted" style="text-align:center;">Esperant el Cap de Colla…</p>
           `}
@@ -2222,7 +2601,7 @@ class LaCollaApp {
       </section>
 
       <div class="lobby-foot-links">
-        <button type="button" class="text-link-btn" id="btn-leave-lobby">← Sortir</button>
+        <button type="button" class="text-link-btn" id="btn-leave-lobby">← Sortir de la sala</button>
         ${isHost ? `<button type="button" class="text-link-btn" id="btn-open-tv">Pantalla TV</button>` : ''}
         ${isHost && this.net.mode === 'peerjs' ? `<button type="button" class="text-link-btn" id="btn-switch-offline-qr">QR offline</button>` : ''}
       </div>
@@ -2482,7 +2861,7 @@ class LaCollaApp {
 
     if (r.subPhase === 'clue') {
       this.activeGuessRenderKey = '';
-      if (r.isClueGiver) {
+      if (r.isClueGiver && !r.myClueSubmitted) {
         const hints = (r.spectrum.hints.ca || [])
           .map((h) => `<button type="button" class="hint-chip ${this.caganerClueDraft === h ? 'picked' : ''}" data-hint="${escapeHtml(h)}"><span class="hint-plus" aria-hidden="true">+</span><span>${escapeHtml(h)}</span></button>`)
           .join('');
@@ -2493,14 +2872,14 @@ class LaCollaApp {
                 <span class="card-medallion">${getSpriteSvg('caganer', { size: 22 })}</span>
                 <div>
                   <div class="card-banner-title">El Caganer</div>
-                  <div class="card-banner-sub">Escriu una pista secreta</div>
+                  <div class="card-banner-sub">${r.cluesNeededCount > 1 ? `Escriu la pista (${r.cluesSubmittedCount || 0}/${r.cluesNeededCount})` : 'Escriu una pista secreta'}</div>
                 </div>
               </div>
               <span class="card-pill card-pill--ink">ETS TU</span>
             </div>
 
             <div class="panel-body">
-              <p class="game-lead">Només tu veus la diana. Inventa una pista perquè la colla clavi l’agulla!</p>
+              <p class="game-lead">${r.cluesNeededCount > 1 ? 'Doneu pista 2 persones alhora amb el mateix objectiu! No mireu la de l’altre.' : 'Només tu veus la diana. Inventa una pista perquè la colla clavi l’agulla!'}</p>
 
               ${this.renderPorroGaugeSvg({ target: r.secretTarget, needle: r.secretTarget, uid: 'clue' })}
               <div class="gauge-readout-wrap">
@@ -2562,6 +2941,12 @@ class LaCollaApp {
           this.sendAction({ type: 'CAGANER_CLUE', clue });
         });
       } else {
+        const giverNames = (Array.isArray(r.clueGiverIds) && r.clueGiverIds.length > 0 ? r.clueGiverIds : [r.clueGiverId])
+          .map((id) => v.players.find((p) => p.id === id)?.name || 'Amic')
+          .join(' i ');
+        const waitTitle = r.myClueSubmitted
+          ? 'Pista enviada! Esperant l’altra pista…'
+          : `${giverNames} ${(r.cluesNeededCount || 1) > 1 ? 'pensen les pistes…' : 'pensa una pista…'}`;
         this.root.innerHTML = `
           <section class="panel panel-framed">
             <div class="card-banner card-banner--caganer">
@@ -2569,19 +2954,21 @@ class LaCollaApp {
                 <span class="card-medallion">${getSpriteSvg('caganer', { size: 22 })}</span>
                 <div>
                   <div class="card-banner-title">El Caganer</div>
-                  <div class="card-banner-sub">Esperant pista</div>
+                  <div class="card-banner-sub">${r.cluesNeededCount > 1 ? `Esperant pistes (${r.cluesSubmittedCount || 0}/${r.cluesNeededCount})` : 'Esperant pista'}</div>
                 </div>
               </div>
-              <span class="card-pill">${escapeHtml((clueGiver?.name || 'CAGANER').toUpperCase())}</span>
+              <span class="card-pill">${escapeHtml(giverNames.slice(0, 14).toUpperCase())}</span>
             </div>
             <div class="panel-body">
-              <p class="game-lead">Quan arribi la pista, discutiu en veu alta on cau entre 0 i 100!</p>
-              ${this.renderPorroGaugeSvg({ needle: 50, uid: 'wait' })}
-              <h2 class="panel-heading" style="text-align:center;">${escapeHtml(clueGiver?.name || 'El Caganer')} pensa una pista…</h2>
+              <p class="game-lead">${r.myClueSubmitted ? 'No ensenyis la diana! En breu tota la colla mourà el dial.' : 'Quan arribi la pista, discutiu en veu alta on cau entre 0 i 100!'}</p>
+              ${this.renderPorroGaugeSvg({ target: r.isClueGiver ? r.secretTarget : null, needle: r.isClueGiver ? r.secretTarget : 50, uid: 'wait' })}
+              <h2 class="panel-heading" style="text-align:center;">${escapeHtml(waitTitle)}</h2>
               ${this.renderSpectrumPlates(leftTxt, rightTxt)}
+              ${this.renderSkipVoteBar(v, 'Avança')}
             </div>
           </section>
         `;
+        this.bindSkipVoteBtn();
       }
       return;
     }
@@ -2629,7 +3016,16 @@ class LaCollaApp {
         <div class="panel-body">
           <p class="game-lead">${r.isClueGiver ? 'No facis pistes amb la cara! Espera que la colla confirmi el dial.' : 'Toca el dial, llisca la barra o ajusta amb −/+ per clavar el número!'}</p>
 
-          <div class="clue-quote-box">«${escapeHtml(r.clueText)}»</div>
+          ${Array.isArray(r.clueEntries) && r.clueEntries.length > 1 ? `
+            <div class="caganer-dual-clues">
+              ${r.clueEntries.map((ce) => `
+                <div class="caganer-dual-clue-card">
+                  <span class="caganer-dual-clue-author">${escapeHtml(ce.name)}</span>
+                  <span class="caganer-dual-clue-text">«${escapeHtml(ce.text)}»</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="clue-quote-box">«${escapeHtml(r.clueText)}»</div>`}
 
           ${this.renderPorroGaugeSvg({
             target: r.isClueGiver ? r.secretTarget : null,
@@ -2657,13 +3053,16 @@ class LaCollaApp {
             <button type="button" class="btn btn-gold btn-full" id="btn-lock-dial" ${isLocked ? 'disabled' : ''}>
               ${isLocked ? 'Confirmat! Esperant la Colla…' : `${this.tr('lockIn')} (${dialVal})`}
             </button>
+            ${isLocked ? this.renderSkipVoteBar(v, 'Salta qui falta') : ''}
           ` : (this.isRoomController() ? `
             <button type="button" class="btn btn-primary btn-full" id="btn-force-reveal">Descobreix ara!</button>
-          ` : `<p class="muted" style="text-align:center;">Objectiu secret: <strong>${r.secretTarget}</strong></p>`)}
+            ${this.renderSkipVoteBar(v, 'Salta qui falta')}
+          ` : `<p class="muted" style="text-align:center;">Objectiu secret: <strong>${r.secretTarget}</strong></p>${this.renderSkipVoteBar(v, 'Salta qui falta')}`)}
         </div>
       </section>
     `;
 
+    this.bindSkipVoteBtn();
     const slider = this.root.querySelector('#porro-dial-range');
     const svgDial = this.root.querySelector('#porro-svg-dial');
     if (slider) {
@@ -2864,10 +3263,12 @@ class LaCollaApp {
           <p class="game-lead">En silenci! Heu de triar TOTS la mateixa resposta segons la coartada pactada.</p>
           <h2 class="panel-heading">${escapeHtml(t(qObj.q, 'ca'))}</h2>
           <div class="option-grid">${optsHtml}</div>
+          ${r.myAnswer !== null ? this.renderSkipVoteBar(v, 'Salta qui falta') : ''}
         </div>
       </section>
     `;
 
+    this.bindSkipVoteBtn();
     this.root.querySelectorAll('[data-opt]').forEach((btn) => {
       btn.addEventListener('click', () => {
         sound.playTap();
@@ -3114,6 +3515,7 @@ class LaCollaApp {
             <div class="panel-body">
               <p class="game-lead">Espera que ${escapeHtml(hotPlayer?.name || 'l’amic')} triï en secret; després votareu què ha triat!</p>
               <p class="dilemma-card">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</p>
+              ${this.renderSkipVoteBar(v, 'Salta torn')}
             </div>
           </section>
         `;
@@ -3132,6 +3534,7 @@ class LaCollaApp {
                 <h2 class="panel-heading">Vots rebuts</h2>
                 <div class="progress-dots">${dotsHtml}</div>
               </div>
+              ${this.renderSkipVoteBar(v, 'Salta qui falta')}
             </div>
           </section>
         `;
@@ -3143,12 +3546,14 @@ class LaCollaApp {
               <p class="game-lead">Debatiu en veu alta i voteu què creieu que ha triat ${escapeHtml(hotPlayer?.name || 'en secret')}!</p>
               <p class="dilemma-card">${escapeHtml(t(r.dilemma.prompt, 'ca'))}</p>
               <div class="option-grid">${optsHtml}</div>
+              ${r.myChoice !== null ? this.renderSkipVoteBar(v, 'Salta qui falta') : ''}
             </div>
           </section>
         `;
       }
     }
 
+    this.bindSkipVoteBtn();
     this.root.querySelectorAll('[data-rauxa-opt]').forEach((btn) => {
       btn.addEventListener('click', () => {
         sound.playSparkBurst();
@@ -3217,6 +3622,7 @@ class LaCollaApp {
                 <strong style="color:var(--ink);">«${escapeHtml(round.mySubmission)}»</strong>
               </div>
               <p class="muted" style="text-align:center;">Esperant que la resta de la colla enviï la seva… (${submittedIds.length}/${v.players.length})</p>
+              ${this.renderSkipVoteBar(v, 'Salta qui falta')}
             ` : `
               <p class="game-lead">Escriu un significat o final ben creïble per despistar la colla. Després votareu quina és la de veritat!</p>
               <textarea id="dites-input" class="dites-textarea" maxlength="140" rows="3" placeholder="Ex: allò que dius quan et deixes les claus a dins i el pa encara és calent…" aria-label="La teva definició inventada">${escapeHtml(this.ditesDraft)}</textarea>
@@ -3260,6 +3666,7 @@ class LaCollaApp {
           this.sendAction({ type: 'DITES_SUBMIT', text });
         });
       }
+      this.bindSkipVoteBtn();
       return;
     }
 
@@ -3300,14 +3707,17 @@ class LaCollaApp {
         <div class="panel-body">
           <div class="dites-card">
             <span class="dites-kind-pill">${escapeHtml(kindLabel)}</span>
+            ${(round.batchCount || 1) > 1 ? `<span class="batch-pill">Votació ${(round.batchIndex || 0) + 1}/${round.batchCount}</span>` : ''}
             <p class="dites-prompt">${escapeHtml(promptTxt)}</p>
           </div>
           <p class="game-lead">${round.myVote ? 'Esperant que voti la resta de la colla…' : 'Quina creus que és la resposta de veritat? No pots votar la teva!'}</p>
           <div class="dites-options">${optsHtml}</div>
+          ${round.myVote ? this.renderSkipVoteBar(v, 'Salta qui falta') : ''}
         </div>
       </section>
     `;
 
+    this.bindSkipVoteBtn();
     this.root.querySelectorAll('[data-dites-opt]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.disabled) return;
@@ -3469,10 +3879,12 @@ class LaCollaApp {
           <div class="qui-prompt-card">${escapeHtml(t(round.prompt, 'ca'))}</div>
           <p class="game-lead">${hasVoted ? 'Esperant el veredicte de la resta de la colla…' : 'Si com a mínim la meitat coincidiu, pugeu un pis al Castell!'}</p>
           <div class="qui-grid">${playersHtml}</div>
+          ${hasVoted ? this.renderSkipVoteBar(v, 'Salta qui falta') : ''}
         </div>
       </section>
     `;
 
+    this.bindSkipVoteBtn();
     this.root.querySelectorAll('[data-qui-target]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.disabled) return;
@@ -3531,6 +3943,11 @@ class LaCollaApp {
           ? 'Bloquejat! Esperant la Colla…'
           : `Bloquejar estimació (${formatPreuValue(shown, step)}${unit ? ` ${unit}` : ''})`;
       }
+      const skipSlot = this.root.querySelector('#preu-skip-slot');
+      if (skipSlot) {
+        skipSlot.innerHTML = isLocked ? this.renderSkipVoteBar(v, 'Salta qui falta') : '';
+        if (isLocked) this.bindSkipVoteBtn();
+      }
       return;
     }
 
@@ -3583,9 +4000,11 @@ class LaCollaApp {
               ? 'Bloquejat! Esperant la Colla…'
               : `Bloquejar estimació (${escapeHtml(formatPreuValue(currentVal, step))}${unit ? ` ${escapeHtml(unit)}` : ''})`}
           </button>
+          <div id="preu-skip-slot">${isLocked ? this.renderSkipVoteBar(v, 'Salta qui falta') : ''}</div>
         </div>
       </section>
     `;
+    if (isLocked) this.bindSkipVoteBtn();
 
     const slider = this.root.querySelector('#preu-range');
     const readout = this.root.querySelector('#preu-val-readout');
@@ -3774,11 +4193,26 @@ class LaCollaApp {
           <p class="muted">${escapeHtml(t(res.detail, 'ca'))}</p>
           ${extraHtml}
 
-          ${isHost ? `
-            <button type="button" class="btn btn-primary btn-full" id="btn-next-round">
-              ${escapeHtml(this.tr('nextRound'))} →
-            </button>
-          ` : `<p class="muted" style="text-align:center;">Esperant el Cap de Colla…</p>`}
+          ${(() => {
+            const sv = v.nextRoundVotes || v.skipVotes || { count: 0, needed: 1, myVoted: false };
+            const isSolo = (v.players || []).filter((p) => !p.isBot && p.connected).length < 2;
+            if (isSolo || isHost) {
+              return `
+                <button type="button" class="btn btn-primary btn-full" id="btn-next-round">
+                  ${escapeHtml(this.tr('nextRound'))} →
+                </button>
+                ${!isSolo ? this.renderSkipVoteBar(v, 'Següent ronda') : ''}
+              `;
+            }
+            return `
+              <button type="button" class="btn btn-primary btn-full" id="btn-skip-next-round">
+                ${sv.myVoted ? `Votat ✓ (${sv.count}/${sv.needed})` : `${escapeHtml(this.tr('nextRound'))} (${sv.count}/${sv.needed}) →`}
+              </button>
+            `;
+          })()}
+          <div class="lobby-leave-row">
+            <button type="button" class="text-link-btn btn-leave-room" id="btn-leave-game">← Sortir de la sala</button>
+          </div>
         </div>
       </section>
     `;
@@ -3787,6 +4221,12 @@ class LaCollaApp {
       sound.playTap();
       this.sendHostCommand({ type: 'NEXT_ROUND' });
     });
+    this.root.querySelector('#btn-skip-next-round')?.addEventListener('click', () => {
+      sound.playTap();
+      this.sendAction({ type: 'SKIP_VOTE' });
+    });
+    this.root.querySelector('#btn-leave-game')?.addEventListener('click', () => this.returnHome());
+    this.bindSkipVoteBtn();
   }
 
   // ---- FINAL DE PARTIDA ----

@@ -203,6 +203,52 @@ const PATHS = {
     <path d="M6.4 17.8 Q8.2 15.2 11.2 17.2 Q10.2 20.4 6.4 19.8 Z" fill="#197A54" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
     <path d="M17.6 17.8 Q15.8 15.2 12.8 17.2 Q13.8 20.4 17.6 19.8 Z" fill="#197A54" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
     <circle cx="12" cy="18.2" r="2.1" fill="#E03A2B" stroke="#16121A" stroke-width="1.4"/>
+  `,
+  timbaler: `
+    <rect x="4.5" y="10" width="15" height="9.2" rx="2.2" fill="#E03A2B" stroke="#16121A" stroke-width="1.8"/>
+    <ellipse cx="12" cy="10" rx="7.5" ry="2.6" fill="#FFFBF2" stroke="#16121A" stroke-width="1.8"/>
+    <path d="M6 12 L9.5 18 L13 12 L16.5 18 L19 12" fill="none" stroke="#F5B700" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M5.5 4.5 L10.2 9.4 M18.5 4.5 L13.8 9.4" stroke="#16121A" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="5" cy="4.2" r="1.4" fill="#F5B700" stroke="#16121A" stroke-width="1"/>
+    <circle cx="19" cy="4.2" r="1.4" fill="#F5B700" stroke="#16121A" stroke-width="1"/>
+  `,
+  pescador: `
+    <path d="M3 16.2 Q7.5 13.8 12 16.2 Q16.5 18.6 21 16.2 L19.8 19.6 H4.2 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M8.5 11.2 Q12 4.8 16.2 10.6" fill="#F5B700" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <rect x="6.6" y="10.4" width="10.8" height="2.6" rx="1.2" fill="#E03A2B" stroke="#16121A" stroke-width="1.5"/>
+    <path d="M5.2 21 Q9 19.2 12 21 Q15 22.8 18.8 21" fill="none" stroke="#2A6F97" stroke-width="1.8" stroke-linecap="round"/>
+  `,
+  pack_tarragona: `
+    <path d="M3.5 18.5 H20.5 V11.5 Q18.5 11.5 18.5 14 H16 V10.5 Q12 7.5 8 10.5 V14 H5.5 Q5.5 11.5 3.5 11.5 Z" fill="#D48C2E" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M7.5 18.5 V14.8 Q9.8 12.6 12 14.8 V18.5 Z" fill="#FFFBF2" stroke="#16121A" stroke-width="1.4"/>
+    <path d="M12 18.5 V14.8 Q14.2 12.6 16.5 14.8 V18.5 Z" fill="#FFFBF2" stroke="#16121A" stroke-width="1.4"/>
+    <circle cx="17.8" cy="6.2" r="2.6" fill="#F5B700" stroke="#16121A" stroke-width="1.4"/>
+  `,
+  pack_lleida: `
+    <path d="M12 3.6 Q17 6.8 17 12.6 Q17 17.8 12 19.2 Q7 17.8 7 12.6 Q7 6.8 12 3.6 Z" fill="#F5B700" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M9.4 10.4 Q12 8.2 14.6 10.4" fill="none" stroke="#16121A" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M9 13.8 H15 M10.2 16.2 H13.8" stroke="#16121A" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M6.2 19.8 H17.8" stroke="#E03A2B" stroke-width="2" stroke-linecap="round"/>
+  `,
+  pack_pirineu: `
+    <path d="M2.5 19.2 L9.2 6.8 L14 14.4 L16.8 10.2 L21.5 19.2 Z" fill="#1957A6" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M9.2 6.8 L7 11 L9.2 9.8 L11.4 11 Z" fill="#FFFBF2" stroke="#16121A" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M16.8 10.2 L15.2 13 L16.8 12.2 L18.4 13 Z" fill="#FFFBF2" stroke="#16121A" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M3 19.2 H21" stroke="#16121A" stroke-width="2" stroke-linecap="round"/>
+  `,
+  pack_valles: `
+    <path d="M3.5 18.6 L8.5 9.2 L13.8 14.6 L18 7.6 L21 18.6 Z" fill="#197A54" stroke="#16121A" stroke-width="1.7" stroke-linejoin="round"/>
+    <rect x="6.5" y="14.2" width="5" height="4.4" fill="#E03A2B" stroke="#16121A" stroke-width="1.4"/>
+    <rect x="12.5" y="12.8" width="5" height="5.8" fill="#1957A6" stroke="#16121A" stroke-width="1.4"/>
+    <circle cx="8.8" cy="5.6" r="2.2" fill="#F5B700" stroke="#16121A" stroke-width="1.4"/>
+  `,
+  pack_cap_dany: `
+    <path d="M6.2 4.2 L10.2 3.2 L11.6 10.8 Q12 13 9.8 13.4 Q7.6 13.8 7.2 11.6 Z" fill="#FFF0B8" stroke="#16121A" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M17.8 4.2 L13.8 3.2 L12.4 10.8 Q12 13 14.2 13.4 Q16.4 13.8 16.8 11.6 Z" fill="#FFF0B8" stroke="#16121A" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M9.6 13.4 L8.6 19.6 M6.6 19.6 H10.6 M14.4 13.4 L15.4 19.6 M13.4 19.6 H17.4" stroke="#16121A" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="4.8" cy="6.2" r="1.4" fill="#E03A2B"/>
+    <circle cx="19.2" cy="6.2" r="1.4" fill="#1957A6"/>
+    <circle cx="12" cy="2.6" r="1.5" fill="#F5B700"/>
   `
 };
 

@@ -11,23 +11,31 @@ import {
   TIO_CONTROLS_DB
 } from './content-db.js';
 import {
-  BOMBA_PROMPTS_DB,
-  DITES_DB,
-  PREU_JUST_DB,
-  QUI_COLLA_DB
+  BOMBA_PROMPTS_DB as BASE_BOMBA_PROMPTS_DB,
+  DITES_DB as BASE_DITES_DB,
+  PREU_JUST_DB as BASE_PREU_JUST_DB,
+  QUI_COLLA_DB as BASE_QUI_COLLA_DB
 } from './new-modes-db.js';
+import {
+  EXTRA_BOMBA_PROMPTS_DB,
+  EXTRA_CAGANER_SPECTRUMS,
+  EXTRA_COARTADA_CASES,
+  EXTRA_DITES_DB,
+  EXTRA_PREU_JUST_DB,
+  EXTRA_QUI_COLLA_DB,
+  EXTRA_RAUXA_DILEMMAS,
+  EXTRA_TIO_CONTROLS
+} from './extra-packs-db.js';
 
-export {
-  BOMBA_PROMPTS_DB,
-  DITES_DB,
-  PREU_JUST_DB,
-  QUI_COLLA_DB
-};
+export const BOMBA_PROMPTS_DB = [...BASE_BOMBA_PROMPTS_DB, ...EXTRA_BOMBA_PROMPTS_DB];
+export const DITES_DB = [...BASE_DITES_DB, ...EXTRA_DITES_DB];
+export const PREU_JUST_DB = [...BASE_PREU_JUST_DB, ...EXTRA_PREU_JUST_DB];
+export const QUI_COLLA_DB = [...BASE_QUI_COLLA_DB, ...EXTRA_QUI_COLLA_DB];
 
-export const CAGANER_SPECTRUMS = CAGANER_SPECTRUMS_DB;
-export const COARTADA_CASES = COARTADA_CASES_DB;
-export const TIO_CONTROLS = TIO_CONTROLS_DB;
-export const RAUXA_DILEMMAS = RAUXA_DILEMMAS_DB;
+export const CAGANER_SPECTRUMS = [...CAGANER_SPECTRUMS_DB, ...EXTRA_CAGANER_SPECTRUMS];
+export const COARTADA_CASES = [...COARTADA_CASES_DB, ...EXTRA_COARTADA_CASES];
+export const TIO_CONTROLS = [...TIO_CONTROLS_DB, ...EXTRA_TIO_CONTROLS];
+export const RAUXA_DILEMMAS = [...RAUXA_DILEMMAS_DB, ...EXTRA_RAUXA_DILEMMAS];
 
 export const NEW_MODE_HEADLINES = {
   dites_win: [
@@ -117,7 +125,9 @@ export const AVATARS = [
   { id: 'drac', name: { ca: 'El Drac' }, color: '#197A54' },
   { id: 'porro', name: { ca: 'El Porró' }, color: '#7D2E5E' },
   { id: 'calcot', name: { ca: 'Calçot' }, color: '#2A9D65' },
-  { id: 'iaia', name: { ca: 'La Iaia' }, color: '#B56576' }
+  { id: 'iaia', name: { ca: 'La Iaia' }, color: '#B56576' },
+  { id: 'timbaler', name: { ca: 'Timbaler' }, color: '#D95D39' },
+  { id: 'pescador', name: { ca: 'Pescador' }, color: '#2B7A78' }
 ];
 
 export const BOT_ROSTER = [
@@ -129,7 +139,7 @@ export const BOT_ROSTER = [
 export const SPICE_LEVELS = [
   { id: 'vermut', label: { ca: 'Vermut' }, tagline: { ca: 'Pica-pica picantó' } },
   { id: 'correfoc', label: { ca: 'Correfoc' }, tagline: { ca: 'Espurnes, escàndol i caos' } },
-  { id: 'raval', label: { ca: 'Raval 4 AM' }, tagline: { ca: 'Rauxa sense frens' } }
+  { id: 'raval', label: { ca: 'Raval 4 AM (18+)' }, tagline: { ca: 'Rauxa sense frens · Només +18' }, adult: true }
 ];
 
 export const PACKS = [
@@ -137,9 +147,14 @@ export const PACKS = [
   { id: 'girona', label: { ca: 'Girona' }, tagline: { ca: 'Barri Vell, Onyar i temps de flors' } },
   { id: 'banyoles', label: { ca: 'Banyoles' }, tagline: { ca: 'L’Estany, rem i històries del Pla' } },
   { id: 'costa_brava', label: { ca: 'Costa Brava' }, tagline: { ca: 'Caletes, tramuntana i camí de ronda' } },
+  { id: 'tarragona', label: { ca: 'Tarragona' }, tagline: { ca: 'Reus, calçots, Delta i amfiteatre' } },
+  { id: 'lleida', label: { ca: 'Lleida' }, tagline: { ca: 'Caragols, boira i accent de Ponent' } },
+  { id: 'pirineu', label: { ca: 'Pirineu' }, tagline: { ca: 'Esquí, bolets, Cadí i Andorra' } },
+  { id: 'valles', label: { ca: 'Vallès' }, tagline: { ca: 'Sabadell, Terrassa, FGC i C-58' } },
   { id: 'sobretaula', label: { ca: 'Bar i sobretaula' }, tagline: { ca: 'Vermut, braves, WhatsApp i vida quotidiana' } },
   { id: 'festa', label: { ca: 'Festa Major' }, tagline: { ca: 'Concerts, places i matinades' } },
-  { id: 'nadal', label: { ca: 'Nadal' }, tagline: { ca: 'Tió, escudella i sobremeses eternes' } }
+  { id: 'nadal', label: { ca: 'Nadal' }, tagline: { ca: 'Tió, escudella i sobremeses eternes' } },
+  { id: 'cap_dany', label: { ca: 'Cap d’Any' }, tagline: { ca: '12 raïms, cava, cotilló i xurros' } }
 ];
 
 export const PACK_IDS = PACKS.map((p) => p.id);

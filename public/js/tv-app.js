@@ -6,10 +6,8 @@ import {
   addPlayer,
   applyPlayerAction,
   buildPlayerView,
-  buildRoundQueue,
   buildTvView,
   createInitialState,
-  normalizeModeRounds,
   removeOrMarkOffline,
   replacePlayerId,
   runBotStep,
@@ -22,58 +20,16 @@ import { buildRoomUrl, extractRoomId } from './sdp-codec.js';
 import { getSpriteSvg } from './sprites.js';
 import { FestaStage } from './stage-canvas.js';
 import { isSoloTestMatch, trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
-
-const MODE_NAMES_CA = {
-  caganer: 'CAGANER',
-  tio: 'TIÓ',
-  coartada: 'COARTADA',
-  rauxa: 'RAUXA',
-  dites: 'DITES',
-  bomba: 'BOMBA',
-  qui_colla: 'QUI DE LA COLLA',
-  preu_just: 'PREU JUST'
-};
-
-const MODE_LABELS = [
-  { id: 'caganer', icon: 'caganer', label: 'Caganer' },
-  { id: 'coartada', icon: 'coartada', label: 'Coartada' },
-  { id: 'tio', icon: 'tio', label: 'Caga Tió' },
-  { id: 'rauxa', icon: 'rauxa', label: 'Rauxa' },
-  { id: 'dites', icon: 'dites', label: 'Dites i Mots' },
-  { id: 'bomba', icon: 'bomba', label: 'Passa la Bomba' },
-  { id: 'qui_colla', icon: 'qui_colla', label: 'Qui de la Colla' },
-  { id: 'preu_just', icon: 'preu_just', label: 'El Preu Just' }
-];
-
-const FUSE_LABELS_CA = {
-  calm: 'Metxa llarga',
-  warm: 'Espurnes!',
-  panic: 'A punt de petar!'
-};
-
-function formatNumCa(value, step = 1) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return String(value ?? '');
-  const s = String(step ?? 1);
-  const decimals = s.includes('.') ? s.split('.')[1].length : 0;
-  try {
-    return num.toLocaleString('ca-ES', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: decimals
-    });
-  } catch {
-    return decimals > 0 ? num.toFixed(decimals) : String(Math.round(num));
-  }
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import {
+  FUSE_LABELS_CA,
+  MODE_LABELS,
+  MODE_NAMES_CA,
+  applyHostConfigPatch,
+  escapeHtml,
+  formatNumCa,
+  renderPorroGaugeSvg,
+  tickSoftDeadlines
+} from './ui-shared.js';
 
 class LaCollaTvApp {
   constructor() {
@@ -126,7 +82,7 @@ class LaCollaTvApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v31 · Mode TV');
+    console.info('[LA COLLA] v32 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -400,26 +356,7 @@ class LaCollaTvApp {
         if (!sender?.isHost) return;
         const cmd = msg.cmd;
         if (cmd.type === 'SET_MODES' || cmd.type === 'SET_CONFIG') {
-          if (Array.isArray(cmd.allowedModes) && cmd.allowedModes.length > 0) {
-            this.hostState.allowedModes = cmd.allowedModes;
-          }
-          if (Array.isArray(cmd.allowedPacks) && cmd.allowedPacks.length > 0) {
-            const validPacks = cmd.allowedPacks.filter((id) => PACK_IDS.includes(id));
-            if (validPacks.length > 0) this.hostState.allowedPacks = validPacks;
-          }
-          if (cmd.spice) {
-            this.hostState.spice = cmd.spice;
-          }
-          if (cmd.modeRounds && typeof cmd.modeRounds === 'object') {
-            this.hostState.modeRounds = normalizeModeRounds(cmd.modeRounds, this.hostState.caganerRounds);
-            this.hostState.caganerRounds = this.hostState.modeRounds.caganer;
-          } else if (cmd.caganerRounds !== undefined) {
-            this.hostState.caganerRounds = Math.max(1, Math.min(4, Number(cmd.caganerRounds) || 1));
-            this.hostState.modeRounds = normalizeModeRounds(this.hostState.modeRounds, this.hostState.caganerRounds);
-            this.hostState.modeRounds.caganer = this.hostState.caganerRounds;
-          }
-          this.hostState.roundQueue = buildRoundQueue(this.hostState.allowedModes, this.hostState.modeRounds || this.hostState.caganerRounds);
-          this.hostState.totalRounds = this.hostState.roundQueue.length;
+          applyHostConfigPatch(this.hostState, cmd, { packIds: PACK_IDS });
           this.syncJackboxViews();
         } else if (cmd.type === 'START_GAME') {
           const humanCount = this.hostState.players.filter((p) => p.connected && !p.isBot).length;
@@ -524,12 +461,7 @@ class LaCollaTvApp {
       if (fill) fill.style.width = `${Math.min(100, (rem / total) * 100)}%`;
       if (sec) sec.textContent = `${Math.ceil(rem / 1000)}s`;
     }
-    this.root?.querySelectorAll('[data-soft-deadline]').forEach((el) => {
-      const deadline = Number(el.dataset.softDeadline);
-      if (!Number.isFinite(deadline) || deadline <= 0) return;
-      const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      el.textContent = `⏱ ${sec}s`;
-    });
+    tickSoftDeadlines(this.root);
   }
 
   ensureStageMounted() {
@@ -546,119 +478,6 @@ class LaCollaTvApp {
     } else if (this.stage && this.view) {
       this.stage.setState({ castellTier: this.view.castellTier, escandol: this.view.escandol });
     }
-  }
-
-  renderPorroGaugeSvg({ target = null, needle = null, pins = [], uid = 'tv' }) {
-    const cx = 140;
-    const cy = 132;
-    const rOut = 108;
-    const rIn = 70;
-    const clipId = `porro-clip-${uid}`;
-    const gradBaseId = `porro-base-${uid}`;
-
-    const clamp = (v) => Math.max(0, Math.min(100, v));
-    const valToRad = (v) => Math.PI - (clamp(v) / 100) * Math.PI;
-    const polar = (v, rad = rOut) => {
-      const a = valToRad(v);
-      return [cx + Math.cos(a) * rad, cy - Math.sin(a) * rad];
-    };
-    const annularWedge = (v1, v2, outer = rOut, inner = rIn) => {
-      const a1 = clamp(v1);
-      const a2 = clamp(v2);
-      if (a2 <= a1) return '';
-      const [ox1, oy1] = polar(a1, outer);
-      const [ox2, oy2] = polar(a2, outer);
-      const [ix2, iy2] = polar(a2, inner);
-      const [ix1, iy1] = polar(a1, inner);
-      const large = (a2 - a1) > 50 ? 1 : 0;
-      return `M ${ox1.toFixed(1)} ${oy1.toFixed(1)} A ${outer} ${outer} 0 ${large} 1 ${ox2.toFixed(1)} ${oy2.toFixed(1)} L ${ix2.toFixed(1)} ${iy2.toFixed(1)} A ${inner} ${inner} 0 ${large} 0 ${ix1.toFixed(1)} ${iy1.toFixed(1)} Z`;
-    };
-
-    const ringPath = annularWedge(0, 100, rOut, rIn);
-
-    const ticks = [];
-    for (let v = 5; v < 100; v += 5) {
-      const isMajor = v % 10 === 0;
-      const isQuarter = v % 25 === 0;
-      const len = isQuarter ? 12 : (isMajor ? 8.5 : 5);
-      const [x1, y1] = polar(v, rIn);
-      const [x2, y2] = polar(v, rIn + len);
-      ticks.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#16121A" stroke-opacity="${isMajor ? 0.55 : 0.25}" stroke-width="${isQuarter ? 2.2 : (isMajor ? 1.6 : 1.1)}" stroke-linecap="round"/>`);
-    }
-
-    let targetZones = '';
-    let targetOuterPip = '';
-    if (target !== null) {
-      const closeWedge = annularWedge(target - 22, target + 22, rOut, rIn);
-      const bullWedge = annularWedge(target - 10, target + 10, rOut, rIn);
-      const [tx1, ty1] = polar(target, rIn + 2);
-      const [tx2, ty2] = polar(target, rOut - 2);
-      const tDeg = -90 + (clamp(target) / 100) * 180;
-      targetZones = `
-        <path d="${closeWedge}" fill="#F5B700" stroke="#16121A" stroke-width="1.8"/>
-        <path d="${bullWedge}" fill="#E03A2B" stroke="#16121A" stroke-width="1.8"/>
-        <line x1="${tx1.toFixed(1)}" y1="${ty1.toFixed(1)}" x2="${tx2.toFixed(1)}" y2="${ty2.toFixed(1)}" stroke="#FFFBF2" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round"/>
-      `;
-      targetOuterPip = `<g transform="rotate(${tDeg.toFixed(1)} ${cx} ${cy})"><polygon points="${cx},${cy - rOut - 2} ${cx - 6},${cy - rOut - 12} ${cx + 6},${cy - rOut - 12}" fill="#F5B700" stroke="#16121A" stroke-width="2" stroke-linejoin="round"/></g>`;
-    }
-
-    const pinSvg = (pins || []).map((pin) => {
-      const [p1x, p1y] = polar(pin.value, rOut + 1);
-      const [p2x, p2y] = polar(pin.value, rOut + 12);
-      return `
-        <g>
-          <line x1="${p1x.toFixed(1)}" y1="${p1y.toFixed(1)}" x2="${p2x.toFixed(1)}" y2="${p2y.toFixed(1)}" stroke="#16121A" stroke-width="2.2"/>
-          <circle cx="${p2x.toFixed(1)}" cy="${p2y.toFixed(1)}" r="7" fill="${pin.color || '#1957A6'}" stroke="#16121A" stroke-width="2.2"/>
-          <title>${escapeHtml(pin.name)}: ${pin.value}</title>
-        </g>
-      `;
-    }).join('');
-
-    let needleSvg = '';
-    if (needle !== null) {
-      const deg = -90 + (clamp(needle) / 100) * 180;
-      const tipY = cy - rIn - 24;
-      needleSvg = `
-        <g transform="rotate(${deg.toFixed(1)} ${cx} ${cy})">
-          <polygon points="${cx - 4.8},${cy} ${cx},${tipY} ${cx + 4.8},${cy}" fill="#16121A" stroke="#16121A" stroke-width="1.4" stroke-linejoin="round"/>
-          <line x1="${cx}" y1="${cy - 14}" x2="${cx}" y2="${tipY + 13}" stroke="#FFFBF2" stroke-width="1.8" stroke-linecap="round"/>
-        </g>
-      `;
-    }
-
-    return `
-      <div class="tv-gauge-wrap">
-        <svg class="gauge-svg" viewBox="0 0 280 158" aria-hidden="true">
-          <defs>
-            <clipPath id="${clipId}">
-              <path d="${ringPath}"/>
-            </clipPath>
-            <linearGradient id="${gradBaseId}" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#DCEBFF"/>
-              <stop offset="50%" stop-color="#FFFBF2"/>
-              <stop offset="100%" stop-color="#FFE1DA"/>
-            </linearGradient>
-          </defs>
-          <path d="${ringPath}" transform="translate(3, 3.5)" fill="#16121A" opacity="0.16"/>
-          <path d="${ringPath}" fill="url(#${gradBaseId})"/>
-          <g clip-path="url(#${clipId})">
-            ${targetZones}
-            ${ticks.join('')}
-          </g>
-          <path d="${ringPath}" fill="none" stroke="#16121A" stroke-width="3" stroke-linejoin="round"/>
-          ${targetOuterPip}
-          ${pinSvg}
-          ${needleSvg}
-          <circle cx="${cx}" cy="${cy}" r="12.5" fill="#F5B700" stroke="#16121A" stroke-width="2.8"/>
-          <circle cx="${cx}" cy="${cy}" r="6.8" fill="#FFFBF2" stroke="#16121A" stroke-width="2"/>
-          <circle cx="${cx}" cy="${cy}" r="2.8" fill="#E03A2B"/>
-          <rect x="37" y="140" width="28" height="16" rx="8" fill="#DCEBFF" stroke="#16121A" stroke-width="1.6"/>
-          <text x="51" y="151.5" text-anchor="middle" font-size="10" font-weight="900" font-family="var(--font-mono)" fill="#113F7A">0</text>
-          <rect x="211" y="140" width="36" height="16" rx="8" fill="#FFE1DA" stroke="#16121A" stroke-width="1.6"/>
-          <text x="229" y="151.5" text-anchor="middle" font-size="10" font-weight="900" font-family="var(--font-mono)" fill="#B92619">100</text>
-        </svg>
-      </div>
-    `;
   }
 
   render() {
@@ -850,14 +669,23 @@ class LaCollaTvApp {
   buildBoardHtml(v) {
     if (v.phase === 'round_result' && v.lastResult) {
       const res = v.lastResult;
-      const deltaLabel = `${res.deltaTier >= 0 ? `+${res.deltaTier}` : res.deltaTier} ${Math.abs(res.deltaTier) === 1 ? 'PIS' : 'PISOS'}`;
       const boardTint = ['dites', 'bomba', 'qui_colla', 'preu_just'].includes(res.mode) ? ` tv-board-${res.mode}` : '';
       const playerById = (id) => v.players.find((p) => p.id === id);
       let extra = '';
 
       if (res.mode === 'caganer' && res.revealData) {
         extra = `
-          ${this.renderPorroGaugeSvg({ target: res.revealData.target, needle: res.revealData.average, uid: 'tvres' })}
+          ${renderPorroGaugeSvg({
+            target: res.revealData.target,
+            needle: res.revealData.average,
+            uid: 'tvres',
+            wrapClass: 'tv-gauge-wrap',
+            svgId: '',
+            pinsLayerId: '',
+            needleGroupId: '',
+            pinRadius: 7,
+            pinStrokeWidth: 2.2
+          })}
           <div class="gauge-readout-wrap">
             <span class="gauge-readout-pill" style="font-size:1.3rem;padding:8px 20px;">OBJ <strong>${res.revealData.target}</strong> · COLLA <strong>${res.revealData.average}</strong></span>
           </div>
@@ -1096,7 +924,18 @@ class LaCollaTvApp {
             </div>
             ${clueHeaderHtml}
           </div>
-          ${this.renderPorroGaugeSvg({ target: null, needle: null, pins: r.subPhase === 'guess' ? pins : [], uid: 'tvcag' })}
+          ${renderPorroGaugeSvg({
+            target: null,
+            needle: null,
+            pins: r.subPhase === 'guess' ? pins : [],
+            uid: 'tvcag',
+            wrapClass: 'tv-gauge-wrap',
+            svgId: '',
+            pinsLayerId: '',
+            needleGroupId: '',
+            pinRadius: 7,
+            pinStrokeWidth: 2.2
+          })}
           <div class="spectrum-plates tv-spectrum-plates">
             <div class="spectrum-plate spectrum-plate--left">
               <span class="spectrum-num">0</span>

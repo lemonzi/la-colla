@@ -65,6 +65,12 @@ import {
   packSignal,
   unpackSignal
 } from '../public/js/sdp-codec.js';
+import {
+  applyHostConfigPatch,
+  escapeHtml,
+  formatNumCa,
+  renderPorroGaugeSvg
+} from '../public/js/ui-shared.js';
 
 const SAMPLE_OFFER_SDP = [
   'v=0',
@@ -1009,7 +1015,7 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28|v29|v30)\b|\?v=(?:19|22|23|24|25|26|27|28|29|30)\b/.test(content)) {
+    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28|v29|v30|v31)\b|\?v=(?:19|22|23|24|25|26|27|28|29|30|31)\b/.test(content)) {
       staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
@@ -1024,13 +1030,13 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v31'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v31\s*</.test(appJs), false, 'app.js must not render visible v31 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v32'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v32\s*</.test(appJs), false, 'app.js must not render visible v32 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v31 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v32 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
-  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v30 references in: ${staleVersionHits.join(', ')}`);
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v31 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });
 
@@ -1192,16 +1198,19 @@ test('v28: anonymous GoatCounter telemetry disables on localhost/file: and emits
 });
 
 test('v29: Porró gauge SVG drops coreWedge/+1/+2/rainbow rim and game-engine detail.ca drops pisos/Barretina', () => {
+  const src = fs.readFileSync(path.resolve(process.cwd(), 'public/js/ui-shared.js'), 'utf8');
+  const start = src.indexOf('renderPorroGaugeSvg(');
+  assert.ok(start >= 0, 'ui-shared.js missing renderPorroGaugeSvg');
+  const slice = src.slice(start, start + 4800);
+  assert.equal(slice.includes('coreWedge'), false, 'ui-shared.js should not render coreWedge');
+  assert.equal(slice.includes('gradRimId'), false, 'ui-shared.js should not render rainbow outer rim');
+  assert.equal(/>\+1</.test(slice), false, 'ui-shared.js should not render +1 wedge label');
+  assert.equal(/>\+2</.test(slice), false, 'ui-shared.js should not render +2 wedge label');
+  assert.equal(slice.includes('stroke-dasharray="4 3"'), true, 'ui-shared.js should render dashed center target line');
+
   for (const rel of ['public/js/app.js', 'public/js/tv-app.js']) {
-    const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
-    const start = src.indexOf('renderPorroGaugeSvg(');
-    assert.ok(start >= 0, `${rel} missing renderPorroGaugeSvg`);
-    const slice = src.slice(start, start + 4800);
-    assert.equal(slice.includes('coreWedge'), false, `${rel} should not render coreWedge`);
-    assert.equal(slice.includes('gradRimId'), false, `${rel} should not render rainbow outer rim`);
-    assert.equal(/>\+1</.test(slice), false, `${rel} should not render +1 wedge label`);
-    assert.equal(/>\+2</.test(slice), false, `${rel} should not render +2 wedge label`);
-    assert.equal(slice.includes('stroke-dasharray="4 3"'), true, `${rel} should render dashed center target line`);
+    const consumer = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+    assert.equal(/\n\s*renderPorroGaugeSvg\([^)]*\)\s*\{/.test(consumer), false, `${rel} should delegate Porró gauge to ui-shared.js`);
   }
 
   const engine = fs.readFileSync(path.resolve(process.cwd(), 'public/js/game-engine.js'), 'utf8');
@@ -1459,6 +1468,37 @@ test('v31: Raval 4 AM marked 18+ and 5 new Catalan packs pass full schema valida
     assert.ok(rem < 1e-6, `PreuJust answer not aligned to step: ${item.id}`);
   }
 });
+
+test('v32: ui-shared.js helpers work cleanly and sw.js ASSETS covers every public/js/*.js module', () => {
+  assert.equal(escapeHtml('<a href="x">\'&'), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;');
+  assert.equal(formatNumCa(12.5, 0.5), '12,5');
+  assert.equal(formatNumCa(1200, 1).replace(/[\s.]/g, ''), '1200');
+
+  const gauge = renderPorroGaugeSvg({ target: 50, needle: 40, pins: [{ name: 'Aina', value: 40 }], uid: 't32' });
+  assert.ok(gauge.includes('porro-clip-t32'));
+  assert.ok(gauge.includes('porro-pins-layer'));
+  assert.ok(gauge.includes('porro-needle-group'));
+
+  const st = createInitialState({ roomCode: 'CFG-32', playStyle: 'p2p' });
+  applyHostConfigPatch(st, {
+    allowedModes: ['caganer', 'dites'],
+    allowedPacks: ['nadal', 'invalid_pack'],
+    modeRounds: { caganer: 2, dites: 3 },
+    spice: 'raval'
+  }, { packIds: PACK_IDS });
+  assert.deepEqual(st.allowedModes, ['caganer', 'dites']);
+  assert.deepEqual(st.allowedPacks, ['nadal']);
+  assert.equal(st.spice, 'raval');
+  assert.equal(st.caganerRounds, 2);
+  assert.equal(st.totalRounds, 5);
+
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
+  const jsFiles = fs.readdirSync(path.resolve(process.cwd(), 'public/js')).filter((f) => f.endsWith('.js')).sort();
+  for (const file of jsFiles) {
+    assert.ok(swSrc.includes(`'./js/${file}'`), `public/sw.js ASSETS missing ./js/${file}`);
+  }
+});
+
 
 
 

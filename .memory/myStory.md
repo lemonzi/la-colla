@@ -78,7 +78,21 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
   - Routed all solo/bot test events cleanly to `event/solo/{match-start,host/*,spice/*,pack/*,mode/*,match-end}` (skipping `event/players/*`) so real multiplayer metrics (`event/...`) stay unpolluted. Also passed human-only `playerCount` for real matches.
   - Bumped cache-busting to **`v30`** (`sw.js`, `?v=30`, `console.info`, `p2p.js`) and added `v30` unit test (`30/30` passing).
 
+- Shipped **`v31` — 10 Players, Sticky `#r=` Refresh Recovery, Host Failover, Skip Vote, Soft Timer, Dual-Clue Caganer, 5 New Packs (`507` items), `18+` Badge & Min-2 Guard**:
+  - Added sticky `#r=<ROOM>` session/snapshot recovery (`sessionStorage` + `localStorage` with `tabId` and 3h TTL) and MQTT `/all` host failover (`HOST_HB`, `HOST_BACKUP`, `HOST_MIGRATED` with staggered election & older-host step-down).
+  - Expanded rooms to **2–10 players** (`MAX_PLAYERS = 10`, new `timbaler` & `pescador` avatars), added collective **`SKIP_VOTE`** (>50% connected humans) & automatic **`SOFT_TIMER_MS = 14000`** (arms at ≥75% responses), plus large-group scaling (`bomba` `targetPasses <= 14`, `tio` *Pinya!* 75% at ≥6, `dites` 2-batch parallel split at ≥7, and dual-clue *El Caganer* at ≥6 humans).
+  - Enforced **minimum 2 players** for normal P2P/TV rooms (Start button disabled with *"Esperant 1 amic més… (mín. 2)"*; bots auto-fill ONLY in explicit **Mode Demo (1 jugador + bots)** inside `#rules-dialog`).
+  - Added `18+` badge (`adult: true`) to *Raval 4 AM* and **5 new Catalan packs** (`tarragona`, `lleida`, `pirineu`, `valles`, `cap_dany` via `public/js/extra-packs-db.js` — **151** new items, total **`507`** items across **12 packs** and **8 modes**).
+  - Fixed two real `startNextRound(state, null, rng)` argument bugs caught by unit tests (`34/34` passing).
+
+- Shipped **`v32` — Tech-Debt Cleanup & Modularization**:
+  - Extracted **`public/js/ui-shared.js`** (249 lines — single source of truth for `escapeHtml`, `getStepDecimals`, `formatNumCa`, `MODE_NAMES_CA`, `MODE_LABELS`, `FUSE_LABELS_CA`, `buildPorroPinsSvg`, `renderPorroGaugeSvg`, `tickSoftDeadlines`, `applyHostConfigPatch`), **`public/js/session-store.js`** (102 lines), and **`public/js/render-games.js`** (1,468 lines — all 8 minigame + round-result + game-over renderers).
+  - Cut **`public/js/app.js`** from `4,300` → **`2,570` lines** (`-1,730`, `-40%`) and **`public/js/tv-app.js`** from `1,421` → **`1,265` lines** (`-156`, `-11%`).
+  - Removed unused `deltaLabel` variables and stale `"suma pis"` / `"pugeu un pis al Castell"` copy.
+  - Added `v32` unit test verifying `ui-shared.js` exports and `sw.js` `ASSETS` coverage of every `.js` file in `public/js/` (`35/35` passing, `753 KB` offline bundle).
+  - Verified live visual QA (`390×844` mobile + `1280×720` TV) including sticky `#r=FOC80-PP5P` host reload recovery (*"Sala recuperada!"*), disabled Start button at `1/10`, 12 packs + single `18+` badge, Mode Demo launch, and `0/10` TV lobby.
+
 ### Current State
-- Ready on `main` (`v30`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v30`, `30/30` unit tests passing, `666 KB` offline bundle, **356 total items** (**64 `nadal`**), live visual QA **PASS**.
+- Ready on `main` (`v32`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v32`, `35/35` unit tests passing, `753 KB` offline bundle, **507 total items** across **12 packs** and **8 modes**, live visual QA **PASS**.
 
 

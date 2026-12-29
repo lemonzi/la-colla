@@ -107,4 +107,16 @@
 - **Decision**: Add `isSoloTestMatch(state)` (`playStyle === 'solo'` OR `humans.length <= 1 && bots.length > 0`) and namespace every GoatCounter event from solo/bot games under `event/solo/...` (`match-start`, `host/*`, `spice/*`, `pack/*`, `mode/*`, `match-end`), omitting `event/players/*`. Count only human players for `event/players/*` on real matches.
 - **Why**: Previously, solo/bot test runs only changed the start event to `event/solo-start` while still logging `event/host/*`, `event/spice/*`, `event/players/*`, `event/pack/*`, `event/mode/*`, and `event/match-end` into the same buckets as real friend-group matches, and 1-human P2P/TV lobbies auto-filled with bots weren't separated at all.
 
+## 2026-12-28 — `v31` Sticky `#r=ROOM` Recovery, Host Failover, 10-Player Scaling & Min-2 Guard
+- **Decision**:
+  1. **Use `#r=<ROOM>` hash (not `/sala/<ROOM>`)** for sticky refresh recovery + MQTT `/all` topic host failover (`HOST_HB`, `HOST_BACKUP`, `HOST_MIGRATED`). GitHub Pages returns 404 on hard-refreshing arbitrary subpaths without physical files; hash URLs already match 1-scan QR invites and survive reloads seamlessly. Keep `/tv` `#r=<ROOM>` strictly Spectator mode.
+  2. **Collective pacing over host bottleneck**: `SKIP_VOTE` (>50% connected humans) + `SOFT_TIMER_MS = 14000` (auto-arms at ≥75% response rate), plus `MAX_PLAYERS = 10`, dual-clue *El Caganer* (≥6 humans, shared target, parallel hidden clues), `dites` 2-batch parallel split (≥7), `bomba` `targetPasses <= 14`, and `tio` *Pinya!* 75% (≥6).
+  3. **Strict min-2 players for real rooms**: `startGame` only auto-adds bots when `playStyle === 'solo'`; normal P2P/TV lobbies disable Start until ≥2 connected non-bot humans join (with both UI and host-side guards).
+  4. **Explicit `18+` marking & 5 new Catalan packs**: Mark `raval` with `adult: true` / `18+` badge and add `tarragona`, `lleida`, `pirineu`, `valles`, and `cap_dany` (`extra-packs-db.js`, total **507** items / **12** packs).
+- **Why**: Direct user requests to prevent accidental phone refreshes from destroying rooms, avoid host bottlenecks and slow large-group turns, forbid silent auto-bot fills in normal rooms, mark adult content clearly, and expand Catalan regional + New Year's Eve coverage.
+
+## 2026-12-28 — `v32` Focused Modularization (`ui-shared.js`, `session-store.js`, `render-games.js`)
+- **Decision**: Split duplicated and monolithic UI code out of `app.js` and `tv-app.js` into three zero-build ES modules (`ui-shared.js`, `session-store.js`, `render-games.js`), keeping all DOM IDs, CSS classes, and protocols identical, and guard `sw.js` `ASSETS` completeness via unit test.
+- **Why**: `app.js` had grown to 4,300 lines with duplicated helpers across `app.js`/`tv-app.js` (e.g., `renderPorroGaugeSvg`, `escapeHtml`, `formatNumCa`, config patching, soft-deadline ticking). Extracting these trimmed `app.js` by 40% (`-1,730` lines) and eliminated drift risks between mobile and TV without introducing build complexity.
+
 

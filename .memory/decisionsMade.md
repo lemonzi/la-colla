@@ -119,4 +119,11 @@
 - **Decision**: Split duplicated and monolithic UI code out of `app.js` and `tv-app.js` into three zero-build ES modules (`ui-shared.js`, `session-store.js`, `render-games.js`), keeping all DOM IDs, CSS classes, and protocols identical, and guard `sw.js` `ASSETS` completeness via unit test.
 - **Why**: `app.js` had grown to 4,300 lines with duplicated helpers across `app.js`/`tv-app.js` (e.g., `renderPorroGaugeSvg`, `escapeHtml`, `formatNumCa`, config patching, soft-deadline ticking). Extracting these trimmed `app.js` by 40% (`-1,730` lines) and eliminated drift risks between mobile and TV without introducing build complexity.
 
+## 2026-12-29 — `v33` Lazy Loading, Split Vendor Chunks, Accessible Ghost Loaders & Error Boundaries
+- **Decision**:
+  1. **Split vendor & metadata**: Break `public/vendor/qr-lib.js` into `qrcode.js` (25 KB), `peerjs.js` (86 KB), and `jsqr.js` (128 KB), and extract DB-free `content-meta.js` so `app.js` and `tv-app.js` defer all heavy game/DB/canvas/scanner/vendor modules (`627 KB / 854 KB = 73%` deferred from Home first paint). Load `peerjs.js` non-blockingly so MQTT-WSS opens rooms immediately, and load `jsqr.js` only when native `BarcodeDetector` is unavailable or fails.
+  2. **Shared resilience module (`resilience.js`)**: Centralize `lazyImport` (memoized, inflight-deduped, retry/backoff, skips retries when offline, clears cache on failure), Catalan `formatUserError` translator (hides raw JS errors while preserving Catalan messages), VoiceOver-safe `createStatusAnnouncer`, `installGlobalErrorBoundary` (ignores third-party fonts/analytics noise), and `scheduleIdle`.
+  3. **Accessible Risograph ghost loaders & SW split**: Add pre-JS boot skeletons (`aria-busy="true" inert aria-hidden="true"`), external `role="status"` live region, `color-mix(in oklab, ...)` tones, `@media (prefers-reduced-motion: no-preference)` shimmer, and `@media (forced-colors: active)` safe fallback. Split `sw.js` (`la-colla-v33`) into `CORE_ASSETS` (installed on `install`) and `LAZY_ASSETS` (warmed non-blockingly on `activate`).
+- **Why**: Faster first paint on mobile 4G/5G connections, smoother transitions while chunks load, resilient Catalan error recovery instead of blank screens or raw errors, and clean offline caching without blocking initial SW installation.
+
 

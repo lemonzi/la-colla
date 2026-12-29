@@ -18,24 +18,33 @@ import {
   t
 } from './content.js';
 
-export const MODE_ORDER = [
-  'caganer',
-  'coartada',
-  'tio',
-  'rauxa',
-  'dites',
-  'bomba',
-  'qui_colla',
-  'preu_just'
-];
-export const DEFAULT_ALLOWED_MODES = ['caganer', 'dites', 'bomba', 'qui_colla', 'preu_just'];
-export const MAX_PLAYERS = 10;
-export const SOFT_TIMER_MS = 14000;
-export const COARTADA_PREP_MS = 65000;
-export const TIO_BLITZ_MS = 42000;
-export const BOMBA_MIN_MS = 28000;
-export const BOMBA_MAX_MS = 44000;
-export const BOMBA_DURATION_MS = 36000;
+import {
+  BOMBA_DURATION_MS,
+  BOMBA_MAX_MS,
+  BOMBA_MIN_MS,
+  COARTADA_PREP_MS,
+  DEFAULT_ALLOWED_MODES,
+  MAX_PLAYERS,
+  MODE_ORDER,
+  SOFT_TIMER_MS,
+  TIO_BLITZ_MS,
+  buildRoundQueue,
+  normalizeModeRounds
+} from './content-meta.js';
+
+export {
+  BOMBA_DURATION_MS,
+  BOMBA_MAX_MS,
+  BOMBA_MIN_MS,
+  COARTADA_PREP_MS,
+  DEFAULT_ALLOWED_MODES,
+  MAX_PLAYERS,
+  MODE_ORDER,
+  SOFT_TIMER_MS,
+  TIO_BLITZ_MS,
+  buildRoundQueue,
+  normalizeModeRounds
+};
 
 function filterByPacksAndSpice(items, allowedPacks, spice) {
   const byPack = filterByPacks(items, allowedPacks);
@@ -128,57 +137,6 @@ function shuffle(arr, rng = Math.random) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
-}
-
-export function normalizeModeRounds(modeRounds, legacyCaganerRounds = 1) {
-  const clamp = (v) => Math.max(1, Math.min(4, Math.round(Number(v) || 1)));
-  const out = {};
-  for (const m of MODE_ORDER) {
-    out[m] = modeRounds && typeof modeRounds === 'object' && modeRounds[m] !== undefined
-      ? clamp(modeRounds[m])
-      : 1;
-  }
-  if (modeRounds && typeof modeRounds === 'object' && modeRounds.caganer !== undefined) {
-    out.caganer = clamp(modeRounds.caganer);
-  } else {
-    out.caganer = clamp(legacyCaganerRounds);
-  }
-  return out;
-}
-
-export function buildRoundQueue(allowedModes, roundsConfig = 1) {
-  const isObj = Boolean(roundsConfig && typeof roundsConfig === 'object');
-  const seen = new Set();
-  const ordered = [];
-  if (Array.isArray(allowedModes)) {
-    for (const m of allowedModes) {
-      if (MODE_ORDER.includes(m) && !seen.has(m)) {
-        seen.add(m);
-        ordered.push(m);
-      }
-    }
-  }
-  const active = ordered.length > 0 ? ordered : [...DEFAULT_ALLOWED_MODES];
-  const queue = [];
-
-  if (isObj) {
-    const map = normalizeModeRounds(roundsConfig);
-    for (const m of active) {
-      const count = map[m] || 1;
-      for (let i = 0; i < count; i++) queue.push(m);
-    }
-    return queue;
-  }
-
-  // Compatibilitat enrere: si rep un número, repeteix Caganer primer
-  const safeCount = Math.max(1, Math.min(4, Math.round(Number(roundsConfig) || 1)));
-  if (active.includes('caganer')) {
-    for (let i = 0; i < safeCount; i++) queue.push('caganer');
-  }
-  for (const m of active) {
-    if (m !== 'caganer') queue.push(m);
-  }
-  return queue;
 }
 
 function pickNextActor(state, key, actorPool, rng = Math.random) {

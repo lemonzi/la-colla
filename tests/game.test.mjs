@@ -71,6 +71,12 @@ import {
   formatNumCa,
   renderPorroGaugeSvg
 } from '../public/js/ui-shared.js';
+import {
+  clearLazyImportCache,
+  createStatusAnnouncer,
+  formatUserError,
+  lazyImport
+} from '../public/js/resilience.js';
 
 const SAMPLE_OFFER_SDP = [
   'v=0',
@@ -1015,7 +1021,7 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
   for (const file of walk(publicDir)) {
     const rel = path.relative(process.cwd(), file);
     const content = fs.readFileSync(file, 'utf8');
-    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28|v29|v30|v31)\b|\?v=(?:19|22|23|24|25|26|27|28|29|30|31)\b/.test(content)) {
+    if (/\b(?:v19|v22|v23|v24|v25|v26|v27|v28|v29|v30|v31|v32)\b|\?v=(?:19|22|23|24|25|26|27|28|29|30|31|32)\b/.test(content)) {
       staleVersionHits.push(rel);
     }
     const bad = content.match(nonLatinScriptRe);
@@ -1030,13 +1036,13 @@ test('Static hygiene: zero v19-v27 leftovers, hidden visible UI version, and zer
     assert.equal(/\bv\d+\b/.test(bodyText), false, `Visible version number found in ${htmlRel}`);
   }
   const appJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v32'\)/.test(appJs), true, 'app.js must console.info version');
-  assert.equal(/>\s*v32\s*</.test(appJs), false, 'app.js must not render visible v32 badge');
+  assert.equal(/console\.info\('\[LA COLLA\] v33'\)/.test(appJs), true, 'app.js must console.info version');
+  assert.equal(/>\s*v33\s*</.test(appJs), false, 'app.js must not render visible v33 badge');
 
   const tvJs = fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8');
-  assert.equal(/console\.info\('\[LA COLLA\] v32 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
+  assert.equal(/console\.info\('\[LA COLLA\] v33 · Mode TV'\)/.test(tvJs), true, 'tv-app.js must console.info version');
 
-  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v31 references in: ${staleVersionHits.join(', ')}`);
+  assert.deepEqual(staleVersionHits, [], `Found leftover v19-v32 references in: ${staleVersionHits.join(', ')}`);
   assert.deepEqual(scriptHits, [], `Found unexpected non-Latin characters in: ${scriptHits.join('; ')}`);
 });
 
@@ -1498,6 +1504,105 @@ test('v32: ui-shared.js helpers work cleanly and sw.js ASSETS covers every publi
     assert.ok(swSrc.includes(`'./js/${file}'`), `public/sw.js ASSETS missing ./js/${file}`);
   }
 });
+
+test('v33: resilience.js lazyImport retry/cache, formatUserError Catalan translations, and createStatusAnnouncer', async () => {
+  clearLazyImportCache();
+  let calls = 0;
+  const loader = async () => {
+    calls += 1;
+    if (calls < 2) throw new Error('Failed to fetch');
+    return { ok: true, n: calls };
+  };
+  const first = await lazyImport(loader, { key: 'test-retry', label: 'el test', retries: 2, baseDelayMs: 5 });
+  assert.deepEqual(first, { ok: true, n: 2 });
+  // Second call returns memoized module without re-invoking loader
+  const second = await lazyImport(loader, { key: 'test-retry', label: 'el test', retries: 2, baseDelayMs: 5 });
+  assert.equal(second, first);
+  assert.equal(calls, 2);
+
+  // Exhausting retries clears cache so a subsequent retry can succeed
+  let flakyCalls = 0;
+  const flaky = async () => {
+    flakyCalls += 1;
+    if (flakyCalls <= 2) throw new Error('NetworkError');
+    return { recovered: true };
+  };
+  await assert.rejects(
+    () => lazyImport(flaky, { key: 'test-fail', label: 'el mòdul prova', retries: 1, baseDelayMs: 5 }),
+    /No s’ha pogut carregar el mòdul prova/
+  );
+  const recovered = await lazyImport(flaky, { key: 'test-fail', label: 'el mòdul prova', retries: 0, baseDelayMs: 5 });
+  assert.deepEqual(recovered, { recovered: true });
+  clearLazyImportCache();
+
+  // Catalan error translations
+  const makeNamedErr = (name, msg = '') => Object.assign(new Error(msg), { name });
+  assert.match(formatUserError(makeNamedErr('NotAllowedError')), /Permís de càmera denegat/);
+  assert.match(formatUserError(makeNamedErr('NotFoundError')), /No s’ha trobat cap càmera/);
+  assert.match(formatUserError(makeNamedErr('NotReadableError')), /càmera està ocupada/);
+  assert.match(formatUserError(makeNamedErr('QuotaExceededError')), /memòria del navegador/);
+  assert.match(formatUserError(new Error('Failed to fetch')), /Sense connexió/);
+  assert.equal(formatUserError(new Error('Temps esgotat connectant a la sala')), 'Temps esgotat connectant a la sala');
+  assert.equal(formatUserError(new Error('TypeError: Cannot read properties of undefined')), 'Hi ha hagut un error inesperat. Torna-ho a provar.');
+
+  // Accessible status announcer repeats with NBSP for VoiceOver
+  const fakeEl = { textContent: '' };
+  const announcer = createStatusAnnouncer(fakeEl);
+  announcer.announce('Connectant…', 0);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fakeEl.textContent, 'Connectant…');
+  announcer.clear();
+  assert.equal(fakeEl.textContent, '');
+  announcer.announce('Connectant…', 0);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fakeEl.textContent, 'Connectant…\u00A0');
+});
+
+test('v33: split vendor chunks, lazy import invariants, SW coverage, and accessible boot skeletons', () => {
+  const vendorDir = path.resolve(process.cwd(), 'public/vendor');
+  for (const name of ['qrcode.js', 'jsqr.js', 'peerjs.js']) {
+    assert.ok(fs.existsSync(path.join(vendorDir, name)), `Missing split vendor chunk: ${name}`);
+  }
+  assert.equal(fs.existsSync(path.join(vendorDir, 'qr-lib.js')), false, 'Obsolete monolithic qr-lib.js should be removed');
+
+  // Inspect only static import statements (lines starting with import / multi-line static imports)
+  const extractStaticImports = (src) =>
+    [...src.matchAll(/^import\s[\s\S]*?from\s+['"]([^'"]+)['"];/gm)].map((m) => m[1]);
+
+  const appImports = extractStaticImports(fs.readFileSync(path.resolve(process.cwd(), 'public/js/app.js'), 'utf8'));
+  for (const heavy of ['content-db.js', 'content.js', 'game-engine.js', 'render-games.js', 'qr-scanner.js', 'stage-canvas.js', 'vendor/']) {
+    assert.equal(appImports.some((s) => s.includes(heavy)), false, `app.js must NOT statically import ${heavy}`);
+  }
+
+  const tvImports = extractStaticImports(fs.readFileSync(path.resolve(process.cwd(), 'public/js/tv-app.js'), 'utf8'));
+  for (const heavy of ['content.js', 'game-engine.js', 'stage-canvas.js', 'vendor/']) {
+    assert.equal(tvImports.some((s) => s.includes(heavy)), false, `tv-app.js must NOT statically import ${heavy}`);
+  }
+
+  // sw.js covers every JS file in public/js/ and public/vendor/
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
+  for (const f of fs.readdirSync(path.resolve(process.cwd(), 'public/js')).filter((x) => x.endsWith('.js'))) {
+    assert.ok(swSrc.includes(`'./js/${f}'`), `sw.js missing ./js/${f}`);
+  }
+  for (const f of fs.readdirSync(vendorDir).filter((x) => x.endsWith('.js'))) {
+    assert.ok(swSrc.includes(`'./vendor/${f}'`), `sw.js missing ./vendor/${f}`);
+  }
+
+  // Boot skeleton + live status + offline banner in HTML entrypoints
+  for (const htmlRel of ['public/index.html', 'public/tv.html', 'public/tv/index.html']) {
+    const html = fs.readFileSync(path.resolve(process.cwd(), htmlRel), 'utf8');
+    assert.ok(html.includes('id="loading-status"'), `${htmlRel} missing #loading-status`);
+    assert.ok(html.includes('id="net-status-banner"'), `${htmlRel} missing #net-status-banner`);
+    assert.ok(html.includes('aria-busy="true"') && html.includes('inert') && html.includes('skeleton'), `${htmlRel} missing boot skeleton`);
+  }
+
+  // Skeleton CSS adheres to Modern Web Guidance (color-mix oklab, reduced motion, forced-colors)
+  const css = fs.readFileSync(path.resolve(process.cwd(), 'public/styles.css'), 'utf8');
+  assert.ok(css.includes('color-mix(in oklab,'), 'styles.css should derive skeleton tones in oklab');
+  assert.ok(css.includes('prefers-reduced-motion: no-preference'), 'styles.css should guard shimmer with prefers-reduced-motion');
+  assert.ok(css.includes('forced-colors: active') && css.includes('forced-color-adjust: none'), 'styles.css should handle forced-colors');
+});
+
 
 
 

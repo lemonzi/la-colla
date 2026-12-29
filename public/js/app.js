@@ -1,37 +1,25 @@
-import { renderQrToCanvas } from '../vendor/qr-lib.js';
 import { sound } from './audio.js';
-import { AVATARS, MODE_META, PACKS, PACK_IDS, SPICE_LEVELS, UI_STRINGS, t } from './content.js';
 import {
+  AVATARS,
   DEFAULT_ALLOWED_MODES,
+  MODE_META,
   MODE_ORDER,
-  addPlayer,
-  applyPlayerAction,
-  buildPlayerView,
+  PACKS,
+  PACK_IDS,
+  SPICE_LEVELS,
+  UI_STRINGS,
   buildRoundQueue,
-  buildTvView,
-  createInitialState,
   normalizeModeRounds,
-  removeOrMarkOffline,
-  replacePlayerId,
-  runBotStep,
-  startGame,
-  startNextRound,
-  tickHostTimers
-} from './game-engine.js';
+  t
+} from './content-meta.js';
 import { CollaNetwork } from './p2p.js';
-import { QrScanner, decodeQrFromImageFile } from './qr-scanner.js';
 import {
-  renderBombaRound,
-  renderCaganer,
-  renderCoartada,
-  renderDitesRound,
-  renderGameOver,
-  renderPreuJustRound,
-  renderQuiCollaRound,
-  renderRauxa,
-  renderRoundResult,
-  renderTio
-} from './render-games.js';
+  createStatusAnnouncer,
+  formatUserError,
+  installGlobalErrorBoundary,
+  lazyImport,
+  scheduleIdle
+} from './resilience.js';
 import {
   buildInviteUrl,
   buildRoomUrl,
@@ -51,13 +39,33 @@ import {
   setStickyRoomHash
 } from './session-store.js';
 import { getSpriteSvg } from './sprites.js';
-import { FestaStage } from './stage-canvas.js';
 import { isSoloTestMatch, trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
 import {
   applyHostConfigPatch,
   escapeHtml,
   tickSoftDeadlines
 } from './ui-shared.js';
+
+const loadQrLib = () => lazyImport(
+  () => import('../vendor/qrcode.js'),
+  { key: 'vendor/qrcode', label: 'el generador de codis QR' }
+);
+const loadQrScannerMod = () => lazyImport(
+  () => import('./qr-scanner.js'),
+  { key: 'js/qr-scanner', label: 'l’escàner QR' }
+);
+const loadStageCanvasMod = () => lazyImport(
+  () => import('./stage-canvas.js'),
+  { key: 'js/stage-canvas', label: 'l’escenari animat' }
+);
+const loadRenderGamesMod = () => lazyImport(
+  () => import('./render-games.js'),
+  { key: 'js/render-games', label: 'la vista de joc' }
+);
+const loadGameEngineMod = () => lazyImport(
+  () => import('./game-engine.js'),
+  { key: 'js/game-engine', label: 'el motor de la partida' }
+);
 
 const HOME_PRESETS = [
   {
@@ -195,6 +203,9 @@ class LaCollaApp {
     this.stageRoomLabel = document.getElementById('stage-room-label');
     this.stageRoundLabel = document.getElementById('stage-round-label');
     this.toastEl = document.getElementById('toast');
+    this.loadingStatusEl = document.getElementById('loading-status');
+    this.netBannerEl = document.getElementById('net-status-banner');
+    this.statusAnnouncer = createStatusAnnouncer(this.loadingStatusEl);
 
     this.qrDialog = document.getElementById('qr-dialog');
     this.qrDialogTitle = document.getElementById('qr-dialog-title');
@@ -218,8 +229,17 @@ class LaCollaApp {
     this.briefingDialogBody = document.getElementById('briefing-dialog-body');
     this.briefingDialog?.addEventListener('cancel', (ev) => ev.preventDefault());
 
-    this.stage = new FestaStage(document.getElementById('festa-canvas'));
-    this.scanner = new QrScanner();
+    // Mòduls carregats sota demanda (lazy loading)
+    this.stage = null;
+    this.stagePromise = null;
+    this.scanner = null;
+    this.scannerLoading = false;
+    this.engine = null;
+    this.gameRenderers = null;
+    this.gameRenderersLoading = false;
+    this.gameRenderError = '';
+    this.errorCardState = null;
+    this.cancelIdlePrefetch = null;
 
     this.net = new CollaNetwork({
       onPeerConnected: ({ peerId, profile }) => this.onHostPeerConnected(peerId, profile),
@@ -258,12 +278,228 @@ class LaCollaApp {
     this.isIosSafari = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
     this.initChrome();
+    this.initConnectivityAndErrors();
     this.installDialogFallbacks();
     this.registerServiceWorker();
     this.initPwaInstall();
     this.render();
     this.checkUrlInviteHash();
     window.addEventListener('hashchange', () => this.checkUrlInviteHash());
+  }
+
+  initConnectivityAndErrors() {
+    this.updateNetworkBanner();
+    window.addEventListener('offline', () => {
+      this.updateNetworkBanner();
+      this.showToast('Has perdut la connexió. Algunes funcions necessiten internet.', 3600);
+    });
+    window.addEventListener('online', () => {
+      this.updateNetworkBanner();
+      this.showToast('Connexió recuperada!', 2200);
+    });
+    this.cleanupErrorBoundary = installGlobalErrorBoundary({
+      onError: (message) => {
+        this.showToast(message, 4000);
+      }
+    });
+  }
+
+  updateNetworkBanner() {
+    if (!this.netBannerEl) return;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    this.netBannerEl.hidden = !isOffline;
+    if (isOffline) {
+      this.netBannerEl.textContent = 'Sense connexió — pots jugar al Mode Demo o al Mode QR offline.';
+    } else {
+      this.netBannerEl.textContent = '';
+    }
+  }
+
+  async ensureEngine() {
+    if (this.engine) return this.engine;
+    this.engine = await loadGameEngineMod();
+    return this.engine;
+  }
+
+  async ensureGameRenderers() {
+    if (this.gameRenderers) return this.gameRenderers;
+    if (this.gameRenderersLoading) return null;
+    this.gameRenderersLoading = true;
+    this.gameRenderError = '';
+    try {
+      this.gameRenderers = await loadRenderGamesMod();
+      return this.gameRenderers;
+    } catch (err) {
+      this.gameRenderError = formatUserError(err, 'No s’ha pogut carregar la vista de joc.');
+      return null;
+    } finally {
+      this.gameRenderersLoading = false;
+    }
+  }
+
+  async ensureStageReady() {
+    if (this.stage) return this.stage;
+    if (this.stagePromise) return this.stagePromise;
+    this.stagePromise = loadStageCanvasMod()
+      .then(({ FestaStage }) => {
+        const canvas = document.getElementById('festa-canvas');
+        if (!canvas) return null;
+        this.stage = new FestaStage(canvas);
+        if (this.view) {
+          this.stage?.setState({ castellTier: this.view.castellTier, escandol: this.view.escandol });
+        }
+        requestAnimationFrame(() => this.stage?.resize());
+        return this.stage;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.stagePromise = null;
+      });
+    return this.stagePromise;
+  }
+
+  prefetchGameAssets() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (!this.gameRenderers) loadRenderGamesMod().then((m) => { this.gameRenderers = m; }).catch(() => {});
+    if (!this.stage) loadStageCanvasMod().catch(() => {});
+  }
+
+  async renderQrWithGhost(canvas, text, options = {}) {
+    if (!canvas) return;
+    const wrap = canvas.closest('.qr-canvas-wrap');
+    if (wrap) wrap.setAttribute('data-qr-loading', 'true');
+    try {
+      const { renderQrToCanvas } = await loadQrLib();
+      await renderQrToCanvas(canvas, text, options);
+      if (wrap) wrap.removeAttribute('data-qr-loading');
+    } catch (err) {
+      if (wrap) {
+        wrap.setAttribute('data-qr-loading', 'error');
+        const msg = formatUserError(err, 'No s’ha pogut generar el codi QR.');
+        let fallback = wrap.querySelector('.qr-error-fallback');
+        if (!fallback) {
+          fallback = document.createElement('p');
+          fallback.className = 'qr-error-fallback';
+          wrap.appendChild(fallback);
+        }
+        fallback.textContent = msg;
+      }
+    }
+  }
+
+  showErrorCard({
+    title = 'Alguna cosa ha fallat',
+    message = 'Hi ha hagut un error inesperat. Torna-ho a provar.',
+    retryLabel = 'Torna a provar',
+    onRetry = null,
+    secondaryLabel = 'Tornar a l’inici',
+    onSecondary = null
+  } = {}) {
+    this.errorCardState = { title, message, retryLabel, onRetry, secondaryLabel, onSecondary };
+    this.statusAnnouncer.announce(`${title}. ${message}`);
+    this.renderErrorCard();
+  }
+
+  renderErrorCard() {
+    const err = this.errorCardState;
+    if (!err) return;
+    this.root.innerHTML = `
+      <section class="panel panel-framed error-card" role="alert">
+        <div class="card-banner card-banner--fail">
+          <div class="card-banner-left">
+            <span class="card-medallion">${getSpriteSvg('diable', { size: 22 })}</span>
+            <div>
+              <div class="card-banner-title">${escapeHtml(err.title)}</div>
+              <div class="card-banner-sub">Comprova la connexió o reintenta</div>
+            </div>
+          </div>
+          <span class="card-pill card-pill--ink">UPS!</span>
+        </div>
+        <div class="panel-body">
+          <p class="error-card-msg">${escapeHtml(err.message)}</p>
+          <div class="btn-stack">
+            ${err.onRetry ? `<button type="button" class="btn btn-primary" id="btn-error-retry">${escapeHtml(err.retryLabel || 'Torna a provar')}</button>` : ''}
+            <button type="button" class="btn btn-ghost" id="btn-error-secondary">${escapeHtml(err.secondaryLabel || 'Tornar a l’inici')}</button>
+          </div>
+        </div>
+      </section>
+    `;
+    this.root.querySelector('#btn-error-retry')?.addEventListener('click', () => {
+      sound.playTap();
+      const retry = err.onRetry;
+      this.errorCardState = null;
+      this.statusAnnouncer.clear();
+      retry?.();
+    });
+    this.root.querySelector('#btn-error-secondary')?.addEventListener('click', () => {
+      this.errorCardState = null;
+      this.statusAnnouncer.clear();
+      if (err.onSecondary) err.onSecondary();
+      else this.returnHome();
+    });
+  }
+
+  renderGhostLobbyCard(statusText) {
+    this.statusAnnouncer.announce(statusText || 'Connectant a la sala…');
+    this.root.innerHTML = `
+      <section class="ticket-card">
+        <div class="skeleton" aria-busy="true" inert aria-hidden="true">
+          <div class="ticket-top">
+            <div class="qr-stage-top" style="width:100%;">
+              <span class="skeleton-pill" style="width:118px;height:28px;"></span>
+              <span class="skeleton-pill" style="width:84px;height:30px;"></span>
+            </div>
+            <div class="skeleton-qr"></div>
+          </div>
+          <div class="ticket-tear">
+            <span class="ticket-notch-l"></span>
+            <span class="ticket-notch-r"></span>
+          </div>
+          <div class="ticket-bottom">
+            <div class="skeleton-line skeleton-line--sm" style="width:40%;"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <span class="skeleton-chip"></span>
+              <span class="skeleton-chip" style="width:86px;"></span>
+            </div>
+            <div class="skeleton-btn"></div>
+          </div>
+        </div>
+        <div class="ticket-bottom" style="padding-top:0;">
+          <p class="muted" style="text-align:center;margin:0;">${escapeHtml(statusText || 'Obrint sala…')}</p>
+          <button type="button" class="btn btn-ghost btn-full btn-sm" id="btn-leave-lobby">Cancel·lar</button>
+        </div>
+      </section>
+    `;
+    this.root.querySelector('#btn-leave-lobby')?.addEventListener('click', () => this.returnHome());
+  }
+
+  renderGameSkeleton() {
+    this.statusAnnouncer.announce('Preparant la ronda…');
+    this.root.innerHTML = `
+      <section class="panel panel-framed skeleton" aria-busy="true" inert aria-hidden="true">
+        <div class="skeleton-banner"></div>
+        <div class="panel-body">
+          <div class="skeleton-line skeleton-line--lg" style="width:76%;"></div>
+          <div class="skeleton-line" style="width:94%;"></div>
+          <div class="skeleton-block" style="height:150px;"></div>
+          <div class="skeleton-btn"></div>
+        </div>
+      </section>
+    `;
+  }
+
+  renderModalQrSkeleton(message) {
+    return `
+      <div class="skeleton" aria-busy="true" inert aria-hidden="true">
+        <div class="ticket-top" style="padding:4px 0 8px;">
+          <div class="skeleton-line skeleton-line--sm" style="width:62%;"></div>
+          <div class="skeleton-qr" style="width:224px;height:224px;"></div>
+          <div class="skeleton-line skeleton-line--sm" style="width:48%;"></div>
+        </div>
+        <div class="skeleton-btn" style="margin-top:8px;"></div>
+      </div>
+      <p class="muted" style="text-align:center;margin-top:8px;">${escapeHtml(message)}</p>
+    `;
   }
 
   initPwaInstall() {
@@ -358,7 +594,7 @@ class LaCollaApp {
   }
 
   initChrome() {
-    console.info('[LA COLLA] v32');
+    console.info('[LA COLLA] v33');
     document.getElementById('brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -374,7 +610,7 @@ class LaCollaApp {
     });
 
     this.scanDialog.addEventListener('close', () => {
-      this.scanner.stop();
+      this.scanner?.stop();
       this.scanDialog.returnValue = '';
     });
 
@@ -404,10 +640,11 @@ class LaCollaApp {
       if (!file) return;
       this.scanStatus.textContent = 'Analitzant foto del codi QR…';
       try {
+        const { decodeQrFromImageFile } = await loadQrScannerMod();
         const decoded = await decodeQrFromImageFile(file);
         this.handleScannedCode(decoded);
       } catch (err) {
-        this.scanStatus.textContent = err.message || 'No s’ha pogut llegir cap QR en aquesta foto.';
+        this.scanStatus.textContent = formatUserError(err, 'No s’ha pogut llegir cap QR en aquesta foto.');
       }
     });
 
@@ -547,7 +784,7 @@ class LaCollaApp {
         this.hostState.spice = this.spice;
         this.hostState.roundQueue = buildRoundQueue(this.selectedModes, this.hostState.modeRounds);
         this.hostState.totalRounds = this.hostState.roundQueue.length;
-        const tvView = buildTvView(this.hostState);
+        const tvView = this.engine.buildTvView(this.hostState);
         this.net.broadcastToTvs({ kind: 'TV_VIEW', view: tvView });
         if (this.tvBc) try { this.tvBc.postMessage({ kind: 'TV_VIEW', view: tvView }); } catch {}
         if (this.presentationConn?.state === 'connected') {
@@ -908,15 +1145,15 @@ class LaCollaApp {
     this.stopHostLoops();
     this.stopFailoverWatchdog();
     this.hostLoopId = setInterval(() => {
-      if (!this.hostState) return;
-      if (tickHostTimers(this.hostState, Date.now())) {
+      if (!this.hostState || !this.engine) return;
+      if (this.engine.tickHostTimers(this.hostState, Date.now())) {
         this.syncAllViews();
       }
     }, 350);
 
     this.botLoopId = setInterval(() => {
-      if (!this.hostState) return;
-      if (runBotStep(this.hostState)) {
+      if (!this.hostState || !this.engine) return;
+      if (this.engine.runBotStep(this.hostState)) {
         this.syncAllViews();
       }
     }, 1500);
@@ -969,6 +1206,7 @@ class LaCollaApp {
     if (this.promotingToHost || !this.failoverSnapshot || this.net.role !== 'guest') return;
     this.promotingToHost = true;
     try {
+      await this.ensureEngine();
       const next = JSON.parse(JSON.stringify(this.failoverSnapshot));
       const oldHostId = next.hostId;
       const newTerm = Math.max(this.currentHostTerm, next.hostTerm || 1) + 1;
@@ -1008,6 +1246,7 @@ class LaCollaApp {
     this.connectingStatus = 'Recuperant la sala…';
     this.render();
     try {
+      await this.ensureEngine();
       const { roomCode } = await this.net.startPeerHost(this.getMyProfile(), {
         roomCode: snap.roomCode,
         localId: savedLocalId || snap.hostId || this.tabId
@@ -1032,11 +1271,16 @@ class LaCollaApp {
       this.syncAllViews();
     } catch (err) {
       this.connectingStatus = '';
-      clearStickySession();
-      clearRoomHash();
-      this.screen = 'home';
-      this.showToast(err?.message || 'No s’ha pogut recuperar la sala.', 3500);
-      this.render();
+      this.showErrorCard({
+        title: 'No s’ha pogut recuperar la sala',
+        message: formatUserError(err, 'No s’ha pogut recuperar la sala. Torna-ho a provar o crea’n una de nova.'),
+        onRetry: () => this.resumeHostFromSnapshot(snap, savedLocalId),
+        onSecondary: () => {
+          clearStickySession();
+          clearRoomHash();
+          this.returnHome();
+        }
+      });
     }
   }
 
@@ -1100,7 +1344,7 @@ class LaCollaApp {
       clearTimeout(this.syncCoalesceTimer);
       this.syncCoalesceTimer = 0;
     }
-    if (!this.hostState) return;
+    if (!this.hostState || !this.engine) return;
     if (this.net.mode === 'peerjs') {
       this.hostState.hostId = this.hostState.hostId || this.net.localId;
       this.hostState.hostTerm = this.hostState.hostTerm || 1;
@@ -1119,16 +1363,16 @@ class LaCollaApp {
       }
     }
 
-    const hostView = buildPlayerView(this.hostState, this.net.localId);
+    const hostView = this.engine.buildPlayerView(this.hostState, this.net.localId);
     this.applyIncomingView(hostView);
 
     for (const p of this.hostState.players) {
       if (p.id === this.net.localId || p.isBot) continue;
-      const peerView = buildPlayerView(this.hostState, p.id);
+      const peerView = this.engine.buildPlayerView(this.hostState, p.id);
       this.net.sendToPeer(p.id, { kind: 'STATE_VIEW', view: peerView });
     }
 
-    const tvView = buildTvView(this.hostState);
+    const tvView = this.engine.buildTvView(this.hostState);
     this.net.broadcastToTvs({ kind: 'TV_VIEW', view: tvView });
     if (this.tvBc) {
       try { this.tvBc.postMessage({ kind: 'TV_VIEW', view: tvView }); } catch {}
@@ -1147,7 +1391,7 @@ class LaCollaApp {
     this.tvBc = new BroadcastChannel(`la-colla-tv-${roomCode}`);
     this.tvBc.onmessage = (ev) => {
       if (ev.data?.kind === 'TV_HELLO' && this.hostState) {
-        this.tvBc.postMessage({ kind: 'TV_VIEW', view: buildTvView(this.hostState) });
+        this.tvBc.postMessage({ kind: 'TV_VIEW', view: this.engine.buildTvView(this.hostState) });
       }
     };
   }
@@ -1171,7 +1415,7 @@ class LaCollaApp {
           this.showToast('Calen com a mínim 2 jugadors per començar! (Per provar sol, entra al Mode Demo des de Normes.)', 3800);
           return;
         }
-        startGame(this.hostState, {
+        this.engine.startGame(this.hostState, {
           spice: cmd.spice || this.spice,
           lang: 'ca',
           caganerRounds: cmd.caganerRounds ?? this.caganerRounds,
@@ -1182,7 +1426,7 @@ class LaCollaApp {
         this.recordGameStartTelemetry(this.hostState.playStyle === 'solo' ? 'solo' : 'phone');
         this.syncAllViews();
       } else if (cmd.type === 'NEXT_ROUND') {
-        startNextRound(this.hostState);
+        this.engine.startNextRound(this.hostState);
         const solo = isSoloTestMatch(this.hostState);
         if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
           trackRoundStart(this.hostState.round.mode, { isSolo: solo });
@@ -1239,14 +1483,14 @@ class LaCollaApp {
         conn.addEventListener('connect', () => {
           this.showToast('Projectant a la TV!');
           if (this.hostState) {
-            try { conn.send(JSON.stringify({ kind: 'TV_VIEW', view: buildTvView(this.hostState) })); } catch {}
+            try { conn.send(JSON.stringify({ kind: 'TV_VIEW', view: this.engine.buildTvView(this.hostState) })); } catch {}
           }
         });
         conn.addEventListener('close', () => {
           if (this.presentationConn === conn) this.presentationConn = null;
         });
         if (conn.state === 'connected' && this.hostState) {
-          try { conn.send(JSON.stringify({ kind: 'TV_VIEW', view: buildTvView(this.hostState) })); } catch {}
+          try { conn.send(JSON.stringify({ kind: 'TV_VIEW', view: this.engine.buildTvView(this.hostState) })); } catch {}
         }
         this.qrDialog.close();
       } catch (err) {
@@ -1313,32 +1557,32 @@ class LaCollaApp {
       this.lastFxSeq = view.fxEvent.seq;
       const ft = view.fxEvent.type;
       if (ft === 'fireworks') {
-        this.stage.burst('fireworks');
+        this.stage?.burst('fireworks');
         sound.playGrallaFanfare();
       } else if (ft === 'sparks') {
-        this.stage.burst('sparks');
+        this.stage?.burst('sparks');
         sound.playSparkBurst();
       } else if (ft === 'wobble') {
-        this.stage.burst('wobble');
+        this.stage?.burst('wobble');
         sound.playWobble();
       } else if (ft === 'tio_hit') {
-        this.stage.burst('sparks');
+        this.stage?.burst('sparks');
         sound.playTioKnock();
       } else if (ft === 'pinya_alert') {
         sound.playPinyaDrum();
       }
     }
 
-    this.stage.setState({ castellTier: view.castellTier, escandol: view.escandol });
+    this.stage?.setState({ castellTier: view.castellTier, escandol: view.escandol });
     this.render();
   }
 
   onHostPeerConnected(peerId, profile) {
     if (!this.hostState) return;
-    addPlayer(this.hostState, { ...profile, id: peerId });
+    this.engine.addPlayer(this.hostState, { ...profile, id: peerId });
     this.connectingStatus = '';
     sound.playQrLock();
-    this.stage.burst('fireworks');
+    this.stage?.burst('fireworks');
     if (this.qrDialog.open && this.net.mode === 'webrtc') this.qrDialog.close();
     this.showToast(`${profile.name} s’ha unit a La Colla!`);
     this.syncAllViews();
@@ -1346,7 +1590,7 @@ class LaCollaApp {
 
   onHostPeerRenamed(oldId, peerId, profile) {
     if (!this.hostState) return;
-    replacePlayerId(this.hostState, oldId, { ...profile, id: peerId });
+    this.engine.replacePlayerId(this.hostState, oldId, { ...profile, id: peerId });
     this.syncAllViews();
   }
 
@@ -1365,15 +1609,17 @@ class LaCollaApp {
 
   onHostPeerDisconnected(peerId, profile) {
     if (!this.hostState) return;
-    removeOrMarkOffline(this.hostState, peerId);
+    this.engine.removeOrMarkOffline(this.hostState, peerId);
     this.showToast(`${profile?.name || 'Un amic'} s’ha desconnectat.`);
     this.syncAllViews();
   }
 
   onGuestConnected(roomCode, hostName) {
     this.connectingStatus = '';
+    this.errorCardState = null;
+    this.statusAnnouncer.clear();
     sound.playQrLock();
-    this.stage.burst('fireworks');
+    this.stage?.burst('fireworks');
     if (this.qrDialog.open) this.qrDialog.close();
     this.showToast(`Connectat a la sala ${hostName || roomCode}!`);
   }
@@ -1390,10 +1636,10 @@ class LaCollaApp {
       if (msg.kind === 'TV_HELLO') {
         this.syncAllViews();
       } else if (msg.kind === 'HELLO' && msg.profile) {
-        replacePlayerId(this.hostState, from, { ...msg.profile, id: from });
+        this.engine.replacePlayerId(this.hostState, from, { ...msg.profile, id: from });
         this.syncAllViews();
       } else if (msg.kind === 'ACTION' && msg.action) {
-        applyPlayerAction(this.hostState, from, msg.action);
+        this.engine.applyPlayerAction(this.hostState, from, msg.action);
         const isLiveSlide =
           (msg.action.type === 'CAGANER_SLIDE' || msg.action.type === 'PREU_JUST_SLIDE') && !msg.action.lock;
         if (isLiveSlide) {
@@ -1413,7 +1659,7 @@ class LaCollaApp {
               this.showToast('Calen com a mínim 2 jugadors per començar! (Per provar sol, entra al Mode Demo des de Normes.)', 3800);
               return;
             }
-            startGame(this.hostState, {
+            this.engine.startGame(this.hostState, {
               spice: msg.cmd.spice || this.hostState.spice,
               lang: 'ca',
               caganerRounds: msg.cmd.caganerRounds ?? this.hostState.caganerRounds,
@@ -1424,7 +1670,7 @@ class LaCollaApp {
             this.recordGameStartTelemetry(this.hostState.playStyle === 'solo' ? 'solo' : 'phone');
             this.syncAllViews();
           } else if (msg.cmd.type === 'NEXT_ROUND') {
-            startNextRound(this.hostState);
+            this.engine.startNextRound(this.hostState);
             const solo = isSoloTestMatch(this.hostState);
             if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
               trackRoundStart(this.hostState.round.mode, { isSolo: solo });
@@ -1446,7 +1692,7 @@ class LaCollaApp {
     const isLiveSlide =
       (action.type === 'CAGANER_SLIDE' || action.type === 'PREU_JUST_SLIDE') && !action.lock;
     if (this.net.role === 'host' && this.hostState) {
-      applyPlayerAction(this.hostState, this.net.localId, action);
+      this.engine.applyPlayerAction(this.hostState, this.net.localId, action);
       if (isLiveSlide) {
         this.scheduleSyncAllViews(120);
       } else {
@@ -1504,15 +1750,17 @@ class LaCollaApp {
   async launchHostQr() {
     sound.playTap();
     this.persistProfile();
+    this.errorCardState = null;
     this.screen = 'lobby';
     this.view = null;
     this.connectingStatus = 'Obrint sala…';
     this.render();
 
     try {
+      await this.ensureEngine();
       const { roomCode } = await this.net.startPeerHost(this.getMyProfile(), { localId: this.tabId });
       this.connectingStatus = '';
-      this.hostState = createInitialState({
+      this.hostState = this.engine.createInitialState({
         roomCode,
         hostPlayer: { ...this.getMyProfile(), id: this.net.localId },
         lang: 'ca',
@@ -1536,12 +1784,28 @@ class LaCollaApp {
     }
   }
 
-  launchOfflineHostQr() {
+  async launchOfflineHostQr() {
     sound.playTap();
     this.persistProfile();
+    this.errorCardState = null;
+    this.connectingStatus = 'Preparant sala offline…';
+    this.screen = 'lobby';
+    this.view = null;
+    this.render();
+    try {
+      await this.ensureEngine();
+    } catch (err) {
+      this.connectingStatus = '';
+      this.showErrorCard({
+        title: 'No s’ha pogut obrir la sala offline',
+        message: formatUserError(err),
+        onRetry: () => this.launchOfflineHostQr()
+      });
+      return;
+    }
     this.connectingStatus = '';
     const { roomCode } = this.net.startWebRtcHost(this.getMyProfile());
-    this.hostState = createInitialState({
+    this.hostState = this.engine.createInitialState({
       roomCode,
       hostPlayer: this.getMyProfile(),
       lang: 'ca',
@@ -1559,6 +1823,7 @@ class LaCollaApp {
 
   async joinPeerRoomByCode(roomId, { localId = null, isResume = false } = {}) {
     this.persistProfile();
+    this.errorCardState = null;
     const upperRoom = String(roomId || '').trim().toUpperCase();
     this.screen = 'lobby';
     this.view = null;
@@ -1573,14 +1838,19 @@ class LaCollaApp {
       this.startFailoverWatchdog();
     } catch (err) {
       this.connectingStatus = '';
-      if (isResume) {
-        clearStickySession();
-        clearRoomHash();
-      }
       sound.playWobble();
-      this.showToast(err.message || 'No s’ha pogut entrar a la sala.', 4200);
-      this.screen = 'home';
-      this.render();
+      this.showErrorCard({
+        title: `No s’ha pogut entrar a ${upperRoom}`,
+        message: formatUserError(err, 'No s’ha pogut connectar a la sala. Comprova el codi i la connexió.'),
+        onRetry: () => this.joinPeerRoomByCode(upperRoom, { localId, isResume: false }),
+        onSecondary: () => {
+          if (isResume) {
+            clearStickySession();
+            clearRoomHash();
+          }
+          this.returnHome();
+        }
+      });
     }
   }
 
@@ -1591,11 +1861,25 @@ class LaCollaApp {
     this.openScannerModal('Escaneja el QR del Cap de Colla');
   }
 
-  launchSoloPlay() {
+  async launchSoloPlay() {
     sound.playGrallaFanfare();
     this.persistProfile();
+    this.errorCardState = null;
+    this.screen = 'game';
+    this.view = null;
+    this.renderGameSkeleton();
+    try {
+      await Promise.all([this.ensureEngine(), this.ensureGameRenderers()]);
+    } catch (err) {
+      this.showErrorCard({
+        title: 'No s’ha pogut iniciar el Mode Demo',
+        message: formatUserError(err),
+        onRetry: () => this.launchSoloPlay()
+      });
+      return;
+    }
     const { roomCode } = this.net.startSolo(this.getMyProfile());
-    this.hostState = createInitialState({
+    this.hostState = this.engine.createInitialState({
       roomCode,
       hostPlayer: this.getMyProfile(),
       lang: 'ca',
@@ -1606,7 +1890,7 @@ class LaCollaApp {
       allowedPacks: this.selectedPacks,
       playStyle: 'solo'
     });
-    startGame(this.hostState, {
+    this.engine.startGame(this.hostState, {
       spice: this.spice,
       lang: 'ca',
       caganerRounds: this.caganerRounds,
@@ -1636,11 +1920,12 @@ class LaCollaApp {
     `;
     const input = this.qrDialogBody.querySelector('#tab-room-code');
     input.addEventListener('input', () => { this.tabRoomDraft = input.value.toUpperCase(); });
-    this.qrDialogBody.querySelector('#btn-tab-host').addEventListener('click', () => {
+    this.qrDialogBody.querySelector('#btn-tab-host').addEventListener('click', async () => {
+      try { await this.ensureEngine(); } catch (err) { this.showToast(formatUserError(err)); return; }
       const code = (input.value || 'FOC-42').trim().toUpperCase();
       this.tabRoomDraft = code;
       this.net.startBroadcastTab('host', code, this.getMyProfile());
-      this.hostState = createInitialState({
+      this.hostState = this.engine.createInitialState({
         roomCode: code,
         hostPlayer: this.getMyProfile(),
         lang: 'ca',
@@ -1669,7 +1954,7 @@ class LaCollaApp {
 
   async openHostInviteQrModal() {
     this.qrDialogTitle.textContent = 'Convida un Amic per QR';
-    this.qrDialogBody.innerHTML = `<p class="muted">Preparant enllaç QR compacte sense servidor…</p>`;
+    this.qrDialogBody.innerHTML = this.renderModalQrSkeleton('Preparant enllaç QR compacte sense servidor…');
     if (!this.qrDialog.open) this.qrDialog.showModal();
 
     try {
@@ -1706,7 +1991,7 @@ class LaCollaApp {
       `;
 
       const canvas = this.qrDialogBody.querySelector('#host-offer-qr');
-      await renderQrToCanvas(canvas, inviteUrl, { width: 224, dark: '#16121A', light: '#FFFFFF' });
+      await this.renderQrWithGhost(canvas, inviteUrl, { width: 224, dark: '#16121A', light: '#FFFFFF' });
 
       this.qrDialogBody.querySelector('#btn-host-scan-answer').addEventListener('click', () => {
         sound.playTap();
@@ -1740,19 +2025,26 @@ class LaCollaApp {
     this.scanPasteInput.value = '';
     if (!this.scanDialog.open) this.scanDialog.showModal();
 
-    this.scanner.start(
-      this.scanVideo,
-      (code) => this.handleScannedCode(code),
-      () => {
-        this.scanStatus.textContent = 'Càmera no disponible en aquest dispositiu. Fes servir «Foto QR» o enganxa l’enllaç aquí sota.';
-        this.scanPasteArea.hidden = false;
-      }
-    );
+    loadQrScannerMod().then(({ QrScanner }) => {
+      if (!this.scanDialog.open) return;
+      if (!this.scanner) this.scanner = new QrScanner();
+      this.scanner.start(
+        this.scanVideo,
+        (code) => this.handleScannedCode(code),
+        (err) => {
+          this.scanStatus.textContent = formatUserError(err, 'Càmera no disponible en aquest dispositiu. Fes servir «Foto QR» o enganxa l’enllaç aquí sota.');
+          this.scanPasteArea.hidden = false;
+        }
+      );
+    }).catch((err) => {
+      this.scanStatus.textContent = formatUserError(err, 'No s’ha pogut carregar l’escàner. Fes servir «Foto QR» o enganxa l’enllaç aquí sota.');
+      this.scanPasteArea.hidden = false;
+    });
   }
 
   async joinFromOfferCode(rawCode) {
     this.qrDialogTitle.textContent = 'Ensenya aquest QR al Cap de Colla';
-    this.qrDialogBody.innerHTML = `<p class="muted">Generant resposta directa entre mòbils…</p>`;
+    this.qrDialogBody.innerHTML = this.renderModalQrSkeleton('Generant resposta directa entre mòbils…');
     if (!this.qrDialog.open) this.qrDialog.showModal();
 
     try {
@@ -1781,7 +2073,7 @@ class LaCollaApp {
           <textarea readonly id="guest-answer-code-text" class="code-textarea" style="margin-top:6px;">${escapeHtml(answerCode)}</textarea>
         </details>
       `;
-      await renderQrToCanvas(this.qrDialogBody.querySelector('#guest-answer-qr'), answerCode, { width: 224, dark: '#16121A', light: '#FFFFFF' });
+      await this.renderQrWithGhost(this.qrDialogBody.querySelector('#guest-answer-qr'), answerCode, { width: 224, dark: '#16121A', light: '#FFFFFF' });
 
       const quickName = this.qrDialogBody.querySelector('#guest-quick-name');
       quickName.addEventListener('input', () => {
@@ -1802,7 +2094,7 @@ class LaCollaApp {
   }
 
   async handleScannedCode(rawCode) {
-    this.scanner.stop();
+    this.scanner?.stop();
     const purpose = this.pendingScanPurpose;
     if (this.scanDialog.open) this.scanDialog.close();
 
@@ -1988,6 +2280,11 @@ class LaCollaApp {
     sound.playTap();
     this.stopHostLoops();
     this.stopFailoverWatchdog();
+    this.cancelIdlePrefetch?.();
+    this.cancelIdlePrefetch = null;
+    this.errorCardState = null;
+    this.gameRenderError = '';
+    this.statusAnnouncer.clear();
     clearStickySession();
     clearRoomHash();
     this.failoverSnapshot = null;
@@ -2019,7 +2316,7 @@ class LaCollaApp {
     this.hostState = null;
     this.view = null;
     this.screen = 'home';
-    this.stage.setState({ castellTier: 1, escandol: 20 });
+    this.stage?.setState({ castellTier: 1, escandol: 20 });
     this.render();
   }
 
@@ -2055,8 +2352,10 @@ class LaCollaApp {
       const wasHidden = this.stageCard.hidden;
       this.stageCard.hidden = !showStage;
       if (showStage && wasHidden) {
-        this.stage.resize();
-        requestAnimationFrame(() => this.stage.resize());
+        this.ensureStageReady().then((st) => {
+          st?.resize();
+          requestAnimationFrame(() => st?.resize());
+        });
       }
     }
 
@@ -2175,21 +2474,33 @@ class LaCollaApp {
   }
 
   render() {
-    this.updateHud();
-    if (this.screen === 'home') {
-      this.activeGuessRenderKey = '';
-      this.activeDitesWriteKey = '';
-      this.activePreuRenderKey = '';
-      this.renderHome();
-    } else if (this.screen === 'lobby') {
-      this.activeGuessRenderKey = '';
-      this.activeDitesWriteKey = '';
-      this.activePreuRenderKey = '';
-      this.renderLobby();
-    } else {
-      this.renderGame();
+    try {
+      this.updateHud();
+      if (this.errorCardState) {
+        this.renderErrorCard();
+        return;
+      }
+      if (this.screen === 'home') {
+        this.activeGuessRenderKey = '';
+        this.activeDitesWriteKey = '';
+        this.activePreuRenderKey = '';
+        this.renderHome();
+      } else if (this.screen === 'lobby') {
+        this.activeGuessRenderKey = '';
+        this.activeDitesWriteKey = '';
+        this.activePreuRenderKey = '';
+        this.renderLobby();
+      } else {
+        this.renderGame();
+      }
+      this.syncBriefingDialog();
+    } catch (err) {
+      this.showErrorCard({
+        title: 'Error en mostrar la pantalla',
+        message: formatUserError(err),
+        onRetry: () => this.render()
+      });
     }
-    this.syncBriefingDialog();
   }
 
   renderHome() {
@@ -2352,14 +2663,7 @@ class LaCollaApp {
   renderLobby() {
     const v = this.view;
     if (!v) {
-      this.root.innerHTML = `
-        <section class="panel">
-          <div class="section-kicker">${getSpriteSvg('qr', { size: 16 })} CONNECTANT…</div>
-          <p class="muted">${escapeHtml(this.connectingStatus || 'Obrint sala…')}</p>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-leave-lobby">Cancel·lar</button>
-        </section>
-      `;
-      this.root.querySelector('#btn-leave-lobby').addEventListener('click', () => this.returnHome());
+      this.renderGhostLobbyCard(this.connectingStatus || 'Obrint sala…');
       return;
     }
 
@@ -2469,12 +2773,7 @@ class LaCollaApp {
     if (isHost) {
       const lobbyQrCanvas = this.root.querySelector('#lobby-room-qr');
       if (lobbyQrCanvas) {
-        renderQrToCanvas(lobbyQrCanvas, roomUrl, {
-          width: 184,
-          errorCorrectionLevel: 'M',
-          dark: '#16121A',
-          light: '#FFFFFF'
-        }).catch(() => {});
+        this.renderQrWithGhost(lobbyQrCanvas, roomUrl, { width: 184, errorCorrectionLevel: 'M', dark: '#16121A', light: '#FFFFFF' });
       }
       this.root.querySelector('#btn-copy-room-url')?.addEventListener('click', async () => {
         try {
@@ -2507,6 +2806,13 @@ class LaCollaApp {
       nameInp?.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter') commitName();
       });
+    }
+
+    if (!this.cancelIdlePrefetch) {
+      this.cancelIdlePrefetch = scheduleIdle(() => {
+        this.cancelIdlePrefetch = null;
+        this.prefetchGameAssets();
+      }, 1200);
     }
 
     if (isController) {
@@ -2544,26 +2850,58 @@ class LaCollaApp {
 
   renderGame() {
     const v = this.view;
-    if (!v) return;
+    if (!v) {
+      this.renderGameSkeleton();
+      return;
+    }
+    if (!this.gameRenderers) {
+      if (this.gameRenderError) {
+        this.showErrorCard({
+          title: 'No s’ha pogut carregar el joc',
+          message: this.gameRenderError,
+          onRetry: () => {
+            this.gameRenderError = '';
+            this.render();
+          }
+        });
+        return;
+      }
+      this.renderGameSkeleton();
+      this.ensureGameRenderers().then((mod) => {
+        if (this.screen !== 'game') return;
+        if (mod) {
+          this.statusAnnouncer.clear();
+          this.render();
+        } else if (this.gameRenderError) {
+          this.render();
+        }
+      });
+      return;
+    }
+    this.ensureStageReady();
+    const gr = this.gameRenderers;
     if (v.phase === 'round_result') {
-      renderRoundResult(this, v);
+      gr.renderRoundResult(this, v);
       return;
     }
     if (v.phase === 'game_over') {
-      renderGameOver(this, v);
+      gr.renderGameOver(this, v);
       return;
     }
     const r = v.round;
-    if (!r) return;
+    if (!r) {
+      this.renderGameSkeleton();
+      return;
+    }
 
-    if (r.mode === 'caganer') renderCaganer(this, v, r);
-    else if (r.mode === 'coartada') renderCoartada(this, v, r);
-    else if (r.mode === 'tio') renderTio(this, v, r);
-    else if (r.mode === 'rauxa') renderRauxa(this, v, r);
-    else if (r.mode === 'dites') renderDitesRound(this, v, r);
-    else if (r.mode === 'bomba') renderBombaRound(this, v, r);
-    else if (r.mode === 'qui_colla') renderQuiCollaRound(this, v, r);
-    else if (r.mode === 'preu_just') renderPreuJustRound(this, v, r);
+    if (r.mode === 'caganer') gr.renderCaganer(this, v, r);
+    else if (r.mode === 'coartada') gr.renderCoartada(this, v, r);
+    else if (r.mode === 'tio') gr.renderTio(this, v, r);
+    else if (r.mode === 'rauxa') gr.renderRauxa(this, v, r);
+    else if (r.mode === 'dites') gr.renderDitesRound(this, v, r);
+    else if (r.mode === 'bomba') gr.renderBombaRound(this, v, r);
+    else if (r.mode === 'qui_colla') gr.renderQuiCollaRound(this, v, r);
+    else if (r.mode === 'preu_just') gr.renderPreuJustRound(this, v, r);
   }
 }
 

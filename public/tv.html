@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Sans:wght@500;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=32">
-  <link rel="stylesheet" href="./tv.css?v=32">
+  <link rel="stylesheet" href="./styles.css?v=33">
+  <link rel="stylesheet" href="./tv.css?v=33">
 </head>
 <body class="tv-body">
   <div class="senyera-bar" aria-hidden="true"></div>
@@ -38,7 +38,39 @@
       </div>
     </header>
 
-    <main class="tv-main" id="tv-root" aria-live="polite"></main>
+    <p id="loading-status" class="sr-only" role="status"></p>
+    <div id="net-status-banner" class="net-banner" role="alert" hidden></div>
+    <main class="tv-main" id="tv-root" aria-live="polite">
+      <div class="tv-col">
+        <section class="tv-ticket skeleton" aria-busy="true" inert aria-hidden="true">
+          <div class="tv-ticket-top">
+            <span class="skeleton-pill" style="width:190px;height:40px;"></span>
+            <div class="skeleton-qr" style="width:268px;height:268px;"></div>
+          </div>
+          <div class="ticket-tear"><span class="ticket-notch-l"></span><span class="ticket-notch-r"></span></div>
+          <div class="tv-ticket-bottom">
+            <div class="skeleton-line skeleton-line--sm" style="width:55%;margin:0 auto;"></div>
+            <div class="skeleton-line skeleton-line--sm" style="width:72%;margin:0 auto;"></div>
+          </div>
+        </section>
+      </div>
+      <div class="tv-col">
+        <section class="tv-board skeleton" aria-busy="true" inert aria-hidden="true">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="skeleton-line skeleton-line--sm" style="width:36%;"></div>
+            <div class="skeleton-line skeleton-line--lg" style="width:78%;"></div>
+            <div class="skeleton-line" style="width:66%;"></div>
+          </div>
+          <div class="tv-players-grid">
+            <div class="skeleton-block" style="height:64px;"></div>
+            <div class="skeleton-block" style="height:64px;"></div>
+            <div class="skeleton-block" style="height:64px;"></div>
+            <div class="skeleton-block" style="height:64px;"></div>
+          </div>
+          <div class="skeleton-block" style="height:76px;"></div>
+        </section>
+      </div>
+    </main>
   </div>
 
   <!-- Diàleg per enllaçar la TV a una sala existent o crear-ne una de nova -->
@@ -64,7 +96,7 @@
 
   <div id="tv-toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/tv-app.js?v=32"></script>
+  <script type="module" src="./js/tv-app.js?v=33"></script>
   <script data-goatcounter="https://la-colla.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

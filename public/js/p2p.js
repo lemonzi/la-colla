@@ -1,6 +1,11 @@
-import { Peer } from '../vendor/qr-lib.js';
 import { MqttBrokerConn, PUBLIC_MQTT_BROKERS } from './mqtt-relay.js';
+import { lazyImport } from './resilience.js';
 import { packSignal, unpackSignal } from './sdp-codec.js';
+
+const loadPeerClass = () => lazyImport(
+  () => import('../vendor/peerjs.js'),
+  { key: 'vendor/peerjs', label: 'el mòdul P2P directe', retries: 1 }
+).then((m) => m.Peer);
 
 const ICE_CONFIG = {
   iceServers: [
@@ -145,7 +150,7 @@ export class CollaNetwork {
     const mqttUp = this.mqttConns.filter((c) => c?.connected).length;
     const peerUp = Boolean(this.peer?.open);
     const dcUp = Boolean(this.guestDataConn?.open);
-    return `v32 · relay:${mqttUp}/${this.mqttConns.length} · p2p:${dcUp ? 'dc' : (peerUp ? 'sig' : 'no')}`;
+    return `v33 · relay:${mqttUp}/${this.mqttConns.length} · p2p:${dcUp ? 'dc' : (peerUp ? 'sig' : 'no')}`;
   }
 
   reset() {
@@ -305,8 +310,11 @@ export class CollaNetwork {
         mc.connect();
       });
 
-      // 2) Direct WebRTC DataChannel via PeerJS (with auto-reconnect on idle mobile sleep!)
-      try {
+      // 2) Direct WebRTC DataChannel via lazy-loaded PeerJS (non-blocking — MQTT carries traffic immediately!)
+      const activeRoom = this.roomCode;
+      loadPeerClass().then((Peer) => {
+        if (this.roomCode !== activeRoom || this.role !== 'host' || this.mode !== 'peerjs') return;
+        try {
         const peer = new Peer(peerId, {
           debug: 0,
           config: ICE_CONFIG
@@ -423,7 +431,8 @@ export class CollaNetwork {
         peer.on('error', () => {
           // Silent — MQTT-WSS relay keeps the room alive even if 0.peerjs.com hiccups!
         });
-      } catch {}
+        } catch {}
+      }).catch(() => {});
     });
   }
 
@@ -477,7 +486,7 @@ export class CollaNetwork {
           clearTimeout(this.backupBrokerTimer);
           this.helloRetryTimer = 0;
           this.backupBrokerTimer = 0;
-          reject(new Error(`Temps esgotat connectant a ${this.roomCode} (${this.getDebugStatus()}). Comprova que els dos dispositius tinguin la v32 i la sala oberta!`));
+          reject(new Error(`Temps esgotat connectant a ${this.roomCode} (${this.getDebugStatus()}). Comprova que els dos dispositius tinguin la v33 i la sala oberta!`));
         }
       }, 14000);
 
@@ -540,8 +549,11 @@ export class CollaNetwork {
         document.addEventListener('visibilitychange', this.onVisibilityBound);
       }
 
-      // 2) Try direct WebRTC DataChannel via PeerJS in parallel (silent upgrade when NAT allows!)
-      try {
+      // 2) Try direct WebRTC DataChannel via lazy-loaded PeerJS in parallel (silent upgrade when NAT allows!)
+      const activeRoom = this.roomCode;
+      loadPeerClass().then((Peer) => {
+        if (this.roomCode !== activeRoom || this.role !== 'guest' || this.mode !== 'peerjs') return;
+        try {
         const peer = new Peer(undefined, {
           debug: 0,
           config: ICE_CONFIG
@@ -582,7 +594,8 @@ export class CollaNetwork {
         peer.on('error', () => {
           // Silent — MQTT-WSS handles NAT/CGNAT transparently!
         });
-      } catch {}
+        } catch {}
+      }).catch(() => {});
     });
   }
 
@@ -930,8 +943,11 @@ export class CollaNetwork {
         mc.connect();
       });
 
-      // Best-effort PeerJS host ID takeover (non-blocking — MQTT carries failover instantly)
-      try {
+      // Best-effort lazy-loaded PeerJS host ID takeover (non-blocking — MQTT carries failover instantly)
+      const activeRoom = this.roomCode;
+      loadPeerClass().then((Peer) => {
+        if (this.roomCode !== activeRoom || this.role !== 'host' || this.mode !== 'peerjs') return;
+        try {
         const peer = new Peer(peerId, { debug: 0, config: ICE_CONFIG });
         this.peer = peer;
         peer.on('error', () => {});
@@ -979,7 +995,8 @@ export class CollaNetwork {
             this.emit('onMessage', { from: currentPeerId, msg });
           });
         });
-      } catch {}
+        } catch {}
+      }).catch(() => {});
     });
   }
 

@@ -4080,3 +4080,199 @@ dialog.settings-dialog:modal {
   padding-right: 2px;
 }
 
+/* Accessible live status text (visually hidden) */
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Offline status banner */
+.net-banner {
+  margin: 0 0 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 2.5px solid var(--ink);
+  background: var(--saffron);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.net-banner[hidden] {
+  display: none;
+}
+
+/* Error recovery card */
+.error-card-msg {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+  text-align: center;
+}
+
+/* Risograph ghost / skeleton loaders scoped to [aria-busy="true"] */
+.skeleton[aria-busy="true"] {
+  --skeleton-tone: color-mix(in oklab, var(--ink) 11%, var(--card));
+  --skeleton-highlight: color-mix(in oklab, var(--card) 78%, #ffffff);
+  user-select: none;
+}
+
+.skeleton[aria-busy="true"] :is(
+  .skeleton-line,
+  .skeleton-pill,
+  .skeleton-chip,
+  .skeleton-block,
+  .skeleton-qr,
+  .skeleton-btn,
+  .skeleton-banner
+) {
+  display: block;
+  background-color: var(--skeleton-tone);
+  border-radius: 10px;
+}
+
+.skeleton[aria-busy="true"] .skeleton-line {
+  height: 14px;
+  width: 100%;
+  border-radius: 999px;
+}
+
+.skeleton[aria-busy="true"] .skeleton-line--sm {
+  height: 11px;
+}
+
+.skeleton[aria-busy="true"] .skeleton-line--lg {
+  height: 24px;
+  border-radius: 8px;
+}
+
+.skeleton[aria-busy="true"] .skeleton-pill {
+  display: inline-block;
+  height: 24px;
+  border-radius: 999px;
+}
+
+.skeleton[aria-busy="true"] .skeleton-chip {
+  display: inline-block;
+  width: 96px;
+  height: 36px;
+  border-radius: 999px;
+}
+
+.skeleton[aria-busy="true"] .skeleton-block {
+  width: 100%;
+  height: 120px;
+  border-radius: 14px;
+}
+
+.skeleton[aria-busy="true"] .skeleton-qr {
+  width: 184px;
+  height: 184px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  margin: 0 auto;
+}
+
+.skeleton[aria-busy="true"] .skeleton-btn {
+  width: 100%;
+  height: 48px;
+  border-radius: 14px;
+}
+
+.skeleton[aria-busy="true"] .skeleton-banner {
+  width: 100%;
+  height: 62px;
+  border-radius: 0;
+}
+
+@keyframes skeleton-shimmer {
+  from { background-position: 180% 0; }
+  to { background-position: -80% 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton[aria-busy="true"] :is(
+    .skeleton-line,
+    .skeleton-pill,
+    .skeleton-chip,
+    .skeleton-block,
+    .skeleton-qr,
+    .skeleton-btn,
+    .skeleton-banner
+  ),
+  .qr-canvas-wrap[data-qr-loading="true"]::after,
+  .tv-qr-wrap[data-qr-loading="true"]::after {
+    background-image: linear-gradient(
+      110deg,
+      transparent 20%,
+      var(--skeleton-highlight, rgba(255, 255, 255, 0.55)) 50%,
+      transparent 80%
+    );
+    background-size: 220% 100%;
+    background-attachment: fixed;
+    animation: skeleton-shimmer 1.8s linear infinite;
+  }
+}
+
+@media (forced-colors: active) {
+  .skeleton[aria-busy="true"] {
+    --skeleton-tone: GrayText;
+    --skeleton-highlight: GrayText;
+  }
+
+  .skeleton[aria-busy="true"] :is(
+    .skeleton-line,
+    .skeleton-pill,
+    .skeleton-chip,
+    .skeleton-block,
+    .skeleton-qr,
+    .skeleton-btn,
+    .skeleton-banner
+  ) {
+    forced-color-adjust: none;
+  }
+}
+
+/* Inline QR ghost overlay & fallback */
+.qr-canvas-wrap,
+.tv-qr-wrap {
+  position: relative;
+}
+
+.qr-canvas-wrap[data-qr-loading="true"]::after,
+.tv-qr-wrap[data-qr-loading="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 10px;
+  background-color: color-mix(in oklab, var(--ink) 10%, #ffffff);
+  pointer-events: none;
+}
+
+.qr-canvas-wrap[data-qr-loading="error"] canvas,
+.tv-qr-wrap[data-qr-loading="error"] canvas {
+  display: none;
+}
+
+.qr-error-fallback {
+  margin: 0;
+  padding: 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--vermilion);
+  text-align: center;
+  line-height: 1.35;
+}
+
+

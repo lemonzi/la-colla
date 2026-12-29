@@ -1,5 +1,7 @@
-const CACHE_NAME = 'la-colla-v32';
-const ASSETS = [
+const CACHE_NAME = 'la-colla-v33';
+
+// Fast core assets cached immediately on install (keeps first load & SW install light)
+const CORE_ASSETS = [
   './',
   './index.html',
   './tv.html',
@@ -13,46 +15,62 @@ const ASSETS = [
   './icons/icon-maskable-192.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
-  './vendor/qr-lib.js',
   './js/app.js',
   './js/tv-app.js',
   './js/audio.js',
-  './js/content-db.js',
-  './js/content.js',
-  './js/extra-packs-db.js',
-  './js/game-engine.js',
+  './js/content-meta.js',
   './js/mqtt-relay.js',
-  './js/new-modes-db.js',
   './js/p2p.js',
-  './js/qr-scanner.js',
-  './js/render-games.js',
+  './js/resilience.js',
   './js/sdp-codec.js',
   './js/session-store.js',
   './js/sprites.js',
-  './js/stage-canvas.js',
   './js/telemetry.js',
   './js/ui-shared.js'
 ];
 
+// Heavy / route-specific chunks pre-cached non-blockingly in the background for offline play
+const LAZY_ASSETS = [
+  './vendor/qrcode.js',
+  './vendor/peerjs.js',
+  './vendor/jsqr.js',
+  './js/content.js',
+  './js/content-db.js',
+  './js/new-modes-db.js',
+  './js/extra-packs-db.js',
+  './js/game-engine.js',
+  './js/qr-scanner.js',
+  './js/render-games.js',
+  './js/stage-canvas.js'
+];
+
+function cacheAssetList(cache, list) {
+  return Promise.all(
+    list.map((url) =>
+      fetch(new Request(url, { cache: 'no-cache' }))
+        .then((resp) => (resp && resp.ok ? cache.put(url, resp) : null))
+        .catch(() => null)
+    )
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.all(
-        ASSETS.map((url) =>
-          fetch(new Request(url, { cache: 'no-cache' }))
-            .then((resp) => (resp && resp.ok ? cache.put(url, resp) : null))
-            .catch(() => null)
-        )
-      )
-    ).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cacheAssetList(cache, CORE_ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+      .then(() => {
+        // Warm lazy chunks quietly in background without blocking activation
+        caches.open(CACHE_NAME).then((cache) => cacheAssetList(cache, LAZY_ASSETS)).catch(() => {});
+      })
   );
 });
 

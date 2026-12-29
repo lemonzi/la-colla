@@ -92,7 +92,15 @@ We set out to create a brand-new, cheeky, slightly edgy collaborative party game
   - Added `v32` unit test verifying `ui-shared.js` exports and `sw.js` `ASSETS` coverage of every `.js` file in `public/js/` (`35/35` passing, `753 KB` offline bundle).
   - Verified live visual QA (`390×844` mobile + `1280×720` TV) including sticky `#r=FOC80-PP5P` host reload recovery (*"Sala recuperada!"*), disabled Start button at `1/10`, 12 packs + single `18+` badge, Mode Demo launch, and `0/10` TV lobby.
 
+- Shipped **`v33` — Lazy Loading (73% Deferred JS), Risograph Ghost Loaders & Catalan Error Handling**:
+  - Split monolithic `public/vendor/qr-lib.js` into 3 minified ESM chunks (`public/vendor/qrcode.js` 25 KB, `public/vendor/peerjs.js` 86 KB, `public/vendor/jsqr.js` 128 KB; total `239 KB`).
+  - Added **`public/js/content-meta.js`** (`235` lines — lightweight database-free metadata & queue helpers) and **`public/js/resilience.js`** (`184` lines — `lazyImport` with memoization/dedup/retry/backoff, Catalan `formatUserError`, `createStatusAnnouncer`, `installGlobalErrorBoundary`, `scheduleIdle`).
+  - Removed all static imports of heavy modules (`content-db.js`, `extra-packs-db.js`, `new-modes-db.js`, `game-engine.js`, `render-games.js`, `qr-scanner.js`, `stage-canvas.js`, `vendor/`) from `app.js` and `tv-app.js` (spectator TV `#r=ROOM` skips the entire engine + DBs; `jsqr.js` loads only if native `BarcodeDetector` fails; `peerjs.js` loads non-blockingly alongside MQTT-WSS). Initial mobile boot dropped to **`227 KB`** vs **`627 KB`** deferred (**`73%`** of `854 KB` total).
+  - Added accessible Risograph ghost/skeleton loaders (pre-JS HTML boot skeletons with `aria-busy="true" inert aria-hidden="true"`, external `role="status"` live region with VoiceOver `\u00A0` dedup, connecting Lobby card, QR overlays, `color-mix(in oklab, ...)` tones, `@media (prefers-reduced-motion: no-preference)` shimmer, and `@media (forced-colors: active)` fallback) plus offline banner (`role="alert"`), retryable Error Cards, and `try/catch` render error boundaries.
+  - Split `public/sw.js` (`la-colla-v33`) into `CORE_ASSETS` (install) + background `LAZY_ASSETS` (activate).
+  - Verified: `npm run build` (`dist/la-colla.html` **`776 KB`**), `node --check`, **`37/37` unit tests**, `audit_ca.mjs`, and live browser QA (`390×844` mobile + `1280×720` TV; also empirically verified lazy `game-engine.js` fetch + graceful offline error card fallback when blocked, reload recovery *"Sala recuperada!"*, Mode Demo Round 1, and TV `0/10` / `12/12` packs).
+
 ### Current State
-- Ready on `main` (`v32`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v32`, `35/35` unit tests passing, `753 KB` offline bundle, **507 total items** across **12 packs** and **8 modes**, live visual QA **PASS**.
+- Ready on `main` (`v33`), 100% Catalan with natural colloquial voice, hidden visible version (`console.info` echo), `sw.js` `la-colla-v33`, `37/37` unit tests passing, `776 KB` offline bundle, **507 total items** across **12 packs** and **8 modes**, **73% JS deferred** on initial Home load, live visual QA **PASS**.
 
 

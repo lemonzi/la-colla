@@ -1,5 +1,5 @@
 // Shared UI helpers and constants reused across mobile (app.js) and Mode TV (tv-app.js).
-import { buildRoundQueue, normalizeModeRounds } from './game-engine.js';
+import { buildRoundQueue, normalizeModeRounds } from './content-meta.js';
 
 export const MODE_NAMES_CA = {
   caganer: 'CAGANER',

@@ -1,24 +1,28 @@
-import { renderQrToCanvas } from '../vendor/qr-lib.js';
 import { sound } from './audio.js';
-import { AVATARS, MODE_META, PACKS, PACK_IDS, t } from './content.js';
-import {
-  DEFAULT_ALLOWED_MODES,
-  addPlayer,
-  applyPlayerAction,
-  buildPlayerView,
-  buildTvView,
-  createInitialState,
-  removeOrMarkOffline,
-  replacePlayerId,
-  runBotStep,
-  startGame,
-  startNextRound,
-  tickHostTimers
-} from './game-engine.js';
+import { AVATARS, DEFAULT_ALLOWED_MODES, MODE_META, PACKS, PACK_IDS, t } from './content-meta.js';
 import { CollaNetwork } from './p2p.js';
+import {
+  createStatusAnnouncer,
+  formatUserError,
+  installGlobalErrorBoundary,
+  lazyImport,
+  scheduleIdle
+} from './resilience.js';
 import { buildRoomUrl, extractRoomId } from './sdp-codec.js';
 import { getSpriteSvg } from './sprites.js';
-import { FestaStage } from './stage-canvas.js';
+
+const loadQrLib = () => lazyImport(
+  () => import('../vendor/qrcode.js'),
+  { key: 'vendor/qrcode', label: 'el generador de codis QR' }
+);
+const loadStageCanvasMod = () => lazyImport(
+  () => import('./stage-canvas.js'),
+  { key: 'js/stage-canvas', label: 'l’escenari animat' }
+);
+const loadGameEngineMod = () => lazyImport(
+  () => import('./game-engine.js'),
+  { key: 'js/game-engine', label: 'el motor de la partida' }
+);
 import { isSoloTestMatch, trackMatchEnd, trackMatchStart, trackRoundStart } from './telemetry.js';
 import {
   FUSE_LABELS_CA,
@@ -47,11 +51,18 @@ class LaCollaTvApp {
     this.hudLives = document.getElementById('tv-hud-lives');
     this.hudHeat = document.getElementById('tv-hud-heat');
     this.toastEl = document.getElementById('tv-toast');
+    this.netBannerEl = document.getElementById('net-status-banner');
+    this.statusAnnouncer = createStatusAnnouncer(document.getElementById('loading-status'));
     this.connectDialog = document.getElementById('tv-connect-dialog');
     this.roomInput = document.getElementById('tv-room-input');
 
     this.stage = null;
     this.stageCanvasEl = null;
+    this.stagePromise = null;
+    this.engine = null;
+    this.isBooting = true;
+    this.bootError = '';
+    this.cancelIdlePrefetch = null;
 
     this.net = new CollaNetwork({
       onPeerConnected: ({ peerId, profile }) => this.onJackboxPeerConnected(peerId, profile),
@@ -75,14 +86,45 @@ class LaCollaTvApp {
     this.syncCoalesceTimer = 0;
 
     this.initChrome();
+    this.initConnectivityAndErrors();
     this.initPresentationReceiver();
     this.bootFromHash();
     window.addEventListener('hashchange', () => this.bootFromHash());
     this.timerUiId = setInterval(() => this.updateLiveTimers(), 200);
   }
 
+  initConnectivityAndErrors() {
+    this.updateNetworkBanner();
+    window.addEventListener('offline', () => {
+      this.updateNetworkBanner();
+      this.showToast('Sense connexió a internet.', 3200);
+    });
+    window.addEventListener('online', () => {
+      this.updateNetworkBanner();
+      this.showToast('Connexió recuperada!', 2200);
+    });
+    installGlobalErrorBoundary({
+      onError: (msg) => this.showToast(msg, 4000)
+    });
+  }
+
+  updateNetworkBanner() {
+    if (!this.netBannerEl) return;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    this.netBannerEl.hidden = !isOffline;
+    this.netBannerEl.textContent = isOffline
+      ? 'Sense connexió — la Pantalla TV necessita xarxa per sincronitzar els mòbils.'
+      : '';
+  }
+
+  async ensureEngine() {
+    if (this.engine) return this.engine;
+    this.engine = await loadGameEngineMod();
+    return this.engine;
+  }
+
   initChrome() {
-    console.info('[LA COLLA] v32 · Mode TV');
+    console.info('[LA COLLA] v33 · Mode TV');
     document.getElementById('tv-brand-icon').innerHTML = getSpriteSvg('flame', { size: 22 });
     this.updateSoundButton();
 
@@ -195,7 +237,10 @@ class LaCollaTvApp {
     this.hostState = null;
     this.mode = 'spectator';
     this.view = null;
+    this.isBooting = true;
+    this.bootError = '';
     this.statusMessage = `Connectant a la sala ${roomCode}…`;
+    this.statusAnnouncer.announce(this.statusMessage);
     this.render();
 
     // Same-browser BroadcastChannel fallback (works even 100% offline when casting a tab!)
@@ -212,9 +257,12 @@ class LaCollaTvApp {
     try {
       await this.net.joinPeerRoom(roomCode, { name: 'TV', avatar: 'diable' }, { isTv: true });
     } catch (err) {
+      this.isBooting = false;
       // If BroadcastChannel already delivered a view locally, stay happy!
       if (!this.view) {
-        this.statusMessage = err.message || `No s’ha pogut connectar a ${roomCode}.`;
+        this.bootError = formatUserError(err, `No s’ha pogut connectar a ${roomCode}.`);
+        this.statusMessage = this.bootError;
+        this.statusAnnouncer.announce(this.bootError);
         this.render();
       }
     }
@@ -229,12 +277,16 @@ class LaCollaTvApp {
     this.closeBroadcastListener();
     this.mode = 'jackbox_host';
     this.view = null;
-    this.statusMessage = 'Obrint sala de menjador (Mode Jackbox)…';
+    this.isBooting = true;
+    this.bootError = '';
+    this.statusMessage = 'Obrint sala de menjador…';
+    this.statusAnnouncer.announce(this.statusMessage);
     this.render();
 
     try {
+      await this.ensureEngine();
       const { roomCode } = await this.net.startPeerHost({ name: 'TV', avatar: 'diable' });
-      this.hostState = createInitialState({
+      this.hostState = this.engine.createInitialState({
         roomCode,
         hostPlayer: null,
         lang: 'ca',
@@ -247,7 +299,10 @@ class LaCollaTvApp {
       this.startHostLoops();
       this.syncJackboxViews();
     } catch (err) {
-      this.statusMessage = err.message || 'No s’ha pogut obrir la sala TV. Comprova el Wi-Fi o connecta’t a una sala existent.';
+      this.isBooting = false;
+      this.bootError = formatUserError(err, 'No s’ha pogut obrir la sala TV. Comprova el Wi-Fi o connecta’t a una sala existent.');
+      this.statusMessage = this.bootError;
+      this.statusAnnouncer.announce(this.bootError);
       this.render();
     }
   }
@@ -255,15 +310,15 @@ class LaCollaTvApp {
   startHostLoops() {
     this.stopHostLoops();
     this.hostLoopId = setInterval(() => {
-      if (!this.hostState) return;
-      if (tickHostTimers(this.hostState, Date.now())) {
+      if (!this.hostState || !this.engine) return;
+      if (this.engine.tickHostTimers(this.hostState, Date.now())) {
         this.syncJackboxViews();
       }
     }, 350);
 
     this.botLoopId = setInterval(() => {
-      if (!this.hostState) return;
-      if (runBotStep(this.hostState)) {
+      if (!this.hostState || !this.engine) return;
+      if (this.engine.runBotStep(this.hostState)) {
         this.syncJackboxViews();
       }
     }, 1500);
@@ -289,19 +344,19 @@ class LaCollaTvApp {
       clearTimeout(this.syncCoalesceTimer);
       this.syncCoalesceTimer = 0;
     }
-    if (!this.hostState) return;
-    const tvView = buildTvView(this.hostState);
+    if (!this.hostState || !this.engine) return;
+    const tvView = this.engine.buildTvView(this.hostState);
     this.applyIncomingView(tvView);
     for (const p of this.hostState.players) {
       if (p.isBot) continue;
-      const pv = buildPlayerView(this.hostState, p.id);
+      const pv = this.engine.buildPlayerView(this.hostState, p.id);
       this.net.sendToPeer(p.id, { kind: 'STATE_VIEW', view: pv });
     }
   }
 
   onJackboxPeerConnected(peerId, profile) {
     if (!this.hostState) return;
-    addPlayer(this.hostState, { ...profile, id: peerId });
+    this.engine.addPlayer(this.hostState, { ...profile, id: peerId });
     sound.playQrLock();
     this.stage?.burst('fireworks');
     this.showToast(`${profile.name || 'Nou jugador'} s’ha unit a La Colla!`);
@@ -310,13 +365,13 @@ class LaCollaTvApp {
 
   onJackboxPeerRenamed(oldId, peerId, profile) {
     if (!this.hostState) return;
-    replacePlayerId(this.hostState, oldId, { ...profile, id: peerId });
+    this.engine.replacePlayerId(this.hostState, oldId, { ...profile, id: peerId });
     this.syncJackboxViews();
   }
 
   onJackboxPeerDisconnected(peerId, profile) {
     if (!this.hostState) return;
-    removeOrMarkOffline(this.hostState, peerId);
+    this.engine.removeOrMarkOffline(this.hostState, peerId);
     this.showToast(`${profile?.name || 'Un amic'} ha sortit.`);
     this.syncJackboxViews();
   }
@@ -340,10 +395,10 @@ class LaCollaTvApp {
 
     if (this.mode === 'jackbox_host' && this.hostState) {
       if (msg.kind === 'HELLO' && msg.profile) {
-        replacePlayerId(this.hostState, from, { ...msg.profile, id: from });
+        this.engine.replacePlayerId(this.hostState, from, { ...msg.profile, id: from });
         this.syncJackboxViews();
       } else if (msg.kind === 'ACTION' && msg.action) {
-        applyPlayerAction(this.hostState, from, msg.action);
+        this.engine.applyPlayerAction(this.hostState, from, msg.action);
         const isLiveSlide =
           (msg.action.type === 'CAGANER_SLIDE' || msg.action.type === 'PREU_JUST_SLIDE') && !msg.action.lock;
         if (isLiveSlide) {
@@ -368,7 +423,7 @@ class LaCollaTvApp {
           const requestedPacks = Array.isArray(cmd.allowedPacks) && cmd.allowedPacks.length > 0
             ? cmd.allowedPacks.filter((id) => PACK_IDS.includes(id))
             : [];
-          startGame(this.hostState, {
+          this.engine.startGame(this.hostState, {
             spice: cmd.spice || this.hostState.spice,
             lang: 'ca',
             caganerRounds: cmd.caganerRounds ?? this.hostState.caganerRounds,
@@ -388,7 +443,7 @@ class LaCollaTvApp {
           this.syncJackboxViews();
         } else if (cmd.type === 'NEXT_ROUND') {
           sound.playTap();
-          startNextRound(this.hostState);
+          this.engine.startNextRound(this.hostState);
           const solo = isSoloTestMatch(this.hostState);
           if (this.hostState.phase === 'playing' && this.hostState.round?.mode) {
             trackRoundStart(this.hostState.round.mode, { isSolo: solo });
@@ -402,6 +457,9 @@ class LaCollaTvApp {
   }
 
   applyIncomingView(view) {
+    this.isBooting = false;
+    this.bootError = '';
+    this.statusAnnouncer.clear();
     this.view = view;
     if (view.fxEvent && view.fxEvent.seq > this.lastFxSeq) {
       this.lastFxSeq = view.fxEvent.seq;
@@ -467,47 +525,98 @@ class LaCollaTvApp {
   ensureStageMounted() {
     const canvas = document.getElementById('tv-festa-canvas');
     if (!canvas) return;
-    if (this.stageCanvasEl !== canvas) {
-      if (this.stage) this.stage.stop();
-      this.stageCanvasEl = canvas;
-      this.stage = new FestaStage(canvas);
+    if (this.stageCanvasEl === canvas && this.stage) {
       if (this.view) {
         this.stage.setState({ castellTier: this.view.castellTier, escandol: this.view.escandol });
       }
-      requestAnimationFrame(() => this.stage?.resize());
-    } else if (this.stage && this.view) {
-      this.stage.setState({ castellTier: this.view.castellTier, escandol: this.view.escandol });
+      return;
     }
+    if (this.stagePromise) return;
+    this.stagePromise = loadStageCanvasMod()
+      .then(({ FestaStage }) => {
+        const liveCanvas = document.getElementById('tv-festa-canvas');
+        if (!liveCanvas) return;
+        if (this.stage) this.stage.stop();
+        this.stageCanvasEl = liveCanvas;
+        this.stage = new FestaStage(liveCanvas);
+        if (this.view) {
+          this.stage.setState({ castellTier: this.view.castellTier, escandol: this.view.escandol });
+        }
+        requestAnimationFrame(() => this.stage?.resize());
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.stagePromise = null;
+      });
   }
 
   render() {
-    this.updateHud();
-    const v = this.view;
+    try {
+      this.updateHud();
+      const v = this.view;
 
-    if (!v) {
-      this.root.innerHTML = `
-        <section class="tv-board" style="grid-column:1 / -1;align-items:center;justify-content:center;text-align:center;">
-          <div class="tv-kicker">${getSpriteSvg('senyera', { size: 24 })} LA COLLA • PANTALLA TV</div>
-          <h2 class="tv-title">${escapeHtml(this.statusMessage)}</h2>
-          <div class="btn-stack" style="max-width:420px;width:100%;">
-            <button type="button" class="btn btn-cobalt" id="btn-tv-boot-code">Entrar codi de sala</button>
-            <button type="button" class="btn btn-primary" id="btn-tv-boot-retry">Tornar a intentar</button>
-          </div>
-        </section>
-      `;
-      this.root.querySelector('#btn-tv-boot-code')?.addEventListener('click', () => {
-        document.getElementById('btn-tv-join-code').click();
-      });
-      this.root.querySelector('#btn-tv-boot-retry')?.addEventListener('click', () => this.bootFromHash());
-      return;
+      if (!v) {
+        if (this.isBooting && !this.bootError) {
+          this.root.innerHTML = `
+            <div class="tv-col">
+              <section class="tv-ticket skeleton" aria-busy="true" inert aria-hidden="true">
+                <div class="tv-ticket-top">
+                  <span class="skeleton-pill" style="width:190px;height:40px;"></span>
+                  <div class="skeleton-qr" style="width:268px;height:268px;"></div>
+                </div>
+                <div class="ticket-tear"><span class="ticket-notch-l"></span><span class="ticket-notch-r"></span></div>
+                <div class="tv-ticket-bottom">
+                  <div class="skeleton-line skeleton-line--sm" style="width:55%;margin:0 auto;"></div>
+                  <div class="skeleton-line skeleton-line--sm" style="width:72%;margin:0 auto;"></div>
+                </div>
+              </section>
+            </div>
+            <div class="tv-col">
+              <section class="tv-board skeleton" aria-busy="true" inert aria-hidden="true">
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  <div class="skeleton-line skeleton-line--sm" style="width:36%;"></div>
+                  <div class="skeleton-line skeleton-line--lg" style="width:78%;"></div>
+                  <div class="skeleton-line" style="width:66%;"></div>
+                </div>
+                <div class="tv-players-grid">
+                  <div class="skeleton-block" style="height:64px;"></div>
+                  <div class="skeleton-block" style="height:64px;"></div>
+                  <div class="skeleton-block" style="height:64px;"></div>
+                  <div class="skeleton-block" style="height:64px;"></div>
+                </div>
+                <div class="skeleton-block" style="height:76px;"></div>
+              </section>
+            </div>
+          `;
+          return;
+        }
+        this.root.innerHTML = `
+          <section class="tv-board error-card" role="alert" style="grid-column:1 / -1;align-items:center;justify-content:center;text-align:center;">
+            <div class="tv-kicker">${getSpriteSvg('diable', { size: 24 })} ERROR DE CONNEXIÓ • PANTALLA TV</div>
+            <h2 class="tv-title">${escapeHtml(this.bootError || this.statusMessage)}</h2>
+            <div class="btn-stack" style="max-width:420px;width:100%;">
+              <button type="button" class="btn btn-cobalt" id="btn-tv-boot-code">Entrar codi de sala</button>
+              <button type="button" class="btn btn-primary" id="btn-tv-boot-retry">Tornar a intentar</button>
+            </div>
+          </section>
+        `;
+        this.root.querySelector('#btn-tv-boot-code')?.addEventListener('click', () => {
+          document.getElementById('btn-tv-join-code').click();
+        });
+        this.root.querySelector('#btn-tv-boot-retry')?.addEventListener('click', () => this.bootFromHash());
+        return;
+      }
+
+      if (v.phase === 'lobby') {
+        this.renderLobby(v);
+        return;
+      }
+
+      this.renderActiveStageAndBoard(v);
+    } catch (err) {
+      this.bootError = formatUserError(err);
+      this.showToast(this.bootError, 4000);
     }
-
-    if (v.phase === 'lobby') {
-      this.renderLobby(v);
-      return;
-    }
-
-    this.renderActiveStageAndBoard(v);
   }
 
   renderLobby(v) {
@@ -593,12 +702,34 @@ class LaCollaTvApp {
 
     const qrCanvas = document.getElementById('tv-lobby-qr');
     if (qrCanvas) {
-      renderQrToCanvas(qrCanvas, roomUrl, {
+      const wrap = qrCanvas.closest('.tv-qr-wrap');
+      if (wrap) wrap.setAttribute('data-qr-loading', 'true');
+      loadQrLib().then(({ renderQrToCanvas }) => renderQrToCanvas(qrCanvas, roomUrl, {
         width: 268,
         errorCorrectionLevel: 'M',
         dark: '#16121A',
         light: '#FFFFFF'
-      }).catch(() => {});
+      })).then(() => {
+        if (wrap) wrap.removeAttribute('data-qr-loading');
+      }).catch((err) => {
+        if (wrap) {
+          wrap.setAttribute('data-qr-loading', 'error');
+          let fb = wrap.querySelector('.qr-error-fallback');
+          if (!fb) {
+            fb = document.createElement('p');
+            fb.className = 'qr-error-fallback';
+            wrap.appendChild(fb);
+          }
+          fb.textContent = formatUserError(err, 'No s’ha pogut generar el codi QR.');
+        }
+      });
+    }
+    if (!this.cancelIdlePrefetch) {
+      this.cancelIdlePrefetch = scheduleIdle(() => {
+        this.cancelIdlePrefetch = null;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        loadStageCanvasMod().catch(() => {});
+      }, 1500);
     }
   }
 

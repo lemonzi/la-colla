@@ -1,6 +1,6 @@
 // Extracted minigame, round-result, and game-over renderers for La Colla mobile UI.
 import { sound } from './audio.js';
-import { AVATARS, MODE_META, t } from './content.js';
+import { AVATARS, MODE_META, t } from './content-meta.js';
 import { getSpriteSvg } from './sprites.js';
 import {
   MODE_NAMES_COMPACT_CA as MODE_NAMES_CA,
